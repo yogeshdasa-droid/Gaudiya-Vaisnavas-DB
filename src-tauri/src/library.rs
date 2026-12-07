@@ -247,11 +247,16 @@ pub fn scan(folder: &str) -> Res<Vec<Entry>> {
 
 /// Whisper's Calibre libraries the app's books were loaded from (07-12-2026, Whisper: «cambiar la vista de Kindle a PDF»):
 /// a book keeps «calibre:<id>» / «narayana:<id>» as its source, and its PDF stayed in the book's Calibre folder
-/// «<title> (<id>)» — under an author's folder (`true`) or right in the library (`false`).
-const CALIBRE_ROOTS: [(&str, &str, bool); 2] = [
-    ("calibre:", r"E:\Gaudiya\Data Bases\Calibre\Whisper Library", true),
-    ("narayana:", r"O:\Gaudiya Vaisnavas DB\Biblioteca\Sri Srimad Bhaktivedanta Narayana\Books", false),
-];
+/// «<title> (<id>)» — under an author's folder (Whisper Library) or right in the library (Nārāyaṇa's «Books»).
+/// The Whisper Library moved from E: into the Biblioteca (07-12-2026); its place is a setting (meta `calibre_library`).
+pub const CALIBRE_DEFAULT: &str = r"O:\Gaudiya Vaisnavas DB\Biblioteca\Whisper Library";
+const NARAYANA_BOOKS: &str = r"O:\Gaudiya Vaisnavas DB\Biblioteca\Sri Srimad Bhaktivedanta Narayana\Books";
+
+/// Where the Whisper Library of Calibre is (Ajustes › Base de datos).
+pub fn calibre_library(conn: &Connection) -> String {
+    crate::db::get_meta(conn, "calibre_library").ok().flatten().filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| CALIBRE_DEFAULT.to_string())
+}
 
 /// The PDF of a Calibre book by its number: the folder «… (<id>)» (inside an author's folder when `nested`), its first .pdf.
 pub fn calibre_pdf(root: &Path, nested: bool, id: &str) -> Option<PathBuf> {
@@ -270,8 +275,8 @@ pub fn calibre_pdf(root: &Path, nested: bool, id: &str) -> Option<PathBuf> {
 }
 
 /// The PDF on the PC a text of the app came from, if it is still there: its Calibre book, or the PDF its source names.
-pub fn source_pdf(source: &str) -> Option<PathBuf> {
-    for (prefix, root, nested) in CALIBRE_ROOTS {
+pub fn source_pdf(calibre: &str, source: &str) -> Option<PathBuf> {
+    for (prefix, root, nested) in [("calibre:", calibre, true), ("narayana:", NARAYANA_BOOKS, false)] {
         if let Some(id) = source.strip_prefix(prefix) {
             if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
                 return None;
@@ -655,7 +660,8 @@ mod tests {
         assert!(pdf.ends_with("Beyond Liberation - 4th - Sri Srimad.pdf"));
         assert!(calibre_pdf(&dir, true, "224").is_none());
         assert!(calibre_pdf(&dir.join("Books"), false, "2199").unwrap().ends_with("True Conception - Sri.pdf"));
-        assert!(source_pdf("calibre:abc").is_none());
+        assert!(source_pdf(&dir.to_string_lossy(), "calibre:abc").is_none());
+        assert!(source_pdf(&dir.to_string_lossy(), "calibre:2224").unwrap().ends_with("Beyond Liberation - 4th - Sri Srimad.pdf"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

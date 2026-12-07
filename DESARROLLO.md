@@ -189,10 +189,16 @@ Direcciones internas de archivos (las sirve `serve_file` en `main.rs`):
 
 ---
 
-## 5. Qué hace hoy (v0.20.29)
+## 5. Qué hace hoy (v0.20.30)
+
+### Pendientes tras la 0.20.30 (07-12-2026)
+- La «Whisper Library» de Calibre está ya en `O:\Gaudiya Vaisnavas DB\Biblioteca\Whisper Library` (copiada el 07-12; la de E: se queda como copia de seguridad hasta que Whisper diga). Calibre ya la usa.
+- **PDF repetidos** (`scripts/datos/calibre/repetidos.mjs`, informe `repetidos.md`/`.json`, solo lectura): 428 de los 432 libros de las carpetas de autor de la Biblioteca (Nārāyaṇa 249, Gour Govinda 98, Śrīdhara 46, Prabhupāda 18, Jīva 15, Rāmānuja 1) son idénticos (SHA-1) a uno de Calibre: 15 GB. Esas carpetas son las Library de 7 fichas (meta `folder:<id>`) y tienen también charlas, mp3, vídeos. Propuesto a Whisper: cambiar cada copia por un **enlace duro** (hard link, mismo disco O:) al archivo de Calibre — nada se rompe, se ahorran 15 GB. Sin hacer: esperar su respuesta.
+
+### Novedades de la 0.20.30 (07-12-2026) — la carpeta de Calibre en Ajustes
+- La ruta de la Whisper Library ya no es fija: meta `calibre_library` (por defecto `library::CALIBRE_DEFAULT` = O:\…\Biblioteca\Whisper Library), `library::calibre_library(conn)`, `source_pdf(calibre, source)`; comandos `get_calibre_library` / `set_calibre_library(path|null)` (solo carpetas con metadata.db). Tarjeta «Biblioteca de Calibre» en Ajustes › Base de datos (`CalibreCard` en Settings.tsx): ruta, «Cambiar carpeta…», «Abrir la carpeta», «Volver a la de siempre». La de Nārāyaṇa (`narayana:<id>`) sigue fija (`NARAYANA_BOOKS`). 64 pruebas.
 
 ### Pendientes tras la 0.20.29 (07-12-2026)
-- La biblioteca de Calibre se copia de `E:\Gaudiya\Data Bases\Calibre\Whisper Library` a `O:\Gaudiya Vaisnavas DB\Biblioteca\Whisper Library` (copia, no se borra E:): luego Calibre «Cambiar de biblioteca», cambiar `CALIBRE_ROOTS` (library.rs) y llevar la ruta a Ajustes; mirar PDF repetidos entre Calibre y las carpetas de autor de la Biblioteca.
 - Conversión WMV → MP4 parada en 971/1060 (Whisper: no relanzar aún); los 21 fallidos se aceptan; los 6 no WMV ya en MP4.
 
 ### Novedades de la 0.20.29 (07-12-2026) — el ojo (Kindle ⇄ PDF) y «¿Dónde está este libro?»
@@ -2235,6 +2241,7 @@ Whisper cierra y vuelve a abrir la app normalmente. Siempre ensayar antes en una
 
 ## 8. Historial
 
+- **07-12-2026 — v0.20.30**: la carpeta de la biblioteca de Calibre en Ajustes (ahora en O:\…\Biblioteca\Whisper Library); informe de PDF repetidos. 64 pruebas.
 - **07-12-2026 — v0.20.29**: ojo Kindle ⇄ PDF (también PDF de Calibre fuera de la BD, en la página que se lee) y «¿Dónde está este libro?». 64 pruebas.
 - **23-11-2026 — v0.20.28**: Library de las fichas con los libros de la app, portada genérica y `set_doc_cover`. 64 pruebas.
 - **23-11-2026 — v0.20.27**: lector Kindle por defecto, árbol/resultados plegados al leer, versos limpios, BD vaciada.

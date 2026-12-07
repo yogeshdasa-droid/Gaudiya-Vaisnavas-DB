@@ -575,6 +575,7 @@ export function Settings(p: Props) {
                 </div>
                 <p className="muted small">{t.exportAllHint}</p>
               </Card>
+              <CalibreCard t={t} onToast={p.onToast} />
             </>
           )}
 
@@ -720,5 +721,49 @@ export function Settings(p: Props) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Where the Whisper Library of Calibre is (07-12-2026: moved from E: into the Biblioteca). */
+function CalibreCard({ t, onToast }: { t: T; onToast: (msg: string) => void }) {
+  const [lib, setLib] = useState<{ path: string; ok: boolean; isDefault: boolean } | null>(null);
+  const load = () => api.getCalibreLibrary().then(setLib, (e) => onToast(String(e)));
+  useEffect(() => void load(), []);
+  const save = (path: string | null) =>
+    api.setCalibreLibrary(path).then(
+      () => (onToast(t.calibreSaved), load()),
+      (e) => onToast(String(e)),
+    );
+  return (
+    <Card title={t.calibreTitle}>
+      <p className="muted small">{t.calibreHint}</p>
+      {lib && (
+        <p className="mono small" style={{ overflowWrap: "anywhere" }}>
+          {lib.path}
+        </p>
+      )}
+      {lib && !lib.ok && <p className="small" style={{ color: "#e5484d" }}>{t.calibreMissing}</p>}
+      <div className="btn-row">
+        <button
+          className="btn"
+          onClick={async () => {
+            const dir = await open({ directory: true, title: t.calibreTitle, defaultPath: lib?.path });
+            if (typeof dir === "string") save(dir);
+          }}
+        >
+          <FolderInput size={15} /> {t.calibreChange}
+        </button>
+        {lib?.ok && (
+          <button className="btn ghost" onClick={() => api.openExternal(lib.path).catch((e) => onToast(String(e)))}>
+            <FolderOpen size={15} /> {t.calibreOpen}
+          </button>
+        )}
+        {lib && !lib.isDefault && (
+          <button className="btn ghost" onClick={() => save(null)}>
+            <RefreshCw size={15} /> {t.calibreReset}
+          </button>
+        )}
+      </div>
+    </Card>
   );
 }

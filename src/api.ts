@@ -596,6 +596,10 @@ export const api = {
   docSourcePdf: (id: number) => invoke<string | null>("doc_source_pdf", { id }),
   /** a file shown selected in the Windows Explorer */
   revealFile: (path: string) => invoke<void>("reveal_file", { path }),
+  /** where the Whisper Library of Calibre is (the PDFs of the books loaded from it) */
+  getCalibreLibrary: () => invoke<{ path: string; ok: boolean; isDefault: boolean }>("get_calibre_library"),
+  /** null: back to the usual place */
+  setCalibreLibrary: (path: string | null) => invoke<void>("set_calibre_library", { path }),
   exportDoc: (docId: number, path: string) => invoke<void>("export_doc", { docId, path }),
   backup: (path: string) => invoke<void>("backup", { path }),
   backupSettings: () => invoke<BackupSettings>("backup_settings"),

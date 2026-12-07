@@ -529,8 +529,42 @@ async fn get_doc(state: State<'_, AppState>, id: i64) -> CmdResult<DocWithToc> {
 /// The PDF on the PC a text came from (its Calibre book, or the PDF its source names), if it is there.
 #[tauri::command]
 async fn doc_source_pdf(state: State<'_, AppState>, id: i64) -> CmdResult<Option<String>> {
-    let source = search::get_doc(&state.conn.lock().unwrap(), id).map_err(err)?.source;
-    Ok(library::source_pdf(&source).map(|p| p.to_string_lossy().into_owned()))
+    let (source, calibre) = {
+        let conn = state.conn.lock().unwrap();
+        (search::get_doc(&conn, id).map_err(err)?.source, library::calibre_library(&conn))
+    };
+    Ok(library::source_pdf(&calibre, &source).map(|p| p.to_string_lossy().into_owned()))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CalibreLibrary {
+    path: String,
+    /// the folder is there and has Calibre's catalogue (metadata.db)
+    ok: bool,
+    is_default: bool,
+}
+
+/// Where the Whisper Library of Calibre is (the PDFs of the books loaded from it).
+#[tauri::command]
+async fn get_calibre_library(state: State<'_, AppState>) -> CmdResult<CalibreLibrary> {
+    let path = library::calibre_library(&state.conn.lock().unwrap());
+    Ok(CalibreLibrary { ok: Path::new(&path).join("metadata.db").is_file(), is_default: path == library::CALIBRE_DEFAULT, path })
+}
+
+/// Change where the Whisper Library of Calibre is (None: back to the usual place). Only a folder with Calibre's metadata.db.
+#[tauri::command]
+async fn set_calibre_library(state: State<'_, AppState>, path: Option<String>) -> CmdResult<()> {
+    let value = match path {
+        Some(p) => {
+            if !Path::new(&p).join("metadata.db").is_file() {
+                return Err(format!("«{p}» no es una biblioteca de Calibre (no tiene metadata.db)").into());
+            }
+            p
+        }
+        None => String::new(),
+    };
+    db::set_meta(&state.conn.lock().unwrap(), "calibre_library", &value).map_err(err)
 }
 
 /// Show a file selected in the Windows Explorer (its folder opened).
@@ -1412,12 +1446,12 @@ fn serve_file(app: &AppHandle, uri: &str, range: Option<&str>) -> tauri::http::R
     // src/<text>: the PDF on the PC a text of the app came from (its Calibre book), read with byte ranges
     if let Some(rest) = path.strip_prefix("src/") {
         let Ok(id) = rest.split(['?', '#', '/']).next().unwrap_or("").parse::<i64>() else { return not_found() };
-        let source = {
+        let (source, calibre) = {
             let state = app.state::<AppState>();
             let Ok(conn) = state.conn.lock() else { return not_found() };
-            search::get_doc(&conn, id).map(|d| d.source).ok()
+            (search::get_doc(&conn, id).map(|d| d.source).ok(), library::calibre_library(&conn))
         };
-        return match source.and_then(|s| library::source_pdf(&s)) {
+        return match source.and_then(|s| library::source_pdf(&calibre, &s)) {
             Some(p) => library::respond(&p, range),
             None => not_found(),
         };
@@ -1606,6 +1640,8 @@ fn main() {
             list_docs,
             get_doc,
             doc_source_pdf,
+            get_calibre_library,
+            set_calibre_library,
             reveal_file,
             get_sections,
             resolve_link,
