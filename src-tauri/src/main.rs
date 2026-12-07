@@ -526,6 +526,27 @@ async fn get_doc(state: State<'_, AppState>, id: i64) -> CmdResult<DocWithToc> {
     })
 }
 
+/// The PDF on the PC a text came from (its Calibre book, or the PDF its source names), if it is there.
+#[tauri::command]
+async fn doc_source_pdf(state: State<'_, AppState>, id: i64) -> CmdResult<Option<String>> {
+    let source = search::get_doc(&state.conn.lock().unwrap(), id).map_err(err)?.source;
+    Ok(library::source_pdf(&source).map(|p| p.to_string_lossy().into_owned()))
+}
+
+/// Show a file selected in the Windows Explorer (its folder opened).
+#[tauri::command]
+async fn reveal_file(path: String) -> CmdResult<()> {
+    if !Path::new(&path).exists() {
+        return Err(format!("No existe: {path}").into());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer").raw_arg(format!("/select,\"{path}\"")).spawn().map_err(err)?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn get_sections(state: State<'_, AppState>, doc_id: i64, from: i64, to: i64) -> CmdResult<Vec<search::SectionText>> {
     search::get_sections(&state.conn.lock().unwrap(), doc_id, from, to).map_err(err)
@@ -1388,6 +1409,19 @@ fn serve_file(app: &AppHandle, uri: &str, range: Option<&str>) -> tauri::http::R
             None => not_found(),
         };
     }
+    // src/<text>: the PDF on the PC a text of the app came from (its Calibre book), read with byte ranges
+    if let Some(rest) = path.strip_prefix("src/") {
+        let Ok(id) = rest.split(['?', '#', '/']).next().unwrap_or("").parse::<i64>() else { return not_found() };
+        let source = {
+            let state = app.state::<AppState>();
+            let Ok(conn) = state.conn.lock() else { return not_found() };
+            search::get_doc(&conn, id).map(|d| d.source).ok()
+        };
+        return match source.and_then(|s| library::source_pdf(&s)) {
+            Some(p) => library::respond(&p, range),
+            None => not_found(),
+        };
+    }
     let mut parts = path.split(['/', '?']);
     // tile/z/x/y: a satellite picture of the map, kept on the disk once seen
     if path.starts_with("tile/") {
@@ -1571,6 +1605,8 @@ fn main() {
             search,
             list_docs,
             get_doc,
+            doc_source_pdf,
+            reveal_file,
             get_sections,
             resolve_link,
             list_persons,

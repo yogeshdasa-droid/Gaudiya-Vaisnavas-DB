@@ -245,6 +245,44 @@ pub fn scan(folder: &str) -> Res<Vec<Entry>> {
     Ok(out)
 }
 
+/// Whisper's Calibre libraries the app's books were loaded from (07-12-2026, Whisper: «cambiar la vista de Kindle a PDF»):
+/// a book keeps «calibre:<id>» / «narayana:<id>» as its source, and its PDF stayed in the book's Calibre folder
+/// «<title> (<id>)» — under an author's folder (`true`) or right in the library (`false`).
+const CALIBRE_ROOTS: [(&str, &str, bool); 2] = [
+    ("calibre:", r"E:\Gaudiya\Data Bases\Calibre\Whisper Library", true),
+    ("narayana:", r"O:\Gaudiya Vaisnavas DB\Biblioteca\Sri Srimad Bhaktivedanta Narayana\Books", false),
+];
+
+/// The PDF of a Calibre book by its number: the folder «… (<id>)» (inside an author's folder when `nested`), its first .pdf.
+pub fn calibre_pdf(root: &Path, nested: bool, id: &str) -> Option<PathBuf> {
+    let tail = format!("({id})");
+    let dirs = |d: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(d).map(|r| r.flatten().map(|x| x.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default()
+    };
+    let parents = if nested { dirs(root) } else { vec![root.to_path_buf()] };
+    let book = parents.iter().flat_map(|a| dirs(a)).find(|b| {
+        b.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.trim_end().ends_with(&tail))
+    })?;
+    let mut pdfs: Vec<PathBuf> = std::fs::read_dir(&book).ok()?.flatten().map(|x| x.path())
+        .filter(|p| p.is_file() && crate::extract::ext(p) == "pdf").collect();
+    pdfs.sort();
+    pdfs.into_iter().next()
+}
+
+/// The PDF on the PC a text of the app came from, if it is still there: its Calibre book, or the PDF its source names.
+pub fn source_pdf(source: &str) -> Option<PathBuf> {
+    for (prefix, root, nested) in CALIBRE_ROOTS {
+        if let Some(id) = source.strip_prefix(prefix) {
+            if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            return calibre_pdf(Path::new(root), nested, id);
+        }
+    }
+    let p = Path::new(source);
+    (p.is_absolute() && crate::extract::ext(p) == "pdf" && p.is_file()).then(|| p.to_path_buf())
+}
+
 /// The file of a library a `lib/<id>/<path>` address asks for, only if it is inside that folder.
 pub fn resolve(folder: &str, rel: &str) -> Option<PathBuf> {
     let root = std::fs::canonicalize(folder).ok()?;
@@ -612,6 +650,12 @@ mod tests {
         assert!(list.iter().all(|x| !x.name.ends_with(".opf")));
         assert_eq!(calibre_title("Arcana-Dipika_  - 1st ed (2256)"), "Arcana-Dipika_  - 1st ed");
         assert_eq!(calibre_title("Seminar (Puri)"), "Seminar (Puri)");
+        // a book's PDF by its Calibre number («(224)» is not «(2224)»)
+        let pdf = calibre_pdf(&dir, true, "2224").unwrap();
+        assert!(pdf.ends_with("Beyond Liberation - 4th - Sri Srimad.pdf"));
+        assert!(calibre_pdf(&dir, true, "224").is_none());
+        assert!(calibre_pdf(&dir.join("Books"), false, "2199").unwrap().ends_with("True Conception - Sri.pdf"));
+        assert!(source_pdf("calibre:abc").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -189,7 +189,18 @@ Direcciones internas de archivos (las sirve `serve_file` en `main.rs`):
 
 ---
 
-## 5. Qué hace hoy (v0.20.28)
+## 5. Qué hace hoy (v0.20.29)
+
+### Pendientes tras la 0.20.29 (07-12-2026)
+- La biblioteca de Calibre se copia de `E:\Gaudiya\Data Bases\Calibre\Whisper Library` a `O:\Gaudiya Vaisnavas DB\Biblioteca\Whisper Library` (copia, no se borra E:): luego Calibre «Cambiar de biblioteca», cambiar `CALIBRE_ROOTS` (library.rs) y llevar la ruta a Ajustes; mirar PDF repetidos entre Calibre y las carpetas de autor de la Biblioteca.
+- Conversión WMV → MP4 parada en 971/1060 (Whisper: no relanzar aún); los 21 fallidos se aceptan; los 6 no WMV ya en MP4.
+
+### Novedades de la 0.20.29 (07-12-2026) — el ojo (Kindle ⇄ PDF) y «¿Dónde está este libro?»
+- **Ojo** en el lector (sustituye a «Texto | Original»): pasa del texto al PDF y vuelta. Vale también para los libros cuyo PDF NO está en la BD: `library::source_pdf(source)` busca la carpeta de Calibre «… (<id>)» de `calibre:<id>` (autor/libro) o `narayana:<id>` (`CALIBRE_ROOTS`), o la ruta .pdf del origen (Anthology); se sirve por `bio://…/src/<docId>` (con rangos, `library::respond`); comando `doc_source_pdf`. El PDF se abre en la página del trozo que se lee («pp. 19–24» → `#page=19`).
+- **«¿Dónde está este libro?»** (icono LibraryBig): su carpeta en la app, «Abrir la Library de …» (`libraryOf` desde `booksByPerson`), «Mostrar en el árbol» (`revealIn("doc")`), y la ruta en el PC con «Mostrar en su carpeta» (comando `reveal_file`, `explorer /select`).
+- Scripts: `scripts/datos/calibre/comparar.mjs` (Calibre ↔ app, lista `faltan.md`), `scripts/datos/videos/convertir-otros.mjs` (.asf/.avi/.3gp → MP4). 64 pruebas.
+
+### Pendientes tras la 0.20.28 (23-11-2026)
 
 ### Pendientes tras la 0.20.28 (23-11-2026)
 - Conversión WMV → MP4 en segundo plano (`scripts/datos/videos/convertir.mjs`, ~25 vídeos/hora): al acabar, migrar las claves de `audio_texts`/`audio_lists` a .mp4, reproducir MP4 en «Vídeos» y proponer borrar los WMV.
@@ -2224,6 +2235,7 @@ Whisper cierra y vuelve a abrir la app normalmente. Siempre ensayar antes en una
 
 ## 8. Historial
 
+- **07-12-2026 — v0.20.29**: ojo Kindle ⇄ PDF (también PDF de Calibre fuera de la BD, en la página que se lee) y «¿Dónde está este libro?». 64 pruebas.
 - **23-11-2026 — v0.20.28**: Library de las fichas con los libros de la app, portada genérica y `set_doc_cover`. 64 pruebas.
 - **23-11-2026 — v0.20.27**: lector Kindle por defecto, árbol/resultados plegados al leer, versos limpios, BD vaciada.
 - **23-11-2026 — v0.20.26**: umbral de Balaram 1/2.500; scripts de la biblioteca de Calibre. 64 pruebas.

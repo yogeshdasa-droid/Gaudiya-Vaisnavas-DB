@@ -1383,6 +1383,12 @@ export default function App() {
             onVersions={(doc) => setDialog({ kind: "versions", what: "doc", target: doc.id, label: doc.title })}
             onSaveOriginal={saveOriginal}
             onExport={exportDoc}
+            libraryOf={(d) => {
+              const id = [...booksByPerson].find(([, l]) => l.some((b) => b.id === d.id))?.[0];
+              return id === undefined ? null : { id, name: persons.find((x) => x.id === id)?.name ?? "" };
+            }}
+            onLibrary={(id) => setMain({ kind: "library", id })}
+            onReveal={(d) => revealIn("doc", d.id)}
             onToast={showToast}
           />
         )}

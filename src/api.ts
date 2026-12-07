@@ -592,6 +592,10 @@ export const api = {
 
   saveOriginal: (docId: number, path: string) => invoke<void>("save_original", { docId, path }),
   openOriginal: (docId: number) => invoke<void>("open_original", { docId }),
+  /** the PDF on the PC a text came from (its Calibre book), if it is there */
+  docSourcePdf: (id: number) => invoke<string | null>("doc_source_pdf", { id }),
+  /** a file shown selected in the Windows Explorer */
+  revealFile: (path: string) => invoke<void>("reveal_file", { path }),
   exportDoc: (docId: number, path: string) => invoke<void>("export_doc", { docId, path }),
   backup: (path: string) => invoke<void>("backup", { path }),
   backupSettings: () => invoke<BackupSettings>("backup_settings"),
@@ -888,6 +892,11 @@ export interface LibHit {
 export function libUrl(id: number, rel: string): string {
   const path = rel.split("/").map(encodeURIComponent).join("/");
   return navigator.userAgent.includes("Windows") ? `http://bio.localhost/lib/${id}/${path}` : `bio://localhost/lib/${id}/${path}`;
+}
+
+/** The address of the PDF on the PC a text came from (its Calibre book; with byte ranges). */
+export function srcPdfUrl(docId: number): string {
+  return navigator.userAgent.includes("Windows") ? `http://bio.localhost/src/${docId}` : `bio://localhost/src/${docId}`;
 }
 
 export function fileUrl(role: "cover" | "original" | "photo" | "image" | "placephoto" | "placeimage", docId: number): string {

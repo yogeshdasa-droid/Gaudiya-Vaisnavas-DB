@@ -8,6 +8,11 @@ import {
   ChevronUp,
   Download,
   ExternalLink,
+  Eye,
+  BookOpenText,
+  FolderOpen,
+  LibraryBig,
+  LocateFixed,
   FileDown,
   History,
   MoreHorizontal,
@@ -17,7 +22,7 @@ import {
   Trash2,
   UserRound,
 } from "lucide-react";
-import { ALWAYS_ORIGINAL, api, DocInfo, GANODDESA, VRAJA_LILA, fileUrl, SectionText, TocEntry } from "../api";
+import { ALWAYS_ORIGINAL, api, DocInfo, GANODDESA, VRAJA_LILA, fileUrl, srcPdfUrl, SectionText, TocEntry } from "../api";
 import { highlightDom, Term } from "../fold";
 import { formatDate, Lang, T } from "../i18n";
 import { renderMarkdown, renderSource } from "../markdown";
@@ -59,6 +64,11 @@ interface Props {
   onSaveOriginal: (doc: DocInfo) => void;
   onExport: (doc: DocInfo) => void;
   onToast: (msg: string) => void;
+  /** the record whose Library has this book (its folder «Libros/<name>»), if any */
+  libraryOf?: (doc: DocInfo) => { id: number; name: string } | null;
+  onLibrary?: (personId: number) => void;
+  /** show the text in the Library tree of the side panel */
+  onReveal?: (doc: DocInfo) => void;
 }
 
 const WINDOW_BEFORE = 1;
@@ -113,6 +123,9 @@ export function Reader(p: Props) {
   const [progress, setProgress] = useState(0);
   const [menu, setMenu] = useState(false);
   const [view, setView] = useState<"text" | "original">("text");
+  // «¿Dónde está este libro?» (07-12-2026) and the PDF on the PC a book of Calibre came from
+  const [where, setWhere] = useState(false);
+  const [pcPdf, setPcPdf] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const pendingScroll = useRef<{ ordinal: number } | null>(null);
@@ -138,6 +151,8 @@ export function Reader(p: Props) {
       if (cancelled) return;
       setDoc(r.doc);
       setToc(r.toc);
+      setPcPdf(r.doc.original ? null : await api.docSourcePdf(r.doc.id).catch(() => null));
+      if (cancelled) return;
       onLoaded(r.doc);
       // a PDF without text (scanned), or marked «always as original», opens on its original
       const pdf = !!r.doc.original?.toLowerCase().endsWith(".pdf");
@@ -246,11 +261,11 @@ export function Reader(p: Props) {
   }, [focusMark, markIdx.cur]);
 
   useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(false);
+    if (!menu && !where) return;
+    const close = () => (setMenu(false), setWhere(false));
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
-  }, [menu]);
+  }, [menu, where]);
 
   const onBodyClick = async (e: React.MouseEvent) => {
     const a = (e.target as HTMLElement).closest("a");
@@ -289,6 +304,12 @@ export function Reader(p: Props) {
   // «Kindle» style (Whisper, 23-11-2026): the text on an e-reader screen, the book's title where the brand goes
   const kindle = style === "kindle";
   const isPdf = !!doc.original?.toLowerCase().endsWith(".pdf");
+  // a PDF to look at: kept in the database, or its Calibre book on the PC (Whisper, 07-12-2026: «un ojo que me haga el switch»)
+  const pdfUrl = isPdf ? fileUrl("original", doc.id) : pcPdf ? srcPdfUrl(doc.id) : null;
+  const home = p.libraryOf?.(doc) ?? null;
+  // the PDF opens on the page being read: the books are kept in pieces «pp. 397–400»
+  const atPage = /\bpp?\.\s*(\d+)/.exec(toc.find((e) => e.ordinal === currentOrd)?.heading ?? "")?.[1];
+  const pdfPage = atPage ? `#page=${atPage}` : "";
   const editSection = () => {
     const s = sections.find((x) => x.ordinal === currentOrd) ?? sections[0];
     if (s) p.onEdit(doc, s);
@@ -339,17 +360,56 @@ export function Reader(p: Props) {
           )}
         </div>
         <div className="reader-tools">
-          {isPdf && (
-            <div className="seg small" data-on={view === "original" ? 1 : 0}>
-              <span className="seg-ink" />
-              <button className={view === "text" ? "on" : ""} onClick={() => setView("text")}>
-                {t.viewText}
-              </button>
-              <button className={view === "original" ? "on" : ""} onClick={() => setView("original")}>
-                {t.viewOriginal}
-              </button>
-            </div>
+          {pdfUrl && (
+            <button
+              className={`icon-btn ${view === "original" ? "on" : ""}`}
+              title={view === "original" ? t.eyeText : t.eyePdf}
+              onClick={() => setView(view === "original" ? "text" : "original")}
+            >
+              {view === "original" ? <BookOpenText size={18} /> : <Eye size={18} />}
+            </button>
           )}
+          <div className="menu-wrap">
+            <button
+              className={`icon-btn ${where ? "on" : ""}`}
+              title={t.whereBook}
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenu(false);
+                setWhere((w) => !w);
+              }}
+            >
+              <LibraryBig size={18} />
+            </button>
+            {where && (
+              <div className="menu where-menu" onClick={(e) => e.stopPropagation()}>
+                <div className="where-head">{t.whereInApp}</div>
+                <div className="where-path">{doc.dir.split("/").join(" › ")}</div>
+                {home && p.onLibrary && (
+                  <button onClick={() => (setWhere(false), p.onLibrary!(home.id))}>
+                    <LibraryBig size={15} /> {t.whereOpenLibrary(home.name)}
+                  </button>
+                )}
+                {p.onReveal && (
+                  <button onClick={() => (setWhere(false), p.onReveal!(doc))}>
+                    <LocateFixed size={15} /> {t.whereInTree}
+                  </button>
+                )}
+                <hr />
+                <div className="where-head">{t.whereOnPc}</div>
+                {pcPdf ? (
+                  <>
+                    <div className="where-path mono" title={pcPdf}>{pcPdf}</div>
+                    <button onClick={guard(() => api.revealFile(pcPdf))}>
+                      <FolderOpen size={15} /> {t.whereShowFolder}
+                    </button>
+                  </>
+                ) : (
+                  <div className="where-path muted">{doc.original ? doc.original : t.whereNoPc}</div>
+                )}
+              </div>
+            )}
+          </div>
           {view === "text" && (
             <div className="tool-group">
               <button className="icon-btn" title={t.fontSmaller} onClick={() => onFontSize(Math.max(13, fontSize - 1))}>
@@ -375,6 +435,7 @@ export function Reader(p: Props) {
               title={t.more}
               onClick={(e) => {
                 e.stopPropagation();
+                setWhere(false);
                 setMenu((m) => !m);
               }}
             >
@@ -450,7 +511,7 @@ export function Reader(p: Props) {
       </header>
 
       {view === "original" ? (
-        <iframe className="pdf-frame" src={fileUrl("original", doc.id)} title={doc.original ?? doc.title} />
+        <iframe className="pdf-frame" src={(pdfUrl ?? fileUrl("original", doc.id)) + pdfPage} title={doc.original ?? doc.title} />
       ) : (
         <div className={kindle ? "kindle-device" : "kindle-off"}>
         <div className="reader-scroll" data-ctx="reader" ref={scrollRef} onScroll={onScroll}>
