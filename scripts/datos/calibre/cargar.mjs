@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
-const CAL = "E:/Gaudiya/Data Bases/Calibre/Whisper Library";
+const CAL = "O:/Gaudiya Vaisnavas DB/Biblioteca/Whisper Library"; // desde el 07-12-2026 (antes en E:)
 const args = process.argv.slice(2);
 const val = (k) => (args.find((a) => a.startsWith(`--${k}=`)) || "").slice(k.length + 3);
 const dbPath = val("db") || process.env.APPDATA + "/com.whispers.biodata/biodata.db";
@@ -21,6 +21,12 @@ const dry = args.includes("--dry");
 const solo = val("solo").toLowerCase(), autorFiltro = val("autor").toLowerCase();
 const limit = Number(val("limit")) || Infinity;
 const ocrDir = val("ocr"); // carpeta con <id de Calibre>.txt (OCR de PDF escaneados): se importan SOLO esos libros
+// 09-12-2026 (los «rotos»): --solo-pdf=<ids> entran sin texto, con una nota, y se abren siempre en su PDF (etiqueta
+// «original»; el lector lo busca en la carpeta de Calibre por el origen «calibre:<id>»); --saltar=<ids> no entran
+// (repetidos: Whisper se queda con el que ya estaba en la app).
+const soloPdf = new Set(val("solo-pdf").split(",").filter(Boolean).map(Number));
+const saltar = new Set(val("saltar").split(",").filter(Boolean).map(Number));
+const NOTA_PDF = "Las letras de este PDF no se pudieron leer bien (tipografía propia o escaneo): el libro se abre en su PDF. Pulsa el ojo para ver esta nota.";
 const PAGES_PER_SECTION = 6;
 // Balaram → IAST (igual que extract.rs: 1 marca cada 2.500 letras)
 const BAL = { "ä": "ā", "Ä": "Ā", "é": "ī", "É": "Ī", "ü": "ū", "Ü": "Ū", "å": "ṛ", "Å": "Ṛ", "ì": "ṅ", "Ì": "Ṅ", "ï": "ñ", "Ï": "Ñ", "ö": "ṭ", "Ö": "Ṭ", "ò": "ḍ", "Ò": "Ḍ", "ë": "ṇ", "Ë": "Ṇ", "ç": "ś", "Ç": "Ś", "ñ": "ṣ", "Ñ": "Ṣ", "à": "ṁ", "À": "Ṁ", "ù": "ḥ", "Ù": "Ḥ", "è": "ṝ", "ÿ": "ḷ" };
@@ -118,7 +124,8 @@ for (const r of rows) {
     cover: files.includes("cover.jpg") ? path.join(dir, "cover.jpg").replace(/\\/g, "/") : null, ...dest, dir: dirFinal, yaEsta });
 }
 libros = libros.filter((b) => !solo || b.title.toLowerCase().includes(solo)).filter((b) => !autorFiltro || (b.autor || "").toLowerCase().includes(autorFiltro));
-const nuevos = libros.filter((b) => !b.yaEsta).filter((b) => !ocrDir || fs.existsSync(`${ocrDir}/${b.id}.txt`));
+const nuevos = libros.filter((b) => !b.yaEsta && !saltar.has(b.id))
+  .filter((b) => !ocrDir || soloPdf.has(b.id) || fs.existsSync(`${ocrDir}/${b.id}.txt`));
 console.log(`${libros.length} libros en Calibre; ${libros.length - nuevos.length} ya están en la app; a importar: ${nuevos.length}`);
 const sinAutor = nuevos.filter((b) => b.error);
 if (sinAutor.length) console.log("SIN AUTOR ASIGNADO:", [...new Set(sinAutor.map((b) => b.autor))].join(" | "));
@@ -204,6 +211,15 @@ for (const b of nuevos.slice(0, limit)) {
   k++;
   const t0 = Date.now();
   if (b.error || (!b.pdf && !ocrDir)) { report.sinTexto.push(`${b.title} (${b.error || "sin PDF"})`); continue; }
+  if (soloPdf.has(b.id)) {
+    if (!b.pdf) { report.sinTexto.push(`${b.title} (sin PDF en Calibre)`); continue; }
+    const id = await inv("put_book", { collection: "Libros", dir: b.dir, title: b.title, date: null, source: `calibre:${b.id}`, sections: [{ heading: null, text: NOTA_PDF }], cover: b.cover });
+    if (typeof id !== "number") { report.error.push(`${b.title}: put_book ${JSON.stringify(id)}`); console.log(`✗ ${b.title}: ${JSON.stringify(id)}`); continue; }
+    const tg = await inv("set_doc_tag", { docId: id, tag: "original", on: true });
+    report.ok++;
+    console.log(`✓ ${k}/${nuevos.length} #${id} ${b.dir} › ${b.title} — solo PDF${tg?.__err ? " (etiqueta: " + tg.__err + ")" : ""}`);
+    continue;
+  }
   let r;
   if (ocrDir) {
     let text = fs.readFileSync(`${ocrDir}/${b.id}.txt`, "utf8").replace(/\r\n/g, "\n").replace(/\u00ad/g, "");

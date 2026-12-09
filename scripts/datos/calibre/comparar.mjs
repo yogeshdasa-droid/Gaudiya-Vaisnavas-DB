@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
-const CAL = "E:/Gaudiya/Data Bases/Calibre/Whisper Library";
+const CAL = "O:/Gaudiya Vaisnavas DB/Biblioteca/Whisper Library"; // desde el 07-12-2026 (antes en E:)
 const db = new DatabaseSync(process.env.APPDATA + "/com.whispers.biodata/biodata.db", { readOnly: true });
 const src = new Set(db.prepare("select source from docs where source like 'calibre:%' and deleted is null").all().map(r=>r.source));
 const fold = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9]+/g," ").replace(/\b(the|a|an|of|and|sri|srila|srimad|by)\b/g," ").replace(/\s+/g," ").trim();

@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
-const CAL = "E:/Gaudiya/Data Bases/Calibre/Whisper Library";
+const CAL = "O:/Gaudiya Vaisnavas DB/Biblioteca/Whisper Library"; // desde el 07-12-2026 (antes en E:)
 const OUT = "O:/CHECK PDFS";
 const rep = JSON.parse(fs.readFileSync(path.join(AQUI, "ultimo-informe.json"), "utf8"));
 const cal = new DatabaseSync(CAL + "/metadata.db", { readOnly: true });

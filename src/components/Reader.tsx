@@ -151,11 +151,13 @@ export function Reader(p: Props) {
       if (cancelled) return;
       setDoc(r.doc);
       setToc(r.toc);
-      setPcPdf(r.doc.original ? null : await api.docSourcePdf(r.doc.id).catch(() => null));
+      const srcPdf = r.doc.original ? null : await api.docSourcePdf(r.doc.id).catch(() => null);
+      setPcPdf(srcPdf);
       if (cancelled) return;
       onLoaded(r.doc);
-      // a PDF without text (scanned), or marked «always as original», opens on its original
-      const pdf = !!r.doc.original?.toLowerCase().endsWith(".pdf");
+      // a PDF without text (scanned), or marked «always as original», opens on its original — also a Calibre book
+      // whose PDF stays on the PC (09-12-2026: the «rotos» whose letters could not be read open on their PDF)
+      const pdf = !!r.doc.original?.toLowerCase().endsWith(".pdf") || !!srcPdf;
       const always = pdf && r.doc.tags.includes(ALWAYS_ORIGINAL);
       setView(pdf && (always || r.doc.size < 50) ? "original" : "text");
       await jump(target.docId, Math.min(target.ordinal, Math.max(0, r.doc.sections - 1)));
@@ -318,6 +320,20 @@ export function Reader(p: Props) {
     setMenu(false);
     f().catch((e) => onToast(String(e)));
   };
+  // «Abrir siempre como original»: for a PDF kept in the database or a Calibre book's PDF on the PC
+  const alwaysBtn = (
+    <button
+      onClick={guard(async () => {
+        const on = !doc.tags.includes(ALWAYS_ORIGINAL);
+        await api.setDocTag(doc.id, ALWAYS_ORIGINAL, on);
+        setDoc({ ...doc, tags: on ? [...doc.tags, ALWAYS_ORIGINAL] : doc.tags.filter((x) => x !== ALWAYS_ORIGINAL) });
+        if (on) setView("original");
+        setMenu(false);
+      })}
+    >
+      <FileImage size={15} /> {doc.tags.includes(ALWAYS_ORIGINAL) ? t.alwaysOriginalOff : t.alwaysOriginal}
+    </button>
+  );
 
   return (
     <div className={vraja ? "reader gano-view vraja-view" : gano ? "reader gano-view" : scroll ? "reader scroll-view" : kindle && view === "text" ? "reader kindle-view" : "reader"}>
@@ -451,21 +467,10 @@ export function Reader(p: Props) {
                     <button onClick={() => (setMenu(false), p.onSaveOriginal(doc))}>
                       <Download size={15} /> {t.saveOriginal}
                     </button>
-                    {isPdf && (
-                      <button
-                        onClick={guard(async () => {
-                          const on = !doc.tags.includes(ALWAYS_ORIGINAL);
-                          await api.setDocTag(doc.id, ALWAYS_ORIGINAL, on);
-                          setDoc({ ...doc, tags: on ? [...doc.tags, ALWAYS_ORIGINAL] : doc.tags.filter((x) => x !== ALWAYS_ORIGINAL) });
-                          if (on) setView("original");
-                          setMenu(false);
-                        })}
-                      >
-                        <FileImage size={15} /> {doc.tags.includes(ALWAYS_ORIGINAL) ? t.alwaysOriginalOff : t.alwaysOriginal}
-                      </button>
-                    )}
+                    {isPdf && alwaysBtn}
                   </>
                 )}
+                {!doc.original && pcPdf && alwaysBtn}
                 {outsidePdf && (
                   <button onClick={guard(() => api.openExternal(outsidePdf))}>
                     <ExternalLink size={15} /> {t.openPdf}

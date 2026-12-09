@@ -5,7 +5,7 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 
-const CAL = "E:/Gaudiya/Data Bases/Calibre/Whisper Library";
+const CAL = "O:/Gaudiya Vaisnavas DB/Biblioteca/Whisper Library"; // desde el 07-12-2026 (antes en E:)
 const args = process.argv.slice(2);
 const dbPath = args.find((a) => a.endsWith(".db")) || process.env.APPDATA + "/com.whispers.biodata/biodata.db";
 const out = (args.find((a) => a.startsWith("--salida=")) || "").slice(9);

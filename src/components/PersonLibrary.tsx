@@ -449,13 +449,13 @@ export function PersonLibrary({
   // a book of the folder that the app already has as a text (Libros/…): same title once folded
   const textOf = useMemo(() => {
     const key = (s: string) =>
-      s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/s·sd+$/, "").replace(/.(pdf|epub)$/i, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/(the|a|an|of|and)/g, " ").replace(/s+/g, " ").trim();
+      s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s·\s\d+$/, "").replace(/\.(pdf|epub)$/i, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\b(the|a|an|of|and)\b/g, " ").replace(/\s+/g, " ").trim();
     const byKey = new Map<string, { id: number; dir: string }[]>();
     for (const d of docs) if (d.dir.startsWith("Libros")) (byKey.get(key(d.title)) ?? byKey.set(key(d.title), []).get(key(d.title))!).push(d);
     const who = key(name);
     const out = new Map<string, number>();
     for (const e of entries) {
-      if (e.kind !== "book" || !/.pdf$/i.test(e.name)) continue;
+      if (e.kind !== "book" || !/\.pdf$/i.test(e.name)) continue;
       const c = byKey.get(key(title(e).title)) ?? byKey.get(key(e.name));
       if (c?.length) out.set(e.rel, (c.find((d) => key(d.dir).includes(who.split(" ")[0] ?? "")) ?? c[0]).id);
     }
@@ -474,6 +474,9 @@ export function PersonLibrary({
       return void api.libraryOpen(id, e.rel).catch((err) => onToast(String(err)));
     setShown({ e, at });
   };
+
+  const [noCover, setNoCover] = useState<Set<number>>(() => new Set());
+  const [coverTick, setCoverTick] = useState(0);
 
   const icon = (k: Section) =>
     k === "book" ? <BookOpen size={15} /> : k === "page" ? <FileText size={15} /> : k === "audio" ? <Music size={15} /> : k === "video" ? <Film size={15} /> : k === "image" ? <ImageIcon size={15} /> : <FolderOpen size={15} />;
@@ -532,8 +535,7 @@ export function PersonLibrary({
   const inFolder = new Set(textOf.values());
   const appOnly = appBooks.filter((b) => !inFolder.has(b.id));
   // books of the app without a cover show a generic one; a picture of the PC can be set as the real one
-  const [noCover, setNoCover] = useState<Set<number>>(() => new Set());
-  const [coverTick, setCoverTick] = useState(0);
+  // (noCover / coverTick are declared above the viewer: a hook after «if (shown) return» broke the view, React #300)
   const pickCover = async (b: { id: number; title: string }) => {
     const p = await open({ title: t.lib.coverPick(b.title), filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp"] }] });
     if (typeof p !== "string") return;

@@ -1,6 +1,7 @@
 //! How long each recording of «Audios» lasts (Whisper, 18-11-2026: the duration in the list, and the list sorted by
 //! it). Read once from the start of each file — MP3 (Xing / Info / VBRI header, or the bitrate of a constant one),
-//! WAV (its «data» size and byte rate), WMA / WMV (the ASF «file properties») — and kept in «biodata-duraciones.json»
+//! WAV (its «data» size and byte rate), WMA / WMV (the ASF «file properties»), MP4 / M4A (the «mvhd» box; 09-12-2026,
+//! the videos converted from WMV) — and kept in «biodata-duraciones.json»
 //! next to the database: derived, it can be deleted and is made again; a file changed (size or date) is read again.
 
 use rayon::prelude::*;
@@ -65,6 +66,7 @@ pub fn seconds(p: &Path, size: u64) -> Option<f64> {
         "mp3" => mp3(&mut f, size),
         "wav" => wav(&mut f, size),
         "wma" | "wmv" | "asf" => asf(&mut f),
+        "mp4" | "m4a" | "m4v" | "mov" => mp4(&mut f, size),
         _ => None,
     }
 }
@@ -263,9 +265,76 @@ fn asf(f: &mut File) -> Option<f64> {
     None
 }
 
+// ---------------------------------------------------------------- MP4 / M4A / MOV
+
+/// The boxes of `[from, to)`: (type, start of its content, end).
+fn mp4_box(f: &mut File, at: u64, to: u64) -> Option<([u8; 4], u64, u64)> {
+    let h = read_at(f, at, 16)?;
+    if h.len() < 8 {
+        return None;
+    }
+    let kind: [u8; 4] = h[4..8].try_into().ok()?;
+    let (start, len) = match u32be(&h, 0)? {
+        0 => (at + 8, to - at),
+        1 => (at + 16, u64::from_be_bytes(h.get(8..16)?.try_into().ok()?)),
+        n => (at + 8, n as u64),
+    };
+    if len < start - at || at + len > to {
+        return None;
+    }
+    Some((kind, start, at + len))
+}
+
+fn mp4(f: &mut File, size: u64) -> Option<f64> {
+    let mut at = 0;
+    while at < size {
+        let (kind, start, end) = mp4_box(f, at, size)?;
+        if &kind == b"moov" {
+            let mut c = start;
+            while c < end {
+                let (k, s, e) = mp4_box(f, c, end)?;
+                if &k == b"mvhd" {
+                    let b = read_at(f, s, 32)?;
+                    let (scale, dur) = if *b.first()? == 1 {
+                        (u32be(&b, 20)? as f64, u64::from_be_bytes(b.get(24..32)?.try_into().ok()?) as f64)
+                    } else {
+                        (u32be(&b, 12)? as f64, u32be(&b, 16)? as f64)
+                    };
+                    return (scale > 0.0).then(|| dur / scale);
+                }
+                c = e;
+            }
+            return None;
+        }
+        at = end;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A small MP4 made by hand: «ftyp», then «moov» with «mvhd» (version 0, timescale 1000, duration 90500).
+    #[test]
+    fn mp4_length() {
+        let mut mvhd = vec![0u8; 8 + 100];
+        mvhd[0..4].copy_from_slice(&(108u32).to_be_bytes());
+        mvhd[4..8].copy_from_slice(b"mvhd");
+        mvhd[8 + 12..8 + 16].copy_from_slice(&1000u32.to_be_bytes());
+        mvhd[8 + 16..8 + 20].copy_from_slice(&90500u32.to_be_bytes());
+        let mut moov = ((8 + mvhd.len()) as u32).to_be_bytes().to_vec();
+        moov.extend_from_slice(b"moov");
+        moov.extend_from_slice(&mvhd);
+        let mut file = vec![0, 0, 0, 16];
+        file.extend_from_slice(b"ftypisom\0\0\0\0");
+        file.extend_from_slice(&moov);
+        let dir = std::env::temp_dir().join("biodata-mp4-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("v.mp4");
+        std::fs::write(&p, &file).unwrap();
+        assert_eq!(seconds(&p, file.len() as u64), Some(90.5));
+    }
 
     /// The real folder of Whisper's recordings, when it is there: how many get a length, and a few of them.
     #[test]
@@ -284,6 +353,30 @@ mod tests {
                 Some(s) if s > 0.5 => {
                     ok += 1;
                     if ok % 900 == 1 {
+                        println!("{:>8.0} s  {}", s, p.display());
+                    }
+                }
+                _ => none.push(p.display().to_string()),
+            }
+        }
+        println!("{ok} / {n} with a length; without: {:?}", &none[..none.len().min(20)]);
+    }
+/// The MP4 converted from the WMV of «Vídeos», when they are there: how many get a length.
+    #[test]
+    #[ignore]
+    fn videos_mp4() {
+        let folder = r"O:\Gaudiya Vaisnavas DB\Biblioteca\Srila Gurudeva Videos";
+        let (mut n, mut ok, mut none) = (0, 0, vec![]);
+        for d in walkdir::WalkDir::new(folder).follow_links(true).into_iter().filter_map(|d| d.ok()).filter(|d| d.file_type().is_file()) {
+            let p = d.path();
+            if !p.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4")) {
+                continue;
+            }
+            n += 1;
+            match seconds(p, d.metadata().unwrap().len()) {
+                Some(s) if s > 0.5 => {
+                    ok += 1;
+                    if ok % 300 == 1 {
                         println!("{:>8.0} s  {}", s, p.display());
                     }
                 }

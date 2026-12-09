@@ -189,7 +189,17 @@ Direcciones internas de archivos (las sirve `serve_file` en `main.rs`):
 
 ---
 
-## 5. Qué hace hoy (v0.20.30)
+## 5. Qué hace hoy (v0.20.31)
+
+### Pendientes tras la 0.20.31 (09-12-2026)
+- Conversión WMV → MP4 relanzada con `--aceptar-fallidos` (los 21 se quedan con su MP4 algo más corto); al acabar, `node scripts/datos/videos/borrar-wmv.mjs --borrar` para los WMV que queden (ya se borraron 955, 110,8 GB). La app no tenía claves de vídeos en `audio_texts`/`audio_lists`: no hubo nada que migrar.
+- Fichas nuevas de Calibre por completar; OCR con diacríticos; voice-isolator.
+
+### Novedades de la 0.20.31 (09-12-2026) — arreglos de la Library, MP4 y libros «solo PDF»
+- **Library de una ficha**: abrir un PDF de su carpeta rompía la vista (React #300: dos `useState` de las portadas iban después de `if (shown) return`); y `textOf` (PDF de la carpeta ↔ texto de la app) comparaba mal los títulos porque sus expresiones habían perdido las barras invertidas (`/s+/`, `` convertido en retroceso).
+- **Duración de los MP4/M4A** (`duration.rs`, caja «mvhd» dentro de «moov»; `audio_durations` los incluye). Prueba `mp4_length`; `videos_mp4` (ignorada) lee 959/960 de la carpeta real.
+- **Lector**: un libro de Calibre cuyo PDF está en el PC (`doc_source_pdf`) con la etiqueta «original» abre directamente en el PDF; «Abrir siempre como original» también para ellos.
+- Datos (sin código): 106 libros de «rotos» (#6815–#6920; 71 descifrados con `calibre/rotos-preparar.mjs` + `narayana/decodifica.mjs`, 35 «solo PDF» con `cargar.mjs --solo-pdf=`, 35 repetidos fuera con `--saltar=`); «S = ś» en 8 libros (`calibre/s-sha.mjs`). 65 pruebas.
 
 ### Pendientes tras la 0.20.30 (07-12-2026)
 - La «Whisper Library» de Calibre está ya en `O:\Gaudiya Vaisnavas DB\Biblioteca\Whisper Library` (copiada el 07-12; la de E: se queda como copia de seguridad hasta que Whisper diga). Calibre ya la usa.
@@ -2241,6 +2251,7 @@ Whisper cierra y vuelve a abrir la app normalmente. Siempre ensayar antes en una
 
 ## 8. Historial
 
+- **09-12-2026 — v0.20.31**: la Library ya no se rompe al abrir un PDF de su carpeta; duración de los MP4; libros de Calibre «solo PDF» abren en su PDF. 65 pruebas.
 - **07-12-2026 — v0.20.30**: la carpeta de la biblioteca de Calibre en Ajustes (ahora en O:\…\Biblioteca\Whisper Library); informe de PDF repetidos. 64 pruebas.
 - **07-12-2026 — v0.20.29**: ojo Kindle ⇄ PDF (también PDF de Calibre fuera de la BD, en la página que se lee) y «¿Dónde está este libro?». 64 pruebas.
 - **23-11-2026 — v0.20.28**: Library de las fichas con los libros de la app, portada genérica y `set_doc_cover`. 64 pruebas.

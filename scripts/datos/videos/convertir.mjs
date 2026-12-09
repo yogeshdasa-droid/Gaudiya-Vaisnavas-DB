@@ -2,7 +2,7 @@
 // No borra nada. Se puede parar (crear parar.txt junto a este script) y relanzar: salta los ya hechos.
 // Si un vídeo se atasca (ffmpeg pasa del tiempo máximo) lo mata, lo apunta en fallidos.txt y sigue con el siguiente.
 // Los apuntados en fallidos.txt se saltan en las siguientes vueltas (para reintentarlos: node convertir.mjs --reintentar).
-// Uso: node convertir.mjs [--reintentar]
+// Uso: node convertir.mjs [--reintentar | --aceptar-fallidos]  (--aceptar-fallidos: los de fallidos.txt se convierten y se quedan aunque la duración no cuadre)
 import { spawnSync } from "node:child_process";
 import { readdirSync, existsSync, appendFileSync, renameSync, unlinkSync, writeFileSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -14,7 +14,8 @@ const FF = join(FF_DIR, "ffmpeg.exe"), FP = join(FF_DIR, "ffprobe.exe");
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const LOG = join(AQUI, "convertir.log"), PARAR = join(AQUI, "parar.txt"), ESTADO = join(AQUI, "estado.txt");
 const FALLIDOS = join(AQUI, "fallidos.txt");
-const REINTENTAR = process.argv.includes("--reintentar");
+const ACEPTAR = process.argv.includes("--aceptar-fallidos"); // 07-12: Whisper acepta los fallidos con su MP4 algo más corto
+const REINTENTAR = ACEPTAR || process.argv.includes("--reintentar");
 const MIN = 60 * 1000;
 const log = (s) => appendFileSync(LOG, new Date().toLocaleString("es-ES") + " " + s + "\n");
 
@@ -33,7 +34,7 @@ function dur(f) {
 }
 // Tiempo máximo de ffmpeg: la mitad de lo que dura el vídeo, mínimo 15 min (normal: ~40× tiempo real,
 // o sea 1 h de vídeo ≈ 1,5 min). Si no se sabe la duración: 60 min.
-const limite = (d) => (d > 0 ? Math.max(15 * MIN, d * 1000 * 0.5) : 60 * MIN);
+const limite = (d) => Math.round(d > 0 ? Math.max(15 * MIN, d * 1000 * 0.5) : 60 * MIN); // entero: spawnSync no acepta decimales (09-12-2026)
 
 const fallidos = new Set(existsSync(FALLIDOS)
   ? readFileSync(FALLIDOS, "utf8").split(/\r?\n/).map((l) => l.split("\t")[0].trim()).filter(Boolean) : []);
@@ -60,6 +61,8 @@ for (let i = 0; i < lista.length; i++) {
     continue;
   }
   const d2 = existsSync(tmp) ? dur(tmp) : NaN;
+  const aceptado = ACEPTAR && fallidos.has(src) && r.status === 0 && d2 > 0;
+  if (aceptado) { renameSync(tmp, dst); hechos++; log(`ok ACEPTADO ${src} (${Math.round(d1)}s -> ${Math.round(d2)}s)`); continue; }
   if (r.status === 0 && d2 > 0 && (!(d1 > 0) || Math.abs(d1 - d2) < Math.max(2, d1 * 0.01))) {
     renameSync(tmp, dst); hechos++;
     log(`ok ${src} (${Math.round(d1)}s)`);
