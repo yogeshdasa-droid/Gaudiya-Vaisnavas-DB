@@ -189,7 +189,10 @@ Direcciones internas de archivos (las sirve `serve_file` en `main.rs`):
 
 ---
 
-## 5. Qué hace hoy (v0.20.32)
+## 5. Qué hace hoy (v0.20.33)
+
+### Novedades de la 0.20.33 (22-12-2026) — sin cambios de código
+- Misma app que la 0.20.32 (versión pedida por Whisper para publicar el trabajo del día). **Datos:** 8 fichas nuevas de discípulos de Bhaktisiddhānta Sarasvatī (#2453–#2460: Kusuma Śramaṇa, Vikāsa Hṛṣīkeśa, Bhūdeva Śrautī, Viveka Bhāratī, Gabhastinemi, Narahari Sevā-vigraha, Sundara-gopāla, Vijñāna Āśrama) con Texto principal #7037–#7044, líneas śikṣā/sannyāsa y enlaces en 9 textos — `scripts/datos/calibre/fichas-discipulos-3.mjs`.
 
 ### Novedades de la 0.20.32 (22-12-2026) — letra capital del lector Kindle
 - **Letra capital** (lector Kindle): solo cuando el primer párrafo empieza por una letra; si empieza por «(», comillas, raya o cifra no se pone (`SectionView` marca el párrafo con `no-cap`; styles.css `…p:first-of-type:not(.no-cap)::first-letter`).
@@ -2256,6 +2259,7 @@ Whisper cierra y vuelve a abrir la app normalmente. Siempre ensayar antes en una
 
 ## 8. Historial
 
+- **22-12-2026 — v0.20.33**: sin cambios de código; 8 fichas nuevas de discípulos de Bhaktisiddhānta Sarasvatī (datos). 65 pruebas.
 - **22-12-2026 — v0.20.32**: la letra capital del lector Kindle ya no coge «(» ni comillas; libros de Calibre cargados «con forma» (datos). 65 pruebas.
 - **09-12-2026 — v0.20.31**: la Library ya no se rompe al abrir un PDF de su carpeta; duración de los MP4; libros de Calibre «solo PDF» abren en su PDF. 65 pruebas.
 - **07-12-2026 — v0.20.30**: la carpeta de la biblioteca de Calibre en Ajustes (ahora en O:\…\Biblioteca\Whisper Library); informe de PDF repetidos. 64 pruebas.
