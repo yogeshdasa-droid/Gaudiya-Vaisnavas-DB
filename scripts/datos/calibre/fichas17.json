@@ -1,0 +1,238 @@
+{
+  "merges": [
+    {
+      "into": 1795,
+      "name": "Śrīla Bhakti Hṛdaya Bon Mahārāja",
+      "from": 2435,
+      "fromName": "Hṛdaya Bon Mahārāja",
+      "folder": "Libros/Hṛdaya Bon Mahārāja"
+    },
+    {
+      "into": 1799,
+      "name": "Bhakti Pramoda Purī Gosvāmī Mahārāja",
+      "from": 2425,
+      "fromName": "Pramode Purī Mahārāja",
+      "folder": "Libros/Pramode Purī Mahārāja"
+    },
+    {
+      "into": 1809,
+      "name": "Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja",
+      "from": 2437,
+      "fromName": "Bhakta Bandhav",
+      "folder": "Libros/Bhakta Bandhav",
+      "folderTo": "Nārāyaṇa Mahārāja"
+    },
+    {
+      "into": 1242,
+      "name": "Rāmāi Gosāi",
+      "from": 2438,
+      "fromName": "Rāmacandra Gosvāmī",
+      "folder": "Libros/Rāmacandra Gosvāmī"
+    }
+  ],
+  "attach": [
+    {
+      "doc": 898,
+      "person": 2430
+    },
+    {
+      "doc": 3588,
+      "person": 2430
+    }
+  ],
+  "persons": [
+    {
+      "id": 2430,
+      "name": "Mahānidhi Svāmī",
+      "fields": {
+        "aka": "Mahanidhi Swami, Mahānidhi dāsa, Mahānidhi Madana-gopāla dāsa Bābājī",
+        "appearance": "6 February 1951, in New Jersey (United States)",
+        "disappearance": "",
+        "place": "Śrī Rādhākuṇḍa (since 2002; in India since 1987)",
+        "guru": "Śrīla Bhaktivedānta Svāmī Prabhupāda (dīkṣā 1975; ISKCON sannyāsa 1985); bābājī-veśa from Paṇḍita Kṛṣṇadāsa Bābājī Mahārāja (2014, Advaita Parivāra)",
+        "disciples": "",
+        "works": "25 books in English and 11 in Hindi on Śrī Guru, Mahāprabhu, Rādhā-Kṛṣṇa, the holy places, the dīkṣā-mantras and rāgānugā-bhakti",
+        "notes": "Studied medicine at Rutgers (1969–1973). Organised ISKCON's first Ratha-yātrā in Washington D.C. (1981); president of the Baltimore temple (1982–1986). Indian citizen since 1998. Kārttika kathās at Rādhākuṇḍa every year since 1994.",
+        "tags": ""
+      }
+    },
+    {
+      "id": 2422,
+      "name": "Śyāmarāṇī Dāsī",
+      "fields": {
+        "aka": "Syamarani dasi, Jadurani Dasi, Jadurāṇī dāsī",
+        "appearance": "",
+        "disappearance": "",
+        "place": "New York (born there; studied at City College of New York)",
+        "guru": "Śrīla Bhaktivedānta Svāmī Prabhupāda (as Jadurāṇī dāsī); later follower of Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja (as Śyāmarāṇī dāsī)",
+        "disciples": "",
+        "works": "The Art of Spiritual Life (remembrances of Śrīla Prabhupāda, 2001–2002); Unconventional Teachers; editor and transcriber of the books and lectures of Śrīla Nārāyaṇa Gosvāmī Mahārāja",
+        "notes": "Met Śrīla Prabhupāda at 26 Second Avenue, New York, in the autumn of 1966, aged nineteen.",
+        "tags": ""
+      },
+      "text": "## In short\n\n**Śyāmarāṇī dāsī** — first known as **Jadurāṇī dāsī** — is one of the first disciples of **[[Śrīla Bhaktivedānta Svāmī Prabhupāda#ficha-125|Śrīla Bhaktivedānta Svāmī Prabhupāda]]** in New York, and later a close follower of **[[Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja#ficha-1809|Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja]]**, whose lectures she has transcribed and edited for many years.\n\n## Life\n\n- In **September 1966**, nineteen years old and about to begin her second year at **City College of New York** (art and history), she was troubled by questions about death and her own identity. Passing a storefront she saw the sign «International Society for Krishna Consciousness — A. C. Bhaktivedanta lectures on the Bhagavad-gītā» and came back for the evening class.\n- She became a regular at Śrīla Prabhupāda's classes, and he accepted her as his disciple with the name **Jadurāṇī dāsī**. She tells the story in *The Art of Spiritual Life — Remembrances of Śrīla Prabhupāda* (2001–2002).\n- Later, as **Śyāmarāṇī dāsī**, she joined Śrīla Nārāyaṇa Gosvāmī Mahārāja's preaching: she is one of the editors of his books and of the transcriptions of his lectures.\n\n## Her books in the app\n\n- *The Art of Spiritual Life* — her memories of Śrīla Prabhupāda.\n- *Unconventional Teachers* — a collection on Śrīla Prabhupāda's teachings and his relationship with his godbrothers, with articles of Śrīla Bhaktivedānta Vāmana Gosvāmī Mahārāja and Śrīla Nārāyaṇa Mahārāja.\n"
+    },
+    {
+      "id": 2423,
+      "name": "Mādhava Gosvāmī Mahārāja",
+      "fields": {
+        "name": "Bhaktivedānta Mādhava Gosvāmī Mahārāja",
+        "aka": "B. V. Madhava Goswami Maharaja, Mādhava Mahārāja, Navīna Kṛṣṇa Brahmacārī, Dr. Navīna Kṛṣṇa (PhD), Vidyālaṅkāra",
+        "appearance": "",
+        "disappearance": "",
+        "place": "",
+        "guru": "Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja (who gave him the title Vidyālaṅkāra)",
+        "disciples": "",
+        "works": "Śrīla Gurudeva — The Supreme Treasure (biography of Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja, several volumes)",
+        "notes": "Not the same as Śrīla Bhakti Dayita Mādhava Gosvāmī (#1794).",
+        "tags": ""
+      },
+      "text": "## In short\n\n**Śrī Śrīmad Bhaktivedānta Mādhava Gosvāmī Mahārāja** — before sannyāsa **Dr. Navīna Kṛṣṇa Brahmacārī**, PhD — is a disciple of **[[Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja#ficha-1809|Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja]]**, who gave him the title **Vidyālaṅkāra**. He is the author of the biography of his guru, *Śrīla Gurudeva — The Supreme Treasure*.\n\nHe should not be confused with **[[Śrīla Bhakti Dayita Mādhava Gosvāmī#ficha-1794|Śrīla Bhakti Dayita Mādhava Gosvāmī]]**, the disciple of Bhaktisiddhānta Sarasvatī Ṭhākura.\n\n## His book\n\n*Śrīla Gurudeva — The Supreme Treasure* tells the life of Śrīla Nārāyaṇa Gosvāmī Mahārāja («Śrī Gaura Nārāyaṇa») year by year. In his own words it is «more than an historical timeline of events»: it also summarises the siddhānta practised by a pure devotee. The second volume begins with Śrīla Nārāyaṇa Mahārāja's relationship with **[[Śrīla Bhaktivedānta Svāmī Prabhupāda#ficha-125|Śrīla Bhaktivedānta Svāmī Mahārāja]]** and with the founding of the Gauḍīya Vedānta Samiti in Calcutta in 1942 by **[[Śrīla Bhakti Prajñāna Keśava Gosvāmī Mahārāja#ficha-1798|Śrīla Bhakti Prajñāna Keśava Gosvāmī Mahārāja]]**.\n"
+    },
+    {
+      "id": 2426,
+      "name": "Vālmīki",
+      "fields": {
+        "aka": "Valmiki, Vālmīki Muni, Ādi-kavi, Ratnākara",
+        "appearance": "",
+        "disappearance": "",
+        "place": "",
+        "guru": "Nārada Muni",
+        "disciples": "Lava and Kuśa (sons of Śrī Rāma, raised in his āśrama)",
+        "works": "Rāmāyaṇa (the first poem, ādi-kāvya)",
+        "notes": "Born from an anthill (valmīka) from the semen of Varuṇa (Bhāg. 6.18.5). A hunter and robber in his earlier life; by Nārada's mercy he chanted «marā marā» until it became «Rāma Rāma».",
+        "tags": ""
+      },
+      "text": "## In short\n\n**Vālmīki Muni**, the **ādi-kavi** or first poet, is the author of the **Rāmāyaṇa**. According to the *Śrīmad-Bhāgavatam* (6.18.5) the great sage Vālmīki was born **from an anthill** (*valmīka*), from the semen of **Varuṇa**; the same verse says that Bhṛgu was also Varuṇa's son.\n\n## The hunter who became a sage\n\nIn his earlier life he was a hunter and highway robber. **[[Nārada Muni#ficha-975|Nārada Muni]]** met him and changed his heart. Because he could not even say the name of Rāma, Nārada told him to chant **«marā, marā»**; repeated without stopping, it became «Rāma, Rāma». He sat so long in meditation that an anthill grew over his body, and so he is called Vālmīki. Śrīla Nārāyaṇa Gosvāmī Mahārāja tells this story in his lectures (1999) to show the power of the holy name and of the association of a pure devotee.\n\n## The Rāmāyaṇa\n\nSeeing a hunter kill one of a pair of krauñca birds, his grief came out as a verse — the first śloka of poetry. Then, by the order of Brahmā, he wrote the life of **Śrī Rāma**. Sītā devī lived in his āśrama in the forest, where her sons **Lava and Kuśa** were born and learned the Rāmāyaṇa from him.\n"
+    },
+    {
+      "id": 2427,
+      "name": "Ananta Dāsa Bābājī",
+      "fields": {
+        "aka": "Ananta Das Babaji, Paṇḍita Ananta dāsa Bābājī Mahārāja, Mahāntajī, 108 Śrī Ananta dāsa Bābājī",
+        "appearance": "",
+        "disappearance": "",
+        "place": "Śrī Rādhākuṇḍa (mahānta)",
+        "guru": "Kuñjabihārī dāsa Bābājī (1896–1976), whose biography he wrote",
+        "disciples": "",
+        "works": "Bengali commentaries and pāṭhas translated into English: Vilāpa-kusumāñjali, Stavāvalī, Naimittika-līlā, Gutikā (Gaurāṅga aṣṭa-kāla-līlā) and many others; biography of Kuñjabihārī dāsa Bābājī",
+        "notes": "Mahānta of Rādhākuṇḍa, «the 34th representative of the chair of Śrīla Raghunātha Dāsa Gosvāmī». His English translations are by Advaita dāsa and others (Tattva Viveka, Berlin).",
+        "tags": ""
+      },
+      "text": "## In short\n\n**Paṇḍita Ananta dāsa Bābājī Mahārāja** is the **mahānta of Śrī Rādhākuṇḍa**, «the 34th representative of the chair of **[[Śrīla Raghunātha Dāsa Gosvāmī#ficha-1206|Śrīla Raghunātha Dāsa Gosvāmī]]**». He is a disciple of **Kuñjabihārī dāsa Bābājī** (1896–1976), and wrote his guru's biography.\n\n## Life and teaching\n\n- He has lived in intense bhajana on the banks of Rādhākuṇḍa for decades (the English edition of his *Vilāpa-kusumāñjali*, early 2000s, says «for the last 40 years»).\n- He is famous for his deep knowledge of **rasa-tattva**, and is respected in all the main centres of the traditional Gauḍīya schools in Bengal, Orissa and Vraja-maṇḍala.\n- His lectures (*pāṭha*) on Śrī Raghunātha Dāsa Gosvāmī's **Vilāpa-kusumāñjali** are especially well known. In **January 2001**, at Rādhākuṇḍa, he spoke on it for three days in memory of Śrī **Kṛṣṇa dāsa Madrāsī Bābājī**, whose samādhi-mandira was being opened.\n- He wrote Bengali commentaries on the works of the Gosvāmīs and on the eight daily pastimes (*aṣṭa-kāla-līlā*) of Rādhā-Kṛṣṇa and of Mahāprabhu. Advaita dāsa and others translated them into English, many published by Tattva Viveka (Berlin): *Stavāvalī*, *Naimittika-līlā*, *Gutikā* and others.\n"
+    },
+    {
+      "id": 2428,
+      "name": "Tridaṇḍi Svāmī",
+      "fields": {
+        "aka": "B. V. Tridandi Swami",
+        "appearance": "",
+        "disappearance": "",
+        "place": "",
+        "guru": "Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja",
+        "disciples": "",
+        "works": "Japa Retreat Notebook; Raising the Divine Temple; Demons of Vraja; Notes on Rasa-tattva; Caitanya-mañjuṣā; Aṣṭa-kālīya-līlā; charts of the Mādhurya-kādambinī; 4 Reasons for Mahāprabhu's Advent; You Mean That's in the Bible",
+        "notes": "A sannyāsī disciple of Śrīla Nārāyaṇa Gosvāmī Mahārāja who signs his books only as «B. V. Tridandi Swami»; his own name does not appear in them.",
+        "tags": ""
+      },
+      "text": "## In short\n\n**«B. V. Tridaṇḍi Svāmī»** is how a sannyāsī disciple of **[[Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja#ficha-1809|Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja]]** signs his books; his own name does not appear in them. «B. V.» is Bhaktivedānta, the title his guru gave to his sannyāsīs.\n\n## His books\n\nHe begins them «By the causeless mercy of my beloved Śrīla Gurudeva… Nārāyaṇa Gosvāmī Mahārāja». Among them:\n\n- *Japa Retreat Notebook*\n- *Raising the Divine Temple*\n- *Demons of Vraja*\n- *Notes on Rasa-tattva*, *Caitanya-mañjuṣā*, *Aṣṭa-kālīya-līlā*\n- charts of the *Mādhurya-kādambinī* and *The Kṛṣṇa-loka Poster*\n- *4 Reasons for Mahāprabhu's Advent*, *You Mean That's in the Bible*\n"
+    },
+    {
+      "id": 2429,
+      "name": "Tripurāri Mahārāja",
+      "fields": {
+        "name": "Svāmī B. V. Tripurāri",
+        "aka": "B. V. Tripurari Maharaja, Tripurari Swami, Tripurāri Mahārāja",
+        "appearance": "c. 1949–1950, in the United States («in my fifty-first year», 2000)",
+        "disappearance": "",
+        "place": "Audārya (California)",
+        "guru": "Śrīla Bhaktivedānta Svāmī Prabhupāda (joined 1972; sannyāsa 1975, at the opening of the Kṛṣṇa-Balarāma Mandira, Vṛndāvana); śikṣā from Śrīla Bhakti Rakṣaka Śrīdhara Deva Gosvāmī (who spoke the sannyāsa-mantra in his ear in October 1985)",
+        "disciples": "",
+        "works": "The Bhagavad Gītā: Its Feeling and Philosophy; Aesthetic Vedānta: The Sacred Path of Passionate Love (nominated for the Grawemeyer Award); Jīva Gosvāmī's Tattva-sandarbha; Rasa: Love Relationships in Transcendence; Śikṣāṣṭakam of Śrī Caitanya; Gopāla-tāpanī Upaniṣad; Joy of Self; Questions and Answers (Sanga)",
+        "notes": "Member of the «Mahā-maṇḍala» that Śrīdhara Mahārāja formed in 1982 for Prabhupāda's disciples who took him as śikṣā-guru. Spent more than sixty days at the Śrī Caitanya Sārasvata Maṭha.",
+        "tags": ""
+      },
+      "text": "## In short\n\n**Svāmī B. V. Tripurāri** is a sannyāsī disciple of **[[Śrīla Bhaktivedānta Svāmī Prabhupāda#ficha-125|Śrīla Bhaktivedānta Svāmī Prabhupāda]]**, who later took **[[Śrīla Bhakti Rakṣaka Śrīdhara Deva Gosvāmī#ficha-1802|Śrīla Bhakti Rakṣaka Śrīdhara Deva Gosvāmī]]** as his śikṣā-guru. In his edition of the *Bhagavad-gītā* he calls both of them his «divine guardians». He teaches at **Audārya** (California) and writes many books.\n\n## Life\n\n- He joined Śrīla Prabhupāda in **1972**. He became known for distributing books on a very large scale, sometimes dressed in ordinary clothes.\n- Prabhupāda gave him **sannyāsa** in Vṛndāvana in **1975**, at the opening of the **Kṛṣṇa-Balarāma Mandira**. He did this only a month after the GBC had decided that a candidate must first be recommended and then wait a year. In a letter Prabhupāda also wrote that, for his preaching in secular dress, the formalities of sannyāsa could be more of a hindrance.\n- While he was massaging Prabhupāda's feet during his last illness, he heard him say that after his departure his disciples could go to his godbrother B. R. Śrīdhara Mahārāja for philosophy (śikṣā).\n- He spent more than sixty days at the Śrī Caitanya Sārasvata Maṭha. In **October 1985** Śrīdhara Mahārāja spoke in his ear the sannyāsa-mantra that Prabhupāda had given him only on paper, together with the Rādhā-gāyatrī and other mantras. Giri Mahārāja, Sāgara Mahārāja, Sudhīra Gosvāmī, Bhāratī Mahārāja, Govinda Mahārāja and others were present. He was part of the **Mahā-maṇḍala**, the association Śrīdhara Mahārāja founded in 1982 and led until his departure in 1988.\n\n## Books\n\n*The Bhagavad Gītā: Its Feeling and Philosophy*, *Aesthetic Vedānta: The Sacred Path of Passionate Love* (nominated for the Grawemeyer Award), *Jīva Gosvāmī's Tattva-sandarbha*, *Rasa: Love Relationships in Transcendence*, *Śikṣāṣṭakam of Śrī Caitanya*, *Gopāla-tāpanī Upaniṣad*, *Joy of Self*, and *Questions and Answers* from his online forum **Sanga**.\n"
+    },
+    {
+      "id": 2431,
+      "name": "Bhānu Svāmī",
+      "fields": {
+        "aka": "HH Bhanu Swami, Bhanu Swami",
+        "appearance": "",
+        "disappearance": "",
+        "place": "Chennai (ISKCON)",
+        "guru": "Śrīla Bhaktivedānta Svāmī Prabhupāda",
+        "disciples": "",
+        "works": "English translations with commentary: Ānanda-vṛndāvana-campū and Śrī Mādhava-mahotsava; Sārārtha-darśinī (Viśvanātha Cakravartī on the Bhāgavatam); the Ṣaṭ-sandarbhas of Jīva Gosvāmī (Tattva, Paramātma, Kṛṣṇa, Bhakti, Prīti); Gopāla-campū; Bṛhad-vaiṣṇava-toṣaṇī; Bhakti-rasāmṛta-sindhu; Ujjvala-nīlamaṇi; Kṛṣṇāhnika-kaumudī; Mukta-caritra; Saṅkalpa-kalpavṛkṣa; Harināma-cintāmaṇi; Īśopaniṣad with the commentaries of four ācāryas; Saṁskāras",
+        "notes": "ISKCON sannyāsī based in Chennai; translator from Sanskrit and Bengali.",
+        "tags": ""
+      },
+      "text": "## In short\n\n**Bhānu Svāmī** is a sannyāsī disciple of **[[Śrīla Bhaktivedānta Svāmī Prabhupāda#ficha-125|Śrīla Bhaktivedānta Svāmī Prabhupāda]]**, based at ISKCON **Chennai**. He is one of the main translators of the Gauḍīya classics from Sanskrit and Bengali into English.\n\n## Translations in the app\n\nHis 23 books in the library include the **Ānanda-vṛndāvana-campū** of **[[Śrī Kavi Karṇapūra#ficha-706|Kavi Karṇapūra]]**, the great poem of Kṛṣṇa's childhood in Vraja, and the *Śrī Mādhava-mahotsava*; Viśvanātha Cakravartī Ṭhākura's *Sārārtha-darśinī* on the Bhāgavatam; the *Sandarbhas* of **[[Śrīla Jīva Gosvāmī#ficha-618|Śrīla Jīva Gosvāmī]]** (Tattva, Paramātma, Kṛṣṇa, Bhakti and Prīti) and his *Gopāla-campū*; Sanātana Gosvāmī's *Bṛhad-vaiṣṇava-toṣaṇī*; Rūpa Gosvāmī's *Bhakti-rasāmṛta-sindhu* and *Ujjvala-nīlamaṇi*; *Kṛṣṇāhnika-kaumudī*, *Mukta-caritra*, *Saṅkalpa-kalpavṛkṣa*, *Harināma-cintāmaṇi*, the *Īśopaniṣad* with the commentaries of four ācāryas, and *Saṁskāras*.\n"
+    },
+    {
+      "id": 2432,
+      "name": "Dauji Dayāl Dās",
+      "fields": {
+        "aka": "Dauji Dau Dayal Das, Dāujī Dayāl dāsa",
+        "appearance": "",
+        "disappearance": "",
+        "place": "",
+        "guru": "",
+        "disciples": "",
+        "works": "Śrī Kīrtanāmṛtam Bindu (compiler; Bhakti Books UK and Śrī Hari Bhakti Pracāriṇī Sabhā, Navadvīpa); Mañjarī-svarūpa-nirūpaṇa (2024 edition)",
+        "notes": "A present-day compiler and editor of songbooks and rāgānugā texts, connected with the line of Premagopāla Gosvāmī of Navadvīpa. Not the same as #1820.",
+        "tags": ""
+      },
+      "text": "## In short\n\n**Dāujī Dayāl dāsa** is a present-day compiler and editor of Gauḍīya books. His work is connected with the **Śrī Hari Bhakti Pracāriṇī Sabhā** of Navadvīpa, in the line of **Premagopāla Gosvāmī**.\n\n## His books in the app\n\n- *Śrī Kīrtanāmṛtam Bindu* — a collection of Vaiṣṇava songs, published by Bhakti Books (UK) and the Śrī Hari Bhakti Pracāriṇī Sabhā, Navadvīpa.\n- *Mañjarī-svarūpa-nirūpaṇa* — edition of 2024.\n"
+    },
+    {
+      "id": 2433,
+      "name": "Bhakti Vijaya Bābājī",
+      "fields": {
+        "aka": "Bhakti Vijay Babaji, Bābā Bhakti Vijay, M.A.",
+        "appearance": "",
+        "disappearance": "",
+        "place": "Vṛndāvana",
+        "guru": "",
+        "disciples": "",
+        "works": "Braj Bhoomi Mohini (Brajnidhi Prakashan, Vṛndāvana; 4th English edition 2012)",
+        "notes": "Dear to Bhaktimatī Uṣā Behenjī; the book speaks of «his short life».",
+        "tags": ""
+      },
+      "text": "## In short\n\n**Bābā Bhakti Vijay** (M.A.) was a bābājī of Vṛndāvana. He wrote **Braj Bhoomi Mohini**, a guide to the holy places of Vraja-maṇḍala and their pastimes (Brajnidhi Prakashan, Vṛndāvana; 4th English edition, 2012). The book remembers him as very dear to **Bhaktimatī Uṣā Behenjī** and speaks of «his short life».\n"
+    },
+    {
+      "id": 2434,
+      "name": "Satya Nārāyaṇa Dāsa",
+      "fields": {
+        "aka": "Satya Narayana Dasa, Satyanarayana Dasa Babaji",
+        "appearance": "",
+        "disappearance": "",
+        "place": "Vṛndāvana",
+        "guru": "",
+        "disciples": "",
+        "works": "Translations with commentary of the Ṣaṭ-sandarbhas of Śrīla Jīva Gosvāmī: Tattva-sandarbha and Paramātma-sandarbha (with Kuṇḍalī dāsa)",
+        "notes": "Head of the Sanskrit department at the Bhaktivedanta Swami International Gurukula, Vṛndāvana (in the Tattva-sandarbha edition).",
+        "tags": ""
+      },
+      "text": "## In short\n\n**Satya Nārāyaṇa dāsa** is a Sanskrit scholar of Vṛndāvana. He translated, with **Kuṇḍalī dāsa**, the *Sandarbhas* of **[[Śrīla Jīva Gosvāmī#ficha-618|Śrīla Jīva Gosvāmī]]** and wrote commentaries on them. When the *Tattva-sandarbha* was published he was head of the **Sanskrit department of the Bhaktivedanta Swami International Gurukula** in Vṛndāvana.\n\n## His books in the app\n\n- *Śrī Tattva-sandarbha* — with his commentary. He explains, for example, that Śrī Gopāla Bhaṭṭa Gosvāmī compiled the first version of the book, and that Mahāprabhu stayed four months in the house of his father Veṅkaṭa Bhaṭṭa at Śrī Raṅgam.\n- *Śrī Paramātma-sandarbha*.\n"
+    },
+    {
+      "id": 2436,
+      "name": "Prema Prayojana Prabhu",
+      "fields": {
+        "aka": "Prem Prayojan Prabhu, Mahātmā Śrī Prem Prayojan",
+        "appearance": "1969, in England",
+        "disappearance": "",
+        "place": "",
+        "guru": "Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja",
+        "disciples": "",
+        "works": "Beyond Peace; The Victory of Pure Love; The Japa Project; Haven of Love; Gauḍīya darśana (Spanish)",
+        "notes": "Director of the Chaitanya Academy for the Study of Consciousness. BRICS Forum Vice-president of Inter-religious Dialogue (December 2019); UN consultant Ambassador for Peace Award (2019); Mahātmā Gandhi Award and the title «Mahātmā» (March 2020).",
+        "tags": ""
+      },
+      "text": "## In short\n\n**Mahātmā Śrī Prem Prayojan Prabhu** (born in England in **1969**) is a follower of **[[Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja#ficha-1809|Śrīla Bhaktivedānta Nārāyaṇa Gosvāmī Mahārāja]]**. He is known for his knowledge of Indian philosophy and literature and for applying it to modern life.\n\n## Work\n\n- He directs the **Chaitanya Academy for the Study of Consciousness**, which studies the psychology of religion to give a scientific basis to harmony between religions. He has given interfaith seminars all over the world for more than twenty-five years.\n- In **December 2019** he was named **Vice-president of Inter-religious Dialogue of the BRICS Forum**. The same year he received the United Nations consultant **Ambassador for Peace Award**.\n- In **March 2020** ministers of the Indian Government gave him the **Mahātmā Gandhi Award** and the title «Mahātmā».\n\n## His books in the app\n\n*Beyond Peace* — transcriptions of his seminars on the universal truths found in all religions — *The Victory of Pure Love*, *The Japa Project*, *Haven of Love* and *Gauḍīya darśana* (in Spanish).\n"
+    }
+  ]
+}

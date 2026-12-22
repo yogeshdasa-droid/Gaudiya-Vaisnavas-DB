@@ -104,6 +104,9 @@ export function SectionView({
     highlightDom(el, terms);
     // Obsidian image embeds point at files that are not in the database.
     el.querySelectorAll("img[data-attach]").forEach((i) => i.classList.add("missing"));
+    // Kindle drop cap: only when the first paragraph starts with a letter (not «(», «"», «—», a digit…).
+    const firstP = el.querySelector(":scope > p");
+    if (firstP && !/^\p{L}/u.test((firstP.textContent ?? "").trimStart())) firstP.classList.add("no-cap");
     if (book)
       el.querySelectorAll(":scope > p").forEach((p) => {
         const x = (p.textContent ?? "").trim();

@@ -26,6 +26,13 @@ const ocrDir = val("ocr"); // carpeta con <id de Calibre>.txt (OCR de PDF escane
 // (repetidos: Whisper se queda con el que ya estaba en la app).
 const soloPdf = new Set(val("solo-pdf").split(",").filter(Boolean).map(Number));
 const saltar = new Set(val("saltar").split(",").filter(Boolean).map(Number));
+// 21-12-2026, Whisper (al cargar el OCR): no entran Lord Dattatreya Sri Guru Charitra (1320) ni El Shiva Purana (1730);
+// el Nārada-purāṇa (1556), el Agni Purāṇa vol. 27 (1560) y el Genealogy tree (1322, un diagrama) entran «solo PDF».
+// Los 7 de Nārāyaṇa Mahārāja con letras rotas (2191 2257 2267 2271 2273 2279 2283) no entran: ya hay otra edición.
+if (ocrDir) {
+  for (const id of [1320, 1730, 2191, 2257, 2267, 2271, 2273, 2279, 2283]) saltar.add(id);
+  for (const id of [1556, 1560, 1322]) soloPdf.add(id);
+}
 const NOTA_PDF = "Las letras de este PDF no se pudieron leer bien (tipografía propia o escaneo): el libro se abre en su PDF. Pulsa el ojo para ver esta nota.";
 const PAGES_PER_SECTION = 6;
 // Balaram → IAST (igual que extract.rs: 1 marca cada 2.500 letras)
@@ -95,6 +102,10 @@ const rows = cal.prepare(`
 const langOf = cal.prepare("select l.lang_code from languages l join books_languages_link k on k.lang_code=l.id where k.book=?");
 
 function destino(autor) {
+  // 21-12-2026, Whisper: Yogesh Dāsa is Whisper himself → his books go to «Mis textos › Pendientes de leer» (no record);
+  // B. V. Tridandi Swami's books do not go in the app.
+  if (autor === "Yogesh Dasa") return { dir: "Mis textos/Pendientes de leer", collection: "Mis textos" };
+  if (autor === "BV Tridandi Swami") return { fuera: true };
   const m = MAPA[autor];
   if (m === undefined) return { error: "autor sin asignar" };
   if (typeof m === "number") {
@@ -124,8 +135,9 @@ for (const r of rows) {
     cover: files.includes("cover.jpg") ? path.join(dir, "cover.jpg").replace(/\\/g, "/") : null, ...dest, dir: dirFinal, yaEsta });
 }
 libros = libros.filter((b) => !solo || b.title.toLowerCase().includes(solo)).filter((b) => !autorFiltro || (b.autor || "").toLowerCase().includes(autorFiltro));
-const nuevos = libros.filter((b) => !b.yaEsta && !saltar.has(b.id))
-  .filter((b) => !ocrDir || soloPdf.has(b.id) || fs.existsSync(`${ocrDir}/${b.id}.txt`));
+const nuevos = libros.filter((b) => !b.yaEsta && !b.fuera && !saltar.has(b.id))
+  .filter((b) => !ocrDir || soloPdf.has(b.id) || fs.existsSync(`${ocrDir}/${b.id}.txt`))
+  .filter((b) => !val("ids") || val("ids").split(",").map(Number).includes(b.id)); // --ids=<ids de Calibre>: solo esos
 console.log(`${libros.length} libros en Calibre; ${libros.length - nuevos.length} ya están en la app; a importar: ${nuevos.length}`);
 const sinAutor = nuevos.filter((b) => b.error);
 if (sinAutor.length) console.log("SIN AUTOR ASIGNADO:", [...new Set(sinAutor.map((b) => b.autor))].join(" | "));
@@ -203,7 +215,7 @@ function sectionsOf(text) {
   return out;
 }
 
-const LEGIT = /[áéíóúñüÁÉÍÓÚÑÜ¿¡°·«»©]|[Ā-őŔ-şŢ-ŷŹ-żḀ-ỿ]|[‐-―‘-„•…●]/u;
+const LEGIT = /[áéíóúñüÁÉÍÓÚÑÜ¿¡°·«»©]|[Ā-őŔ-şŢ-ŷŹ-żḀ-ỿ]|[‐-―‘-„•…●]|[\u0900-\u097F]/u; // + devanāgarī (21-12-2026)
 const MAX_BAD = 0.004;
 const report = { ok: 0, sinTexto: [], rotos: [], error: [] };
 let k = 0;
@@ -213,7 +225,7 @@ for (const b of nuevos.slice(0, limit)) {
   if (b.error || (!b.pdf && !ocrDir)) { report.sinTexto.push(`${b.title} (${b.error || "sin PDF"})`); continue; }
   if (soloPdf.has(b.id)) {
     if (!b.pdf) { report.sinTexto.push(`${b.title} (sin PDF en Calibre)`); continue; }
-    const id = await inv("put_book", { collection: "Libros", dir: b.dir, title: b.title, date: null, source: `calibre:${b.id}`, sections: [{ heading: null, text: NOTA_PDF }], cover: b.cover });
+    const id = await inv("put_book", { collection: b.collection || "Libros", dir: b.dir, title: b.title, date: null, source: `calibre:${b.id}`, sections: [{ heading: null, text: NOTA_PDF }], cover: b.cover });
     if (typeof id !== "number") { report.error.push(`${b.title}: put_book ${JSON.stringify(id)}`); console.log(`✗ ${b.title}: ${JSON.stringify(id)}`); continue; }
     const tg = await inv("set_doc_tag", { docId: id, tag: "original", on: true });
     report.ok++;
@@ -238,7 +250,7 @@ for (const b of nuevos.slice(0, limit)) {
     continue;
   }
   const sections = sectionsOf(r.text);
-  const id = await inv("put_book", { collection: "Libros", dir: b.dir, title: b.title, date: null, source: `calibre:${b.id}`, sections, cover: b.cover });
+  const id = await inv("put_book", { collection: b.collection || "Libros", dir: b.dir, title: b.title, date: null, source: `calibre:${b.id}`, sections, cover: b.cover });
   if (typeof id !== "number") { report.error.push(`${b.title}: put_book ${JSON.stringify(id)}`); console.log(`✗ ${b.title}: ${JSON.stringify(id)}`); continue; }
   report.ok++;
   console.log(`✓ ${k}/${nuevos.length} #${id} ${b.dir} › ${b.title} — ${r.pages} pp., ${(r.text.length / 1024).toFixed(0)} KB${r.is_balaram ? ", Balaram→IAST" : ""} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);

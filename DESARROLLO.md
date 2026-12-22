@@ -189,7 +189,12 @@ Direcciones internas de archivos (las sirve `serve_file` en `main.rs`):
 
 ---
 
-## 5. Qué hace hoy (v0.20.31)
+## 5. Qué hace hoy (v0.20.32)
+
+### Novedades de la 0.20.32 (22-12-2026) — letra capital del lector Kindle
+- **Letra capital** (lector Kindle): solo cuando el primer párrafo empieza por una letra; si empieza por «(», comillas, raya o cifra no se pone (`SectionView` marca el párrafo con `no-cap`; styles.css `…p:first-of-type:not(.no-cap)::first-letter`).
+- **Datos (sin código):** libros de Calibre «con forma» (títulos, versos `::: verse`, recuadros, párrafos enteros, notas) — scripts `scripts/datos/ocr/pdfjs/` (`convertir-todos.cmd` fase A → `O:\CHECK PDFS\estructura`, `cargar-todos.mjs` fase B).
+- **22-12-2026:** fase A terminada (673 listos, 316 se quedan como están —escaneados o letras con arreglos especiales—, 60 fuera); fase B: **673 cargados, 0 errores** (copia «antes de libros con forma 2 2026-12-22»). Los textos con faltas del propio PDF (p. ej. #6819) las siguen teniendo: solo cambia la forma.
 
 ### Pendientes tras la 0.20.31 (09-12-2026)
 - Conversión WMV → MP4 relanzada con `--aceptar-fallidos` (los 21 se quedan con su MP4 algo más corto); al acabar, `node scripts/datos/videos/borrar-wmv.mjs --borrar` para los WMV que queden (ya se borraron 955, 110,8 GB). La app no tenía claves de vídeos en `audio_texts`/`audio_lists`: no hubo nada que migrar.
@@ -2251,6 +2256,7 @@ Whisper cierra y vuelve a abrir la app normalmente. Siempre ensayar antes en una
 
 ## 8. Historial
 
+- **22-12-2026 — v0.20.32**: la letra capital del lector Kindle ya no coge «(» ni comillas; libros de Calibre cargados «con forma» (datos). 65 pruebas.
 - **09-12-2026 — v0.20.31**: la Library ya no se rompe al abrir un PDF de su carpeta; duración de los MP4; libros de Calibre «solo PDF» abren en su PDF. 65 pruebas.
 - **07-12-2026 — v0.20.30**: la carpeta de la biblioteca de Calibre en Ajustes (ahora en O:\…\Biblioteca\Whisper Library); informe de PDF repetidos. 64 pruebas.
 - **07-12-2026 — v0.20.29**: ojo Kindle ⇄ PDF (también PDF de Calibre fuera de la BD, en la página que se lee) y «¿Dónde está este libro?». 64 pruebas.

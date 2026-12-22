@@ -1,4 +1,4 @@
-// node borrar-wmv.mjs [--borrar]   (09-12-2026, Whisper: «borrar los WMV si ya los tenemos en MP4»)
+// node borrar-wmv.mjs [--borrar] [--otros]   (--otros, 20-12-2026: también .asf .avi .3gp, convertidos con convertir-otros.mjs)   (09-12-2026, Whisper: «borrar los WMV si ya los tenemos en MP4»)
 // Borra cada .wmv de «Srila Gurudeva Videos» cuyo .mp4 está AL LADO y está bien: ffprobe lo lee y dura lo mismo que el
 // WMV (±2 %, mínimo 2 s), o es uno de fallidos.txt (los 21 con el MP4 algo más corto que Whisper aceptó el 07-12).
 // No toca el vídeo que se está convirtiendo (el que tiene «.tmp.mp4»). Cada borrado se apunta en borrados-wmv.txt
@@ -16,14 +16,15 @@ const borrar = process.argv.includes("--borrar");
 const aceptados = new Set(readFileSync(join(AQUI, "fallidos.txt"), "utf8").split(/\r?\n/).map((l) => l.split("\t")[0].trim()).filter(Boolean));
 
 const dur = (f) => parseFloat(spawnSync(FP, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8", timeout: 120000, maxBuffer: 64 << 20 }).stdout);
+const EXT = process.argv.includes("--otros") ? /\.(wmv|asf|avi|3gp)$/i : /\.wmv$/i;
 const wmvs = [];
-const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.wmv$/i.test(e.name)) wmvs.push(p); } };
+const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (EXT.test(e.name)) wmvs.push(p); } };
 walk(RAIZ);
 
 let ok = 0, sinMp4 = 0, enCurso = 0, mal = 0, bytes = 0;
 const malos = [];
 for (const w of wmvs) {
-  const mp4 = w.replace(/\.wmv$/i, ".mp4");
+  const mp4 = w.replace(EXT, ".mp4");
   if (existsSync(mp4 + ".tmp.mp4")) { enCurso++; continue; }
   if (!existsSync(mp4)) { sinMp4++; continue; }
   const d1 = dur(w), d2 = dur(mp4);
