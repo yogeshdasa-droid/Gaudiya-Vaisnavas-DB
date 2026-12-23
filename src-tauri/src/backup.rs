@@ -1,13 +1,17 @@
-//! Backup copies of the database: automatic ones (every few days, the last
-//! few kept) in a folder outside the program's own (Documents), so that
-//! uninstalling with "delete the application data" does not take them too;
-//! and restoring any copy.
+//! Backup copies of the database: automatic ones (every few days) and the ones
+//! made before a big change, in a folder outside the program's own (Documents),
+//! so that uninstalling with "delete the application data" does not take them
+//! too; and restoring any copy.
+//!
+//! Never more than three in all (Whisper, 23-12-2026: 113 copies had taken
+//! 91 GB): after each new one, once it is known to be good, the older ones go.
 
 use crate::db;
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 type Res<T> = Result<T, String>;
 
@@ -15,13 +19,22 @@ fn e(x: impl std::fmt::Display) -> String {
     x.to_string()
 }
 
-/// Names of the automatic copies start like this (only these are pruned).
-const AUTO_PREFIX: &str = "Gaudiya Vaisnavas DB automática ";
+/// Names of the program's copies start like this: only these are ever deleted on their own.
+const PREFIX: &str = "Gaudiya Vaisnavas DB ";
 /// …and did so when the program was called Bio-Data (v0.3.0).
-const OLD_AUTO_PREFIX: &str = "Bio-Data automática ";
-/// Default: every 7 days, the last 3 kept.
+const OLD_PREFIX: &str = "Bio-Data ";
+/// …and then this, in the automatic ones.
+const AUTO: &str = "automática ";
+/// Default: every 7 days.
 const DEFAULT_DAYS: u32 = 7;
-const DEFAULT_KEEP: u32 = 3;
+/// Copies in all, automatic or not: this many at most.
+pub const MOST_COPIES: u32 = 3;
+/// One of the copies kept is at least this much older than the newest, if there is one: three copies
+/// of the same afternoon would leave nothing to go back to when a mistake is found days later.
+const OLDER: Duration = Duration::from_secs(6 * 86400);
+
+/// The copies folder is being tidied, or a copy of it is being restored.
+static FOLDER: Mutex<()> = Mutex::new(());
 
 /// Where the copies go, set once at start (Documents\Gaudiya Vaisnavas DB\Copias de seguridad).
 static COPIES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -55,6 +68,7 @@ fn stamp(conn: &Connection, with_time: bool) -> String {
 pub struct Settings {
     /// 0 = never
     pub days: u32,
+    /// copies in all
     pub keep: u32,
     /// seconds since 1970 of the last automatic copy (0 = none yet)
     pub last: u64,
@@ -64,14 +78,15 @@ pub fn settings(conn: &Connection) -> Settings {
     let num = |k: &str| db::get_meta(conn, k).ok().flatten().and_then(|v| v.parse::<u64>().ok());
     Settings {
         days: num("backup_days").map(|v| v as u32).unwrap_or(DEFAULT_DAYS),
-        keep: num("backup_keep").map(|v| v as u32).unwrap_or(DEFAULT_KEEP).max(1),
+        // («backup_keep», until v0.20.33, counted only the automatic ones)
+        keep: num("backup_total").map(|v| v as u32).unwrap_or(MOST_COPIES).clamp(1, MOST_COPIES),
         last: num("backup_last").unwrap_or(0),
     }
 }
 
 pub fn set_settings(conn: &Connection, days: u32, keep: u32) -> Res<()> {
     db::set_meta(conn, "backup_days", &days.to_string()).map_err(e)?;
-    db::set_meta(conn, "backup_keep", &keep.max(1).to_string()).map_err(e)
+    db::set_meta(conn, "backup_total", &keep.clamp(1, MOST_COPIES).to_string()).map_err(e)
 }
 
 /// A complete copy of the database into `target` (replaced if it exists).
@@ -82,9 +97,28 @@ pub fn copy_to(conn: &Connection, target: &Path) -> Res<()> {
     }
     let part = target.with_extension("db.part");
     let _ = std::fs::remove_file(&part);
-    conn.execute("VACUUM INTO ?1", [part.to_string_lossy()]).map_err(e)?;
-    let _ = std::fs::remove_file(target);
-    std::fs::rename(&part, target).map_err(e)
+    let made = conn
+        .execute("VACUUM INTO ?1", [part.to_string_lossy()])
+        .map_err(|x| match x.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::DiskFull) => "No hay sitio en el disco para la copia".to_string(),
+            _ => e(x),
+        })
+        .and_then(|_| check_copy(&part))
+        // really on the disk (the older copies may go after this)
+        .and_then(|_| std::fs::OpenOptions::new().write(true).open(&part).and_then(|f| f.sync_all()).map_err(e))
+        .and_then(|_| std::fs::rename(&part, target).map_err(e));
+    if made.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    made
+}
+
+/// A copy into the copies folder: `what` says why («antes de unir textos»; empty: just a copy).
+pub fn make(conn: &Connection, db_path: &Path, what: &str) -> Res<PathBuf> {
+    let what = if what.is_empty() { String::new() } else { format!("{what} ") };
+    let target = copies_dir(db_path).join(format!("{PREFIX}{what}{}.db", stamp(conn, true)));
+    copy_to(conn, &target)?;
+    Ok(target)
 }
 
 /// Makes the automatic copy if it is due. Returns the copy's path when made.
@@ -99,30 +133,104 @@ pub fn auto_backup(db_path: &Path) -> Res<Option<PathBuf>> {
     if empty || now_secs() + 3600 < s.last + s.days as u64 * 86400 {
         return Ok(None);
     }
-    let dir = copies_dir(db_path);
-    let target = dir.join(format!("{AUTO_PREFIX}{}.db", stamp(&conn, false)));
+    let target = copies_dir(db_path).join(format!("{PREFIX}{AUTO}{}.db", stamp(&conn, false)));
     copy_to(&conn, &target)?;
     db::set_meta(&conn, "backup_last", &now_secs().to_string()).map_err(e)?;
-    prune(&dir, s.keep as usize);
     Ok(Some(target))
 }
 
-/// Keeps only the newest `keep` automatic copies (their names sort by date).
-fn prune(dir: &Path, keep: usize) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
-    let mut autos: Vec<PathBuf> = rd
-        .flatten()
-        .map(|d| d.path())
-        .filter(|p| {
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            name.starts_with(AUTO_PREFIX) && name.ends_with(".db")
+/// A copy in the folder: where, when it was made, its size.
+type Found = (PathBuf, SystemTime, u64);
+
+/// The program's own copies in the folder (nothing else that may be there, nor its sub-folders).
+fn own_copies(dir: &Path) -> Vec<Found> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    rd.flatten()
+        .filter(|d| {
+            let name = d.file_name();
+            let name = name.to_string_lossy();
+            name.ends_with(".db") && (name.starts_with(PREFIX) || name.starts_with(OLD_PREFIX))
         })
-        .collect();
-    autos.sort();
-    let extra = autos.len().saturating_sub(keep);
-    for p in &autos[..extra] {
-        let _ = std::fs::remove_file(p);
+        .filter_map(|d| {
+            let md = d.metadata().ok().filter(|m| m.is_file())?;
+            Some((d.path(), md.modified().ok()?, md.len()))
+        })
+        .collect()
+}
+
+/// Which copies are too many to keep `keep` of them: the newest stay, and an older one (see `OLDER`).
+/// If the newest is less than half of what a copy was before, something was lost: that other one stays.
+/// `also` (the copy just gone back to) stays too.
+fn too_many(mut copies: Vec<Found>, keep: usize, also: Option<&Path>) -> Vec<PathBuf> {
+    copies.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)));
+    if copies.len() <= keep.max(1) {
+        return vec![];
     }
+    let (_, newest, size) = copies.remove(0);
+    let mut left = keep.max(1) - 1;
+    let mut stays = |copies: &mut Vec<Found>, i: Option<usize>| {
+        if left > 0 && i.is_some_and(|i| i < copies.len()) {
+            copies.remove(i.unwrap());
+            left -= 1;
+        }
+        left
+    };
+    let i = copies.iter().position(|c| Some(c.0.as_path()) == also);
+    stays(&mut copies, i);
+    let old = copies
+        .iter()
+        .position(|c| c.2 / 2 > size)
+        .or_else(|| copies.iter().position(|c| newest.duration_since(c.1).is_ok_and(|d| d >= OLDER)))
+        .unwrap_or(copies.len().saturating_sub(1));
+    let mut n = stays(&mut copies, Some(old));
+    while n > 0 && !copies.is_empty() {
+        n = stays(&mut copies, Some(0));
+    }
+    copies.into_iter().map(|c| c.0).collect()
+}
+
+/// Whether a copy can be read from end to end (up to a minute: 2 GB).
+fn sound(path: &Path) -> Res<()> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(e)?;
+    let mut st = conn.prepare("PRAGMA quick_check(3)").map_err(e)?;
+    let said: Vec<String> = st.query_map([], |r| r.get(0)).map_err(e)?.collect::<Result<_, _>>().map_err(e)?;
+    // the search tables are made again from the texts: they do not count
+    match said.into_iter().find(|x| x != "ok" && !x.contains("FTS5")) {
+        Some(x) => Err(x),
+        None => Ok(()),
+    }
+}
+
+/// Leaves only the copies to be kept, after checking that the newest is good; if it is not, none is deleted.
+/// Returns how many went. Takes a while: for a thread of its own.
+pub fn tidy(db_path: &Path, also: Option<&Path>) -> Res<usize> {
+    let dir = copies_dir(db_path);
+    let keep = {
+        // (not while a copy is being put in the database's place)
+        let _one = FOLDER.lock().unwrap_or_else(|p| p.into_inner());
+        settings(&db::open(db_path).map_err(e)?).keep as usize
+    };
+    if too_many(own_copies(&dir), keep, also).is_empty() {
+        return Ok(0);
+    }
+    let newest = own_copies(&dir).into_iter().max_by_key(|c| c.1).map(|c| c.0).ok_or("Sin copias")?;
+    sound(&newest).map_err(|x| format!("La copia nueva no se lee bien, así que no se ha borrado ninguna anterior: {x}"))?;
+    let _one = FOLDER.lock().unwrap_or_else(|p| p.into_inner());
+    let mut gone = 0;
+    for p in too_many(own_copies(&dir), keep, also) {
+        // (never the one just checked, whatever has come to the folder meanwhile)
+        if p != newest && std::fs::remove_file(&p).is_ok() {
+            gone += 1;
+        }
+    }
+    // what a copy cut short (the PC turned off) left behind
+    for d in std::fs::read_dir(&dir).map_err(e)?.flatten() {
+        let old = d.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|x| x > Duration::from_secs(6 * 3600)));
+        if old && d.file_name().to_string_lossy().starts_with(PREFIX) && d.file_name().to_string_lossy().ends_with(".db.part") {
+            let _ = std::fs::remove_file(d.path());
+        }
+    }
+    Ok(gone)
 }
 
 #[derive(Serialize)]
@@ -141,22 +249,24 @@ pub struct Copy {
 pub fn list_copies(db_path: &Path) -> Vec<Copy> {
     let mut out = Vec::new();
     let main = db_path.file_name().map(|n| n.to_os_string());
-    // the files of the search by meaning and of the proposals are not copies
-    let side = [crate::semantic::vectors_path(db_path), crate::fill::proposals_path(db_path)];
+    // the program's other files next to the database («biodata-significado.db», «-mapa», «-biblioteca»…) are not copies
+    let side = format!("{}-", db_path.file_stem().and_then(|n| n.to_str()).unwrap_or(""));
+    let beside = db_path.parent().map(Path::to_path_buf);
     let mut dirs = vec![copies_dir(db_path), old_copies_dir(db_path), db_path.parent().unwrap_or(Path::new(".")).to_path_buf()];
     dirs.dedup();
     for dir in dirs {
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
         for entry in rd.flatten() {
             let p = entry.path();
-            if p.extension().and_then(|x| x.to_str()) != Some("db") || Some(p.file_name().unwrap().to_os_string()) == main || side.contains(&p) {
+            let name = p.file_stem().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            let is_side = beside.as_deref() == Some(dir.as_path()) && name.starts_with(&side);
+            if p.extension().and_then(|x| x.to_str()) != Some("db") || p.file_name().map(|n| n.to_os_string()) == main || is_side {
                 continue;
             }
             let Ok(md) = entry.metadata() else { continue };
-            let name = p.file_stem().and_then(|n| n.to_str()).unwrap_or("").to_string();
             out.push(Copy {
                 path: p.to_string_lossy().to_string(),
-                auto: name.starts_with(AUTO_PREFIX.trim_end()) || name.starts_with(OLD_AUTO_PREFIX.trim_end()),
+                auto: [PREFIX, OLD_PREFIX].iter().any(|p| name.strip_prefix(p).is_some_and(|r| r.starts_with(AUTO.trim_end()))),
                 name,
                 size: md.len(),
                 modified: md.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0),
@@ -192,32 +302,52 @@ pub fn check_copy(path: &Path) -> Res<()> {
     Ok(())
 }
 
-/// Replaces the database with the copy at `src`. `conn` is the open
-/// connection to `db_path`; it is closed, the files are swapped, and the
-/// new connection is returned. What there was before is kept as a copy first.
-pub fn restore(conn: Connection, db_path: &Path, src: &Path) -> (Connection, Res<PathBuf>) {
-    let safety = copies_dir(db_path).join(format!("Gaudiya Vaisnavas DB antes de restaurar {}.db", stamp(&conn, true)));
-    if let Err(x) = copy_to(&conn, &safety) {
-        return (conn, Err(format!("No se pudo guardar lo actual antes de restaurar: {x}")));
+/// Before opening the database: if the PC went off just while a copy was taking its place (see `restore`), the one
+/// there was is still put aside. It goes back, or the program would start with an empty one.
+pub fn mend(db_path: &Path) {
+    let aside = db_path.with_extension("db.old");
+    if !db_path.exists() && aside.is_file() {
+        let _ = std::fs::rename(&aside, db_path);
     }
+}
+
+/// Replaces the database with the copy at `src`. `conn` is the open
+/// connection to `db_path` (nobody else may have it open: see Readers::alone);
+/// it is closed, the files are swapped, and the new connection is returned.
+/// What there was before is kept as a copy first.
+pub fn restore(conn: Connection, db_path: &Path, src: &Path) -> (Connection, Res<PathBuf>) {
+    // the copy asked for is not to be tidied away meanwhile
+    let _one = FOLDER.lock().unwrap_or_else(|p| p.into_inner());
+    let safety = match make(&conn, db_path, "antes de restaurar") {
+        Ok(p) => p,
+        Err(x) => return (conn, Err(format!("No se pudo guardar lo actual antes de restaurar: {x}"))),
+    };
     // the copy goes next to the database first: if this fails nothing changed
     let incoming = db_path.with_extension("db.restore");
     if let Err(x) = std::fs::copy(src, &incoming) {
+        let _ = std::fs::remove_file(&incoming);
         return (conn, Err(e(x)));
     }
+    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
     drop(conn);
     for ext in ["db-wal", "db-shm"] {
         let _ = std::fs::remove_file(db_path.with_extension(ext));
     }
-    let swapped = std::fs::remove_file(db_path).and_then(|_| std::fs::rename(&incoming, db_path));
+    // the one there was is only put aside until the other is in its place
+    let aside = db_path.with_extension("db.old");
+    let _ = std::fs::remove_file(&aside);
+    let swapped = std::fs::rename(db_path, &aside).and_then(|_| {
+        std::fs::rename(&incoming, db_path).inspect_err(|_| {
+            let _ = std::fs::rename(&aside, db_path);
+        })
+    });
     let _ = std::fs::remove_file(&incoming);
-    if swapped.is_err() && !db_path.exists() {
-        // half done: put back what there was
-        let _ = std::fs::copy(&safety, db_path);
+    if swapped.is_ok() {
+        let _ = std::fs::remove_file(&aside);
     }
     match (db::open(db_path), swapped) {
         (Ok(c), Ok(())) => (c, Ok(safety)),
-        (Ok(c), Err(x)) => (c, Err(e(x))),
+        (Ok(c), Err(x)) => (c, Err(format!("No se pudo cambiar la base de datos; sigue la que había: {x}"))),
         (Err(x), _) => (Connection::open_in_memory().expect("memory database"), Err(e(x))),
     }
 }
@@ -240,18 +370,34 @@ mod tests {
         // due the first time, not again right away
         assert!(auto_backup(&db_path).unwrap().is_some());
         assert!(auto_backup(&db_path).unwrap().is_none());
-        // pruning keeps the newest automatic copies only
-        for d in ["2020-01-01", "2020-01-02", "2020-01-03"] {
-            std::fs::write(copies_dir(&db_path).join(format!("{AUTO_PREFIX}{d}.db")), b"x").unwrap();
-        }
-        prune(&copies_dir(&db_path), 3);
-        let autos = list_copies(&db_path).into_iter().filter(|c| c.auto).count();
-        assert_eq!(autos, 3);
-        assert!(!copies_dir(&db_path).join(format!("{AUTO_PREFIX}2020-01-01.db")).exists());
+        // three in all, whatever they are called; other files and folders are left alone
+        let old = |name: &str, days: u64| {
+            let p = copies_dir(&db_path).join(name);
+            std::fs::write(&p, b"x").unwrap();
+            std::fs::File::options().write(true).open(&p).unwrap().set_modified(SystemTime::now() - Duration::from_secs(days * 86400)).unwrap();
+            p
+        };
+        let gone = [
+            old("Gaudiya Vaisnavas DB antes de unir textos 2020-01-02 1000.db", 2),
+            old("Gaudiya Vaisnavas DB automática 2020-01-03.db", 20),
+            old("Bio-Data automática 2020-01-01.db", 40),
+        ];
+        let stay = [old("Gaudiya Vaisnavas DB 2020-01-04 1000.db", 1), old("Gaudiya Vaisnavas DB automática 2020-01-02.db", 7), old("mi copia.db", 90)];
+        std::fs::create_dir(copies_dir(&db_path).join("Gaudiya Vaisnavas DB carpeta.db")).unwrap();
+        assert_eq!(tidy(&db_path, None).unwrap(), 3);
+        assert!(gone.iter().all(|p| !p.exists()) && stay.iter().all(|p| p.exists()));
+        assert!(copies_dir(&db_path).join("Gaudiya Vaisnavas DB carpeta.db").is_dir());
+        assert_eq!(tidy(&db_path, None).unwrap(), 0);
 
         let good = list_copies(&db_path).into_iter().find(|c| c.auto && c.size > 1).unwrap();
         assert!(check_copy(Path::new(&good.path)).is_ok());
-        assert!(check_copy(&copies_dir(&db_path).join(format!("{AUTO_PREFIX}2020-01-03.db"))).is_err(), "not a database");
+        assert!(check_copy(&stay[0]).is_err(), "not a database");
+
+        // the program's other files next to the database are not copies
+        std::fs::write(dir.join("biodata-mapa.db"), b"x").unwrap();
+        std::fs::write(dir.join("biodata antes de limpiar notas.db"), b"x").unwrap();
+        let names: Vec<String> = list_copies(&db_path).into_iter().map(|c| c.name).collect();
+        assert!(!names.iter().any(|n| n == "biodata-mapa" || n == "biodata") && names.iter().any(|n| n == "biodata antes de limpiar notas"));
 
         // a change after the copy disappears when the copy is restored
         conn.execute("INSERT INTO persons(name, key) VALUES('Jiva', 'jiv')", []).unwrap();
@@ -269,5 +415,61 @@ mod tests {
         assert!(delete_copy(&db_path, &dir.join("otro.db").to_string_lossy()).is_err(), "not in the list");
         delete_copy(&db_path, &safety.to_string_lossy()).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_restore_cut_short_loses_nothing() {
+        let dir = std::env::temp_dir().join(format!("bio-backup-mend-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("biodata.db");
+        std::fs::write(dir.join("biodata.db.old"), b"what there was").unwrap();
+        mend(&db_path);
+        assert_eq!(std::fs::read(&db_path).unwrap(), b"what there was");
+        // with the database in its place nothing is touched
+        std::fs::write(dir.join("biodata.db.old"), b"older").unwrap();
+        mend(&db_path);
+        assert_eq!(std::fs::read(&db_path).unwrap(), b"what there was");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_new_copy_that_cannot_be_read_deletes_nothing() {
+        let dir = std::env::temp_dir().join(format!("bio-backup-bad-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("copias")).unwrap();
+        let db_path = dir.join("biodata.db");
+        db::init(&db::open(&db_path).unwrap()).unwrap();
+        for (i, d) in ["01", "02", "03", "04", "05"].iter().enumerate() {
+            let p = dir.join("copias").join(format!("{PREFIX}2020-01-{d}.db"));
+            std::fs::write(&p, b"not a database").unwrap();
+            std::fs::File::options().write(true).open(&p).unwrap().set_modified(SystemTime::now() - Duration::from_secs(86400 * (9 - i as u64))).unwrap();
+        }
+        assert!(tidy(&db_path, None).is_err());
+        assert_eq!(own_copies(&dir.join("copias")).len(), 5);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn which_copies_stay() {
+        // (days ago, size) → what stays of them
+        let left = |list: &[(u64, u64)], keep: usize, also: Option<&str>| -> Vec<u64> {
+            let now = SystemTime::now();
+            let all: Vec<Found> = list.iter().map(|&(d, size)| (PathBuf::from(d.to_string()), now - Duration::from_secs(d * 86400), size)).collect();
+            let gone = too_many(all.clone(), keep, also.map(Path::new));
+            all.iter().filter(|c| !gone.contains(&c.0)).map(|c| c.0.to_str().unwrap().parse().unwrap()).collect()
+        };
+        assert_eq!(left(&[(0, 100), (1, 100), (2, 100)], 3, None), [0, 1, 2]);
+        // the two newest and the newest of a week before
+        assert_eq!(left(&[(0, 100), (1, 100), (2, 100), (3, 100), (8, 100), (15, 100)], 3, None), [0, 1, 8]);
+        assert_eq!(left(&[(0, 100), (7, 100), (14, 100), (21, 100)], 3, None), [0, 7, 14]);
+        // all of the same days: the oldest of them
+        assert_eq!(left(&[(0, 100), (1, 100), (2, 100), (3, 100)], 3, None), [0, 1, 3]);
+        assert_eq!(left(&[(0, 100), (1, 100), (9, 100), (20, 100)], 2, None), [0, 9]);
+        assert_eq!(left(&[(0, 100), (1, 100), (9, 100)], 1, None), [0]);
+        // a database that is suddenly tiny (26-10-2026) does not push out the good copy
+        assert_eq!(left(&[(0, 5), (7, 5), (14, 5), (21, 100), (28, 100)], 3, None), [0, 7, 21]);
+        // the copy just gone back to stays
+        assert_eq!(left(&[(0, 100), (1, 100), (2, 100), (3, 100), (30, 100)], 3, Some("3")), [0, 3, 30]);
     }
 }

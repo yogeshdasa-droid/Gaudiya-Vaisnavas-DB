@@ -7,16 +7,21 @@
 //! database ("biodata-significado.db"), are not part of the backups and can
 //! be made again at any time. A piece is known by a hash of what was sent to
 //! the model, so after a change only new or changed pieces are sent again.
+//!
+//! Each number of a vector is kept in one byte instead of four (23-12-2026):
+//! the closeness of two texts changes by less than a thousandth, and the
+//! 380,000 pieces of the library take 300 MB of memory instead of 1.2 GB.
 
 use crate::search::{self, SearchParams, SearchResult};
+use rayon::prelude::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 type Res<T> = Result<T, String>;
 
@@ -32,6 +37,8 @@ const BATCH: usize = 32;
 const PIECE_MIN: usize = 900;
 /// …and at the latest here
 const PIECE_MAX: usize = 1600;
+/// the vectors leave the memory after this long without a search
+const IDLE: Duration = Duration::from_secs(600);
 
 /// State shared by the indexing thread and the commands.
 #[derive(Default)]
@@ -39,7 +46,23 @@ pub struct Shared {
     pub busy: AtomicBool,
     pub stop: AtomicBool,
     pub progress: Mutex<(usize, usize)>,
-    cache: Mutex<Option<Arc<Index>>>,
+    /// the vectors in memory and when they were last used
+    cache: Mutex<Option<(Arc<Index>, Instant)>>,
+}
+
+impl Shared {
+    fn cache(&self) -> MutexGuard<'_, Option<(Arc<Index>, Instant)>> {
+        self.cache.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Lets the vectors go if they have not been used for `idle`. Returns whether there are any left.
+    fn rest(&self, idle: Duration) -> bool {
+        let mut c = self.cache();
+        if c.as_ref().is_some_and(|(_, used)| used.elapsed() >= idle) {
+            *c = None;
+        }
+        c.is_some()
+    }
 }
 
 pub fn vectors_path(db_path: &Path) -> PathBuf {
@@ -254,10 +277,23 @@ struct Piece {
     start: usize,
     len: usize,
     hash: String,
-    input: String,
 }
 
-fn all_pieces(main: &Connection) -> Res<Vec<Piece>> {
+/// What the texts are like now: the same as the last time, nothing has to be read.
+fn signature(main: &Connection) -> Res<String> {
+    let mut st = main.prepare("SELECT id, title, size, sections, modified FROM docs WHERE deleted IS NULL ORDER BY id").map_err(e)?;
+    let mut rows = st.query([]).map_err(e)?;
+    let (mut all, mut n) = (String::new(), 0);
+    while let Some(r) = rows.next().map_err(e)? {
+        let one = (r.get::<_, i64>(0), r.get::<_, String>(1), r.get::<_, i64>(2), r.get::<_, i64>(3), r.get::<_, String>(4));
+        all.push_str(&format!("{one:?}"));
+        n += 1;
+    }
+    Ok(format!("{n} {}", hash(&all)))
+}
+
+/// All the pieces of the library, and the hash and text of those not in `have` (one of each).
+fn all_pieces(main: &Connection, have: &HashSet<String>) -> Res<(Vec<Piece>, Vec<(String, String)>)> {
     let mut st = main
         .prepare(
             "SELECT s.ordinal, s.doc_id, d.title, s.text FROM sections s JOIN docs d ON d.id = s.doc_id
@@ -265,7 +301,7 @@ fn all_pieces(main: &Connection) -> Res<Vec<Piece>> {
         )
         .map_err(e)?;
     let mut rows = st.query([]).map_err(e)?;
-    let mut out = Vec::new();
+    let (mut out, mut new, mut seen) = (Vec::new(), Vec::new(), HashSet::new());
     while let Some(r) = rows.next().map_err(e)? {
         let (ord, did, title, text): (i64, i64, String, String) =
             (r.get(0).map_err(e)?, r.get(1).map_err(e)?, r.get(2).map_err(e)?, r.get(3).map_err(e)?);
@@ -276,18 +312,75 @@ fn all_pieces(main: &Connection) -> Res<Vec<Piece>> {
             }
             // the document prompt EmbeddingGemma was trained with
             let input = format!("title: {title} | text: {body}");
-            out.push(Piece { ordinal: ord, doc_id: did, start: s, len: end - s, hash: hash(&input), input });
+            let h = hash(&input);
+            if !have.contains(&h) && seen.insert(h.clone()) {
+                new.push((h.clone(), input));
+            }
+            out.push(Piece { ordinal: ord, doc_id: did, start: s, len: end - s, hash: h });
         }
     }
-    Ok(out)
+    Ok((out, new))
 }
 
+// ---------------------------------------------------------------- vectors in bytes
+
+/// A vector as it is kept: what one step is worth (f32) and each number in steps (i8).
 fn to_blob(v: &[f32]) -> Vec<u8> {
-    v.iter().flat_map(|x| x.to_le_bytes()).collect()
+    let step = v.iter().fold(0f32, |m, x| m.max(x.abs())) / 127.0;
+    let mut out = Vec::with_capacity(4 + v.len());
+    out.extend(step.to_le_bytes());
+    out.extend(v.iter().map(|x| if step > 0.0 { (x / step).round() as i8 as u8 } else { 0 }));
+    out
 }
 
-fn from_blob(b: &[u8]) -> impl Iterator<Item = f32> + '_ {
-    b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+fn f32_at(b: &[u8]) -> f32 {
+    f32::from_le_bytes([b[0], b[1], b[2], b[3]])
+}
+
+/// The question's vector the same way, in finer steps (nothing to save there): (what a step is worth, steps).
+fn fine(v: &[f32]) -> (f32, Vec<i16>) {
+    let step = v.iter().fold(0f32, |m, x| m.max(x.abs())) / 2047.0;
+    (step, v.iter().map(|x| if step > 0.0 { (x / step).round() as i16 } else { 0 }).collect())
+}
+
+fn dot(v: &[i8], q: &[i16]) -> i32 {
+    v.iter().zip(q).map(|(&a, &b)| a as i32 * b as i32).sum()
+}
+
+/// Whether the file already has its vectors in bytes (until v0.20.33: four bytes each number).
+fn in_bytes(conn: &Connection) -> Res<bool> {
+    let kept: Option<String> = conn.query_row("SELECT value FROM meta WHERE key = 'vec'", [], |r| r.get(0)).optional().map_err(e)?;
+    if kept.is_some() {
+        return Ok(true);
+    }
+    let any: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM vectors)", [], |r| r.get(0)).map_err(e)?;
+    if !any {
+        conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('vec', 'i8')", []).map_err(e)?;
+    }
+    Ok(!any)
+}
+
+/// Once: the vectors of the earlier versions in bytes (the file goes from 1.6 GB to 0.3).
+fn make_bytes(conn: &mut Connection) -> Res<()> {
+    if in_bytes(conn)? {
+        return Ok(());
+    }
+    let tx = conn.transaction().map_err(e)?;
+    tx.execute_batch("DROP TABLE IF EXISTS vectors8; CREATE TABLE vectors8(hash TEXT PRIMARY KEY, vec BLOB NOT NULL);").map_err(e)?;
+    {
+        let mut st = tx.prepare("SELECT hash, vec FROM vectors").map_err(e)?;
+        let mut ins = tx.prepare("INSERT INTO vectors8(hash, vec) VALUES(?1, ?2)").map_err(e)?;
+        let mut rows = st.query([]).map_err(e)?;
+        while let Some(r) = rows.next().map_err(e)? {
+            let v: Vec<f32> = r.get_ref(1).map_err(e)?.as_blob().map_err(e)?.chunks_exact(4).map(f32_at).collect();
+            ins.execute(params![r.get_ref(0).map_err(e)?.as_str().map_err(e)?, to_blob(&v)]).map_err(e)?;
+        }
+    }
+    tx.execute_batch("DROP TABLE vectors; ALTER TABLE vectors8 RENAME TO vectors; INSERT OR REPLACE INTO meta(key, value) VALUES('vec', 'i8');").map_err(e)?;
+    tx.commit().map_err(e)?;
+    // (only the space: if it cannot be now, the vectors are right all the same)
+    let _ = conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+    Ok(())
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -303,11 +396,16 @@ pub struct IndexDone {
 /// Brings the vectors up to date with the texts: only new or changed pieces
 /// go to the model. `progress(done, total)` counts those.
 pub fn update_index(db_path: &Path, shared: &Shared, progress: impl Fn(usize, usize)) -> Res<IndexDone> {
-    let started = std::time::Instant::now();
-    let main = crate::db::open(db_path).map_err(e)?;
-    let list = all_pieces(&main)?;
-    drop(main);
+    let started = Instant::now();
     let mut vdb = open(db_path)?;
+    make_bytes(&mut vdb)?;
+    let main = crate::db::open(db_path).map_err(e)?;
+    let sig = signature(&main)?;
+    let last: Option<String> = vdb.query_row("SELECT value FROM meta WHERE key = 'texts'", [], |r| r.get(0)).optional().map_err(e)?;
+    if last.as_deref() == Some(sig.as_str()) {
+        let pieces: i64 = vdb.query_row("SELECT COUNT(*) FROM chunks", [], |r| r.get(0)).map_err(e)?;
+        return Ok(IndexDone { pieces: pieces as usize, millis: started.elapsed().as_millis(), ..Default::default() });
+    }
     let have: HashSet<String> = vdb
         .prepare("SELECT hash FROM vectors")
         .map_err(e)?
@@ -315,8 +413,8 @@ pub fn update_index(db_path: &Path, shared: &Shared, progress: impl Fn(usize, us
         .map_err(e)?
         .collect::<Result<_, _>>()
         .map_err(e)?;
-    let mut seen = HashSet::new();
-    let todo: Vec<&Piece> = list.iter().filter(|p| !have.contains(&p.hash) && seen.insert(p.hash.as_str())).collect();
+    let (list, todo) = all_pieces(&main, &have)?;
+    drop((main, have));
     let total = todo.len();
     progress(0, total);
     let mut done = 0;
@@ -324,11 +422,11 @@ pub fn update_index(db_path: &Path, shared: &Shared, progress: impl Fn(usize, us
         if shared.stop.load(Ordering::SeqCst) {
             break;
         }
-        let inputs: Vec<String> = batch.iter().map(|p| p.input.clone()).collect();
+        let inputs: Vec<String> = batch.iter().map(|p| p.1.clone()).collect();
         let vecs = embed(&inputs)?;
         let tx = vdb.transaction().map_err(e)?;
         for (p, v) in batch.iter().zip(&vecs) {
-            tx.execute("INSERT OR REPLACE INTO vectors(hash, vec) VALUES(?1, ?2)", params![p.hash, to_blob(v)]).map_err(e)?;
+            tx.execute("INSERT OR REPLACE INTO vectors(hash, vec) VALUES(?1, ?2)", params![p.0, to_blob(v)]).map_err(e)?;
         }
         tx.commit().map_err(e)?;
         done += batch.len();
@@ -349,12 +447,12 @@ pub fn update_index(db_path: &Path, shared: &Shared, progress: impl Fn(usize, us
         }
         tx.execute("DELETE FROM vectors WHERE hash NOT IN (SELECT hash FROM chunks)", []).map_err(e)?;
         tx.execute(
-            "INSERT OR REPLACE INTO meta(key, value) VALUES('indexed', datetime('now', 'localtime'))",
-            [],
+            "INSERT OR REPLACE INTO meta(key, value) VALUES('indexed', datetime('now', 'localtime')), ('texts', ?1)",
+            [&sig],
         )
         .map_err(e)?;
         tx.commit().map_err(e)?;
-        *shared.cache.lock().unwrap() = None;
+        *shared.cache() = None;
     }
     Ok(IndexDone { added: done, pieces: list.len(), millis: started.elapsed().as_millis(), stopped })
 }
@@ -394,37 +492,92 @@ pub fn status(db_path: &Path, shared: &Shared) -> Status {
 
 struct Index {
     /// (section ordinal, doc, start, len) of each piece
-    rows: Vec<(i64, i64, usize, usize)>,
-    /// their vectors one after another
-    vecs: Vec<f32>,
+    rows: Vec<(i64, i64, u32, u32)>,
+    /// their vectors one after another, in steps…
+    vecs: Vec<i8>,
+    /// …and what a step of each one is worth
+    steps: Vec<f32>,
     dims: usize,
 }
 
-fn load(db_path: &Path, shared: &Shared) -> Res<Arc<Index>> {
-    if let Some(ix) = shared.cache.lock().unwrap().clone() {
-        return Ok(ix);
+fn load(db_path: &Path, shared: &Arc<Shared>) -> Res<Arc<Index>> {
+    if let Some((ix, used)) = shared.cache().as_mut() {
+        *used = Instant::now();
+        return Ok(ix.clone());
     }
     let conn = open(db_path)?;
+    let bytes = in_bytes(&conn)?;
+    let n: usize = conn.query_row("SELECT COUNT(*) FROM chunks", [], |r| r.get::<_, i64>(0)).map_err(e)? as usize;
     let mut st = conn
         .prepare("SELECT c.ordinal, c.doc_id, c.start, c.len, v.vec FROM chunks c JOIN vectors v ON v.hash = c.hash")
         .map_err(e)?;
     let mut rows = st.query([]).map_err(e)?;
-    let mut ix = Index { rows: Vec::new(), vecs: Vec::new(), dims: 0 };
+    let mut ix = Index { rows: Vec::with_capacity(n), vecs: Vec::new(), steps: Vec::with_capacity(n), dims: 0 };
+    let mut small = Vec::new();
     while let Some(r) = rows.next().map_err(e)? {
-        let blob: Vec<u8> = r.get(4).map_err(e)?;
-        let dims = blob.len() / 4;
+        let mut blob = r.get_ref(4).map_err(e)?.as_blob().map_err(e)?;
+        if !bytes {
+            // still as the earlier versions kept them
+            small = to_blob(&blob.chunks_exact(4).map(f32_at).collect::<Vec<f32>>());
+            blob = &small;
+        }
+        let dims = blob.len().saturating_sub(4);
         if ix.dims == 0 {
             ix.dims = dims;
+            ix.vecs.reserve_exact(n * dims);
         }
-        if dims != ix.dims {
+        if dims != ix.dims || dims == 0 {
             continue;
         }
-        ix.rows.push((r.get(0).map_err(e)?, r.get(1).map_err(e)?, r.get::<_, i64>(2).map_err(e)? as usize, r.get::<_, i64>(3).map_err(e)? as usize));
-        ix.vecs.extend(from_blob(&blob));
+        ix.rows.push((r.get(0).map_err(e)?, r.get(1).map_err(e)?, r.get(2).map_err(e)?, r.get(3).map_err(e)?));
+        ix.steps.push(f32_at(blob));
+        ix.vecs.extend(blob[4..].iter().map(|&b| b as i8));
     }
+    drop(small);
     let ix = Arc::new(ix);
-    *shared.cache.lock().unwrap() = Some(ix.clone());
+    let first = shared.cache().replace((ix.clone(), Instant::now())).is_none();
+    if first {
+        // they go when they have not been used for a while
+        let shared = shared.clone();
+        std::thread::spawn(move || {
+            while shared.rest(IDLE) {
+                std::thread::sleep(Duration::from_secs(30));
+            }
+        });
+    }
     Ok(ix)
+}
+
+/// The piece of each text closest to the question: text → (how close, piece).
+fn closest(ix: &Index, qv: &[f32], allowed: &HashSet<i64>) -> HashMap<i64, (f32, usize)> {
+    const PART: usize = 8192;
+    let (step, q) = fine(qv);
+    let keep = |best: &mut HashMap<i64, (f32, usize)>, doc: i64, x: (f32, usize)| {
+        let b = best.entry(doc).or_insert(x);
+        // (the first of two alike, however the work was shared out)
+        if x.0 > b.0 || (x.0 == b.0 && x.1 < b.1) {
+            *b = x;
+        }
+    };
+    ix.rows
+        .par_chunks(PART)
+        .enumerate()
+        .fold(HashMap::new, |mut best, (part, rows)| {
+            for (j, row) in rows.iter().enumerate() {
+                if allowed.contains(&row.1) {
+                    let i = part * PART + j;
+                    let near = dot(&ix.vecs[i * ix.dims..(i + 1) * ix.dims], &q) as f32 * ix.steps[i] * step;
+                    keep(&mut best, row.1, (near, i));
+                }
+            }
+            best
+        })
+        .reduce(HashMap::new, |mut a, b| {
+            for (doc, x) in b {
+                keep(&mut a, doc, x);
+            }
+            a
+        })
 }
 
 fn escape(s: &str) -> String {
@@ -433,39 +586,32 @@ fn escape(s: &str) -> String {
 
 /// The texts closest in meaning to `p.query`, one result per text (its
 /// closest piece), with the same filters as the normal search.
-pub fn search(main: &Connection, db_path: &Path, shared: &Shared, p: &SearchParams) -> Res<SearchResult> {
-    let started = std::time::Instant::now();
+pub fn search(main: &Connection, db_path: &Path, shared: &Arc<Shared>, p: &SearchParams) -> Res<SearchResult> {
+    let started = Instant::now();
     let q = p.query.trim();
     let empty = |error: Option<String>| SearchResult { total: 0, hits: vec![], persons: vec![], facets: vec![], terms: vec![], millis: 0, error };
     if q.is_empty() {
         return Ok(empty(None));
     }
-    let ix = load(db_path, shared)?;
+    // the first time both take a moment: at once
+    let (ix, qv) = std::thread::scope(|t| {
+        let qv = t.spawn(|| embed(&[format!("task: search result | query: {q}")]));
+        (load(db_path, shared), qv.join())
+    });
+    let ix = ix?;
     if ix.rows.is_empty() {
         return Ok(empty(Some(
             "La búsqueda por significado aún no está preparada: Ajustes › Significado › Preparar.".into(),
         )));
     }
-    let qv = embed(&[format!("task: search result | query: {q}")])?.remove(0);
+    let qv = qv.map_err(|_| "Ollama: error".to_string())??.remove(0);
     if qv.len() != ix.dims {
         return Ok(empty(Some("El índice es de otro modelo: prepáralo de nuevo en Ajustes › Significado.".into())));
     }
     let allowed = search::allowed_docs(main, p).map_err(e)?;
     // best piece of each text
-    let mut best: HashMap<i64, (f32, usize)> = HashMap::new();
-    for (i, row) in ix.rows.iter().enumerate() {
-        if !allowed.contains(&row.1) {
-            continue;
-        }
-        let v = &ix.vecs[i * ix.dims..(i + 1) * ix.dims];
-        let score: f32 = v.iter().zip(&qv).map(|(a, b)| a * b).sum();
-        let e = best.entry(row.1).or_insert((f32::MIN, i));
-        if score > e.0 {
-            *e = (score, i);
-        }
-    }
-    let mut ranked: Vec<(f32, usize)> = best.into_values().collect();
-    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut ranked: Vec<(f32, usize)> = closest(&ix, &qv, &allowed).into_values().collect();
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
     // further down the list the texts have little to do with the question
     ranked.truncate(100);
     let total = ranked.len() as i64;
@@ -478,7 +624,7 @@ pub fn search(main: &Connection, db_path: &Path, shared: &Shared, p: &SearchPara
         let (ord, doc, start, len) = ix.rows[i];
         // a text changed since the last update may have fewer sections
         let Some((mut h, text)) = search::hit_for_section(main, doc, ord).map_err(e)? else { continue };
-        let piece = text.get(start..start + len).unwrap_or(&text);
+        let piece = text.get(start as usize..(start + len) as usize).unwrap_or(&text);
         let mut snip: String = piece.split_whitespace().collect::<Vec<_>>().join(" ");
         if let Some((cut, _)) = snip.char_indices().nth(360) {
             snip.truncate(cut);
@@ -512,5 +658,154 @@ mod tests {
         }
         assert_eq!(ps.last().unwrap().1, text.len());
         assert_eq!(pieces("short"), vec![(0, 5)]);
+    }
+
+    /// Vectors that look like the model's: each number different, length 1.
+    fn some(n: usize, seed: u64) -> Vec<Vec<f32>> {
+        let mut x = seed;
+        (0..n)
+            .map(|_| {
+                let mut v: Vec<f32> = (0..768)
+                    .map(|_| {
+                        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                        ((x >> 33) as f32 / (1u64 << 31) as f32) - 0.5
+                    })
+                    .collect();
+                let norm = v.iter().map(|a| a * a).sum::<f32>().sqrt();
+                v.iter_mut().for_each(|a| *a /= norm);
+                v
+            })
+            .collect()
+    }
+
+    #[test]
+    fn bytes_are_as_close_as_the_whole_numbers() {
+        let vs = some(300, 7);
+        let q = &some(1, 99)[0];
+        let (step, fq) = fine(q);
+        let mut ix = Index { rows: vec![], vecs: vec![], steps: vec![], dims: 768 };
+        for (i, v) in vs.iter().enumerate() {
+            let b = to_blob(v);
+            assert_eq!(b.len(), 772);
+            let bytes: Vec<i8> = b[4..].iter().map(|&x| x as i8).collect();
+            let exact: f32 = v.iter().zip(q).map(|(a, b)| a * b).sum();
+            assert!((dot(&bytes, &fq) as f32 * f32_at(&b) * step - exact).abs() < 0.001);
+            // a hundred texts of three pieces
+            ix.rows.push((i as i64, (i % 100) as i64, 0, 0));
+            ix.steps.push(f32_at(&b));
+            ix.vecs.extend(bytes);
+        }
+        let allowed: HashSet<i64> = (0..50).collect();
+        let best = closest(&ix, q, &allowed);
+        assert_eq!(best.len(), 50);
+        for (doc, (near, i)) in best {
+            let of = |i: usize| -> f32 { vs[i].iter().zip(q).map(|(a, b)| a * b).sum() };
+            let exact = (0..3).map(|k| of(doc as usize + k * 100)).fold(f32::MIN, f32::max);
+            assert!((near - exact).abs() < 0.001 && (of(i) - exact).abs() < 0.002);
+        }
+        assert!(to_blob(&[0.0; 4]).iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn old_vectors_become_bytes_and_leave_the_memory() {
+        let dir = std::env::temp_dir().join(format!("bio-semantic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("biodata.db");
+        // a file of the earlier versions: four bytes each number
+        let mut c = open(&db).unwrap();
+        for (i, v) in some(40, 3).iter().enumerate() {
+            let old: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+            c.execute("INSERT INTO vectors(hash, vec) VALUES(?1, ?2)", params![i.to_string(), old]).unwrap();
+            c.execute("INSERT INTO chunks(ordinal, doc_id, start, len, hash) VALUES(?1, 1, 0, 10, ?2)", params![i as i64, i.to_string()]).unwrap();
+        }
+        let shared = Arc::new(Shared::default());
+        let before = load(&db, &shared).unwrap();
+        assert_eq!((before.rows.len(), before.dims), (40, 768));
+        assert!(shared.rest(Duration::from_secs(60)));
+        assert!(!shared.rest(Duration::ZERO), "they leave the memory");
+
+        make_bytes(&mut c).unwrap();
+        make_bytes(&mut c).unwrap(); // a second time changes nothing
+        assert!(in_bytes(&c).unwrap());
+        let size: i64 = c.query_row("SELECT max(length(vec)) FROM vectors", [], |r| r.get(0)).unwrap();
+        assert_eq!(size, 772);
+        let after = load(&db, &shared).unwrap();
+        assert!(after.vecs == before.vecs && after.steps == before.steps);
+        drop(c);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn nothing_changed_nothing_read() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        let id = crate::store::create_doc(&mut conn, None, "Uno", "Mis textos").unwrap();
+        let sig = signature(&conn).unwrap();
+        assert_eq!(signature(&conn).unwrap(), sig);
+        crate::store::save_section(&mut conn, id, 0, "Un texto sobre Śrī Caitanya Mahāprabhu en Navadvīpa").unwrap();
+        assert_ne!(signature(&conn).unwrap(), sig);
+        let (list, new) = all_pieces(&conn, &HashSet::new()).unwrap();
+        assert_eq!((list.len(), new.len()), (1, 1));
+        let have = HashSet::from([list[0].hash.clone()]);
+        assert!(all_pieces(&conn, &have).unwrap().1.is_empty());
+    }
+
+    /// The results with the vectors in bytes against the exact ones, on a copy of the real library
+    /// (cargo test --release semantic_real -- --ignored --nocapture, BIO_DB=<copy> with its «-significado.db» next to it).
+    #[test]
+    #[ignore]
+    fn semantic_real() {
+        let db = std::path::PathBuf::from(std::env::var("BIO_DB").unwrap());
+        let shared = Arc::new(Shared::default());
+        let t = Instant::now();
+        let ix = load(&db, &shared).unwrap();
+        println!("load {:?}: {} pieces, {} MB", t.elapsed(), ix.rows.len(), ix.vecs.len() / 1048576);
+        let all: HashSet<i64> = ix.rows.iter().map(|r| r.1).collect();
+        let mut c = open(&db).unwrap();
+        assert!(!in_bytes(&c).unwrap(), "the copy still has the exact vectors");
+        // eight pieces of the library as questions
+        for k in 0..8 {
+            let i = ix.rows.len() / 9 * (k + 1);
+            let v = |i: usize| -> Vec<f32> {
+                let r = ix.rows[i];
+                c.query_row(
+                    "SELECT v.vec FROM chunks c JOIN vectors v ON v.hash = c.hash WHERE c.doc_id = ?1 AND c.ordinal = ?2 AND c.start = ?3",
+                    params![r.1, r.0, r.2],
+                    |r| r.get::<_, Vec<u8>>(0),
+                )
+                .map(|b| b.chunks_exact(4).map(f32_at).collect())
+                .unwrap()
+            };
+            let q = v(i);
+            let t = Instant::now();
+            let mut got: Vec<(i64, (f32, usize))> = closest(&ix, &q, &all).into_iter().collect();
+            let took = t.elapsed();
+            got.sort_by(|a, b| b.1 .0.total_cmp(&a.1 .0));
+            got.truncate(50);
+            let mut worst = 0f32;
+            let mut exact: Vec<(f32, i64)> = got
+                .iter()
+                .map(|(doc, (near, i))| {
+                    let x: f32 = v(*i).iter().zip(&q).map(|(a, b)| a * b).sum();
+                    worst = worst.max((x - near).abs());
+                    (x, *doc)
+                })
+                .collect();
+            exact.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let same = exact.iter().zip(&got).filter(|(a, b)| a.1 == b.0).count();
+            println!("question {k}: {took:?}, worst difference {worst:.5}, {same}/50 in the very same place");
+            assert!(worst < 0.002);
+        }
+        // and the file itself (this changes the copy: a second time it no longer has the exact ones)
+        let size = || std::fs::metadata(vectors_path(&db)).unwrap().len() / 1048576;
+        let (before, t) = (size(), Instant::now());
+        make_bytes(&mut c).unwrap();
+        println!("the file: {before} MB → {} MB in {:?}", size(), t.elapsed());
+        shared.rest(Duration::ZERO);
+        let t = Instant::now();
+        let again = load(&db, &shared).unwrap();
+        println!("load again {:?}", t.elapsed());
+        assert!(again.vecs == ix.vecs && again.rows == ix.rows);
     }
 }

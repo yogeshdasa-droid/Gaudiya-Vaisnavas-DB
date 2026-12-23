@@ -1023,11 +1023,14 @@ const es = {
     [7, "Cada semana"],
     [30, "Cada mes"],
   ] as [number, string][],
-  backupKeep: "Guardar las últimas",
+  backupKeep: "Guardar como mucho",
   backupKeepN: (n: number) => `${n} copias`,
   backupLast: (d: string) => `Última copia automática: ${d}.`,
   backupNone: "Aún no se ha hecho ninguna copia automática.",
   backupAutoHint: "Se hace sola, en segundo plano, al abrir el programa cuando toca. Cada copia ocupa lo mismo que la base de datos.",
+  backupKeepHint:
+    "Entre todas: las automáticas, las que haces tú y las de «antes de…». Al hacer una nueva se comprueba que se lee bien y entonces se borran las que sobran. Una de las que quedan es siempre de al menos una semana antes, si la hay.",
+  copiesTidied: (n: number) => `Copias de seguridad: borradas ${n} antiguas que sobraban`,
   backupNow: "Hacer una copia ahora",
   backupSaveAs: "Guardar una copia en otro sitio…",
   openCopiesFolder: "Abrir la carpeta de copias",
@@ -1248,7 +1251,7 @@ const es = {
   textOnlyHint:
     "No se guarda el PDF ni la portada: solo el texto, limpio (sin «p. 1, p. 2…» ni los títulos que se repiten en cada página). Ocupa mucho menos. Desmárcalo si quieres poder ver el PDF original.",
   slimTitle: "Ocupar menos espacio",
-  slimCovers: "Reducir las portadas a miniaturas (se ven igual en la app)",
+  slimCovers: "Reducir las portadas a miniaturas y las fotos enormes (se ven igual en la app)",
   slimPdfText: "Convertir el texto de los PDF en notas Markdown limpias",
   slimOriginals: "Quitar los PDF originales («Ver original» deja de estar en esos textos)",
   slimHint:
@@ -2445,11 +2448,14 @@ const en: Dict = {
     [7, "Every week"],
     [30, "Every month"],
   ],
-  backupKeep: "Keep the last",
+  backupKeep: "Keep at most",
   backupKeepN: (n) => `${n} copies`,
   backupLast: (d) => `Last automatic copy: ${d}.`,
   backupNone: "No automatic copy has been made yet.",
   backupAutoHint: "Made by itself, in the background, when the program opens and one is due. Each copy is as big as the database.",
+  backupKeepHint:
+    "In all: the automatic ones, yours and those made “before…”. When a new one is made it is checked, and then the ones left over are deleted. One of those kept is always at least a week older, if there is one.",
+  copiesTidied: (n) => `Backups: ${n} old ones left over were deleted`,
   backupNow: "Make a copy now",
   backupSaveAs: "Save a copy somewhere else…",
   openCopiesFolder: "Open the copies folder",
@@ -2665,7 +2671,7 @@ const en: Dict = {
   textOnlyHint:
     "The PDF and its cover are not kept: only the text, cleaned (without “p. 1, p. 2…” or the titles repeated on every page). Takes much less space. Untick it to be able to see the original PDF.",
   slimTitle: "Take less space",
-  slimCovers: "Make the covers small (they look the same in the app)",
+  slimCovers: "Make the covers and the huge photos small (they look the same in the app)",
   slimPdfText: "Turn the text of the PDFs into clean Markdown notes",
   slimOriginals: "Remove the original PDFs (“See original” goes away for those texts)",
   slimHint:

@@ -521,6 +521,7 @@ export default function App() {
         api.openExternal(e.payload[2]).catch(() => {});
       }),
       listen<string>("backup-done", () => showToast(dicts[stored<Lang>("language", "es")].backupAutoDone)),
+      listen<number>("copies-tidied", (e) => e.payload > 1 && showToast(dicts[stored<Lang>("language", "es")].copiesTidied(e.payload))),
       listen("busy-end", () => {
         setProgress(null);
         refreshAll();

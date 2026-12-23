@@ -13,6 +13,26 @@ fn e(x: impl std::fmt::Display) -> String {
     x.to_string()
 }
 
+/// The number of a new record or text: never one already used, even if the
+/// last one was deleted. Notes, links and the undo of a merge name them by
+/// their number («#1139»).
+fn new_id(tx: &Connection, table: &str) -> rusqlite::Result<i64> {
+    tx.query_row(
+        &format!(
+            "SELECT 1 + max(COALESCE((SELECT MAX(id) FROM {table}), 0),
+                            COALESCE((SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'last:{table}'), 0))"
+        ),
+        [],
+        |r| r.get(0),
+    )
+}
+
+/// Before deleting from `table`: remembers the last number given.
+fn keep_last_id(tx: &Connection, table: &str) -> rusqlite::Result<()> {
+    let last = new_id(tx, table)? - 1;
+    crate::db::set_meta(tx, &format!("last:{table}"), &last.to_string())
+}
+
 // ---------------------------------------------------------------- person keys
 
 /// Honorifics that come and go in front of a name.
@@ -190,14 +210,14 @@ fn write_sections(tx: &Connection, doc_id: i64, sections: &[Section]) -> rusqlit
 }
 
 pub fn insert_doc(tx: &Connection, d: &NewDoc) -> rusqlite::Result<i64> {
+    let id = new_id(tx, "docs")?;
     tx.prepare_cached(
-        "INSERT INTO docs(person_id, collection, dir, title, stem, date, tags, kind, source, hash)
-         VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        "INSERT INTO docs(person_id, collection, dir, title, stem, date, tags, kind, source, hash, id)
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
     )?
     .execute(params![
-        d.person_id, d.collection, d.dir, d.title, d.title.to_lowercase(), d.date, d.tags, d.kind, d.source, d.hash
+        d.person_id, d.collection, d.dir, d.title, d.title.to_lowercase(), d.date, d.tags, d.kind, d.source, d.hash, id
     ])?;
-    let id = tx.last_insert_rowid();
     let mut ins = tx.prepare_cached("INSERT INTO files(doc_id, role, name, mime, data) VALUES(?1, ?2, ?3, ?4, ?5)")?;
     for (role, name, mime, data) in &d.files {
         ins.execute(params![id, role, name, mime, data])?;
@@ -620,6 +640,7 @@ pub fn restore_doc(conn: &mut Connection, doc_id: i64) -> Res<()> {
 /// Deletes for good (only from the recycle bin).
 pub fn purge_docs(conn: &mut Connection, ids: &[i64]) -> Res<()> {
     let tx = conn.transaction().map_err(e)?;
+    keep_last_id(&tx, "docs").map_err(e)?;
     for id in ids {
         for t in [
             "sections WHERE doc_id",
@@ -915,18 +936,31 @@ pub fn restore_version(conn: &mut Connection, id: i64) -> Res<()> {
 
 /// How many earlier versions there are and how much they take (bytes).
 pub fn versions_size(conn: &Connection) -> Res<(i64, i64)> {
-    conn.query_row("SELECT count(*), COALESCE(sum(length(data) + length(label)), 0) FROM history", [], |r| {
+    conn.query_row("SELECT count(*), COALESCE(sum(octet_length(data) + octet_length(label)), 0) FROM history", [], |r| {
         Ok((r.get(0)?, r.get(1)?))
     })
     .map_err(e)
 }
 
-/// Deletes all the earlier versions of texts and records, and gives the
-/// space back to the disk. Returns how many were deleted.
-pub fn clear_versions(conn: &mut Connection) -> Res<usize> {
-    let n = conn.execute("DELETE FROM history", []).map_err(e)?;
-    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);").map_err(e)?;
-    Ok(n)
+/// Gives the freed space back to the disk. The last step runs inside `alone`
+/// (nobody else reading the file: see Readers::alone), or Windows would leave
+/// the file as long as it was.
+pub fn shrink(conn: &Connection, alone: impl FnOnce(&dyn Fn() -> Res<()>) -> Res<()>) -> Res<()> {
+    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;").map_err(e)?;
+    // (the file is only cut when something is written in it, and writing what there was already does not count)
+    alone(&|| {
+        conn.execute_batch(
+            "INSERT OR REPLACE INTO meta(key, value) VALUES('shrink', '1'); DELETE FROM meta WHERE key = 'shrink';
+             PRAGMA wal_checkpoint(TRUNCATE);",
+        )
+        .map_err(e)
+    })
+}
+
+/// Deletes all the earlier versions of texts and records; `shrink` then
+/// gives the space back. Returns how many were deleted.
+pub fn clear_versions(conn: &Connection) -> Res<usize> {
+    conn.execute("DELETE FROM history", []).map_err(e)
 }
 
 // ---------------------------------------------------------------- persons
@@ -960,9 +994,8 @@ fn split_tags(s: &str) -> Vec<String> {
 }
 
 pub fn create_person(tx: &Connection, name: &str) -> rusqlite::Result<i64> {
-    tx.prepare_cached("INSERT INTO persons(name, key) VALUES(?1, ?2)")?
-        .execute(params![name, person_key(name)])?;
-    let id = tx.last_insert_rowid();
+    let id = new_id(tx, "persons")?;
+    tx.prepare_cached("INSERT INTO persons(id, name, key) VALUES(?1, ?2, ?3)")?.execute(params![id, name, person_key(name)])?;
     fts_person(tx, id)?;
     Ok(id)
 }
@@ -1035,6 +1068,8 @@ pub fn delete_person(conn: &mut Connection, id: i64) -> Res<()> {
     tx.execute("DELETE FROM person_distinct WHERE a = ?1 OR b = ?1", [id]).map_err(e)?;
     tx.execute("DELETE FROM person_links WHERE person_id = ?1 OR guru_id = ?1", [id]).map_err(e)?;
     crate::places::forget_person(&tx, id).map_err(e)?;
+    crate::library::set_folder(&tx, id, None)?;
+    keep_last_id(&tx, "persons").map_err(e)?;
     tx.execute("DELETE FROM persons WHERE id = ?1", [id]).map_err(e)?;
     tx.execute("DELETE FROM persons_fts WHERE rowid = ?1", [id]).map_err(e)?;
     for d in docs {
@@ -1304,8 +1339,44 @@ fn small_cover(data: &[u8]) -> Option<Vec<u8>> {
     (out.len() < data.len()).then_some(out)
 }
 
+/// A record's or a place's photo bigger than this (bytes) is made smaller: a scanned PNG of 18 MB had to be
+/// read whole each time its record was seen, even for its small picture in the list.
+const BIG_PHOTO: usize = 1536 * 1024;
+/// …to this side: more than the window shows.
+const PHOTO_SIDE: u32 = 1800;
+
+/// A photo of a reasonable size, and its type. As it is if it is not big, or if it cannot be made smaller
+/// (a format that is not read here, a GIF that moves, a drawing with see-through parts).
+fn fit_photo(mime: &str, data: Vec<u8>) -> (String, Vec<u8>) {
+    let small = (data.len() > BIG_PHOTO && mime != "image/gif")
+        .then(|| image::load_from_memory(&data).ok())
+        .flatten()
+        .filter(|img| !img.color().has_alpha() || img.to_rgba8().pixels().all(|p| p.0[3] == 255))
+        .and_then(|img| {
+            let img = if img.width().max(img.height()) > PHOTO_SIDE {
+                img.resize(PHOTO_SIDE, PHOTO_SIDE, image::imageops::FilterType::CatmullRom)
+            } else {
+                img
+            };
+            let mut out = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90).encode_image(&img.to_rgb8()).ok()?;
+            (out.len() < data.len()).then_some(out)
+        });
+    match small {
+        Some(x) => ("image/jpeg".into(), x),
+        None => (mime.into(), data),
+    }
+}
+
+/// The photo for a record or a place from a file.
+pub(crate) fn read_photo(path: &std::path::Path) -> Res<(String, Vec<u8>)> {
+    let (_, mime, data) = read_image(path)?;
+    Ok(fit_photo(mime, data))
+}
+
 /// Makes the library take less space. The PDF texts keep their earlier
 /// version (undo); covers and originals are only in the backup made before.
+/// `shrink` then gives the space back.
 pub fn slim_library(conn: &mut Connection, what: Slim, progress: impl Fn(usize, usize)) -> Res<Slimmed> {
     let mut done = Slimmed::default();
     let tx = conn.transaction().map_err(e)?;
@@ -1326,6 +1397,21 @@ pub fn slim_library(conn: &mut Connection, what: Slim, progress: impl Fn(usize, 
                 tx.execute("UPDATE files SET data = ?1, mime = 'image/jpeg', name = 'cover.jpg' WHERE id = ?2", params![small, id])
                     .map_err(e)?;
                 done.covers += 1;
+            }
+        }
+        // and the very big photos of records and places
+        for (table, key) in [("person_photos", "person_id"), ("place_photos", "place_id")] {
+            let ids = ids_of(&tx, &format!("SELECT {key} FROM {table} WHERE length(data) > ?1"), BIG_PHOTO as i64).map_err(e)?;
+            for id in ids {
+                let (mime, data): (String, Vec<u8>) = tx
+                    .query_row(&format!("SELECT mime, data FROM {table} WHERE {key} = ?1"), [id], |r| Ok((r.get(0)?, r.get(1)?)))
+                    .map_err(e)?;
+                let before = data.len();
+                let (mime, data) = fit_photo(&mime, data);
+                if data.len() < before {
+                    tx.execute(&format!("UPDATE {table} SET mime = ?2, data = ?3 WHERE {key} = ?1"), params![id, mime, data]).map_err(e)?;
+                    done.covers += 1;
+                }
             }
         }
     }
@@ -1369,8 +1455,6 @@ pub fn slim_library(conn: &mut Connection, what: Slim, progress: impl Fn(usize, 
             .map_err(e)?;
     }
     tx.commit().map_err(e)?;
-    // give the freed pages back to the disk
-    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);").map_err(e)?;
     Ok(done)
 }
 
@@ -1607,9 +1691,8 @@ pub fn image_as_photo(conn: &mut Connection, image_id: i64) -> Res<()> {
     tx.commit().map_err(e)
 }
 
-/// Picture of a record, read from an image file and kept in the database.
-pub fn set_person_photo(conn: &Connection, id: i64, path: &std::path::Path) -> Res<()> {
-    let (_, mime, data) = read_image(path)?;
+/// Picture of a record (see `read_photo`), kept in the database.
+pub fn set_person_photo(conn: &Connection, id: i64, (mime, data): (String, Vec<u8>)) -> Res<()> {
     conn.execute(
         "INSERT OR REPLACE INTO person_photos(person_id, mime, data) VALUES (?1, ?2, ?3)",
         params![id, mime, data],
@@ -1661,6 +1744,15 @@ struct MergeUndo {
     /// the places of each record (format 7): (person, place, role)
     #[serde(default)]
     places: Vec<(i64, i64, String)>,
+    /// what is written on the lines of the records themselves in `tree` (format 9): (person, group, note, disputed)
+    #[serde(default)]
+    tree_notes: Vec<(i64, String, String, bool)>,
+    /// …and on those of `links` («son», a date, disputed): (person, guru, note, disputed)
+    #[serde(default)]
+    link_notes: Vec<(i64, i64, String, bool)>,
+    /// the library folder of each record that has one
+    #[serde(default)]
+    folders: Vec<(i64, String)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1707,36 +1799,51 @@ fn merge_snapshot(tx: &Connection, into: i64, from: &[i64]) -> Res<MergeUndo> {
         });
     }
     // the tree rows of the records, of their disciples and of those beside them
-    let mut tree = Vec::new();
+    let (mut tree, mut tree_notes) = (Vec::new(), Vec::new());
     let mut seen = std::collections::HashSet::new();
     for &id in &all {
         let parent = tree_parent(tx, id).map_err(e)?;
         let mut st = tx
             .prepare(
-                "SELECT person_id, parent_id, pos, kind FROM person_tree
+                "SELECT person_id, parent_id, pos, kind, grp, note, disputed FROM person_tree
                  WHERE person_id = ?1 OR parent_id = ?1 OR (?2 AND parent_id IS ?3)",
             )
             .map_err(e)?;
         let rows = st
-            .query_map(params![id, parent.is_some(), parent.flatten()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .query_map(params![id, parent.is_some(), parent.flatten()], |r| {
+                Ok(((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?), (r.get(0)?, r.get(4)?, r.get(5)?, r.get(6)?)))
+            })
             .map_err(e)?;
         for row in rows {
-            let row: (i64, Option<i64>, i64, String) = row.map_err(e)?;
+            let (row, notes): ((i64, Option<i64>, i64, String), _) = row.map_err(e)?;
             if seen.insert(row.0) {
+                // (the others keep their line, with what is written on it)
+                if all.contains(&row.0) {
+                    tree_notes.push(notes);
+                }
                 tree.push(row);
             }
         }
     }
-    let mut links = Vec::new();
+    let (mut links, mut link_notes) = (Vec::new(), Vec::new());
     for &id in &all {
-        let mut st = tx.prepare("SELECT person_id, guru_id, kind FROM person_links WHERE person_id = ?1 OR guru_id = ?1").map_err(e)?;
-        let rows = st.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(e)?;
+        let mut st = tx
+            .prepare("SELECT person_id, guru_id, kind, note, disputed FROM person_links WHERE person_id = ?1 OR guru_id = ?1")
+            .map_err(e)?;
+        let rows = st
+            .query_map([id], |r| Ok(((r.get(0)?, r.get(1)?, r.get(2)?), (r.get(0)?, r.get(1)?, r.get(3)?, r.get(4)?))))
+            .map_err(e)?;
         for row in rows {
-            let row: (i64, i64, String) = row.map_err(e)?;
+            let (row, notes): ((i64, i64, String), _) = row.map_err(e)?;
             if !links.contains(&row) {
                 links.push(row);
+                link_notes.push(notes);
             }
         }
+    }
+    let mut folders = Vec::new();
+    for &id in &all {
+        folders.extend(crate::library::folder_of(tx, id)?.map(|f| (id, f)));
     }
     let mut places = Vec::new();
     for &id in &all {
@@ -1745,7 +1852,8 @@ fn merge_snapshot(tx: &Connection, into: i64, from: &[i64]) -> Res<MergeUndo> {
         }
     }
     let into_photo = tx.query_row("SELECT 1 FROM person_photos WHERE person_id = ?1", [into], |_| Ok(())).optional().map_err(e)?.is_some();
-    Ok(MergeUndo { into, into_fields: get_fields(tx, into).map_err(e)?, into_photo, removed, tree, links, places })
+    let into_fields = get_fields(tx, into).map_err(e)?;
+    Ok(MergeUndo { into, into_fields, into_photo, removed, tree, links, places, tree_notes, link_notes, folders })
 }
 
 #[derive(Serialize)]
@@ -1837,6 +1945,23 @@ pub fn undo_merge(conn: &mut Connection, history_id: i64) -> Res<()> {
         tx.execute("INSERT OR IGNORE INTO person_links(person_id, guru_id, kind) VALUES(?1, ?2, ?3)", params![person, guru, kind])
             .map_err(e)?;
     }
+    // (a merge saved before 23-12-2026 has none of what follows: what there is stays)
+    for (person, group, note, disputed) in &m.tree_notes {
+        tx.execute("UPDATE person_tree SET grp = ?2, note = ?3, disputed = ?4 WHERE person_id = ?1", params![person, group, note, disputed])
+            .map_err(e)?;
+    }
+    for (person, guru, note, disputed) in &m.link_notes {
+        tx.execute(
+            "UPDATE person_links SET note = ?3, disputed = ?4 WHERE person_id = ?1 AND guru_id = ?2",
+            params![person, guru, note, disputed],
+        )
+        .map_err(e)?;
+    }
+    if !m.folders.is_empty() {
+        for &id in &ids {
+            crate::library::put_folder(&tx, id, m.folders.iter().find(|x| x.0 == id).map(|x| x.1.as_str())).map_err(e)?;
+        }
+    }
     // and the places of each one (a merge saved before format 7 has none: left as they are)
     if !m.places.is_empty() {
         for &id in &ids {
@@ -1902,7 +2027,13 @@ pub fn merge_persons(conn: &mut Connection, into: i64, from: &[i64]) -> Res<()> 
         tx.execute("UPDATE OR IGNORE person_links SET guru_id = ?1 WHERE guru_id = ?2", params![into, other]).map_err(e)?;
         tx.execute("DELETE FROM person_links WHERE person_id = ?1 OR guru_id = ?1 OR person_id = guru_id", [other]).map_err(e)?;
         crate::places::merge(&tx, into, other).map_err(e)?;
+        // and its library folder, if this one has none
+        if let (Some(folder), None) = (crate::library::folder_of(&tx, other)?, crate::library::folder_of(&tx, into)?) {
+            crate::library::put_folder(&tx, into, Some(&folder)).map_err(e)?;
+        }
+        crate::library::put_folder(&tx, other, None).map_err(e)?;
         tx.execute("DELETE FROM history WHERE kind = 'person' AND target = ?1", [other]).map_err(e)?;
+        keep_last_id(&tx, "persons").map_err(e)?;
         tx.execute("DELETE FROM persons WHERE id = ?1", [other]).map_err(e)?;
         tx.execute("DELETE FROM persons_fts WHERE rowid = ?1", [other]).map_err(e)?;
     }
@@ -2838,7 +2969,8 @@ He passed away on the eleventh lunar day.");
         let d2 = create_doc(&mut conn, None, "Otro", "c").unwrap();
         save_section(&mut conn, d2, 0, "uno").unwrap();
         assert!(versions_size(&conn).unwrap().0 > 0);
-        clear_versions(&mut conn).unwrap();
+        clear_versions(&conn).unwrap();
+        shrink(&conn, |last| last()).unwrap();
         assert_eq!(versions_size(&conn).unwrap(), (0, 0));
         assert!(crate::search::full_text(&conn, d2).unwrap().contains("uno"), "the text stays");
     }
@@ -2878,8 +3010,8 @@ He passed away on the eleventh lunar day.");
         std::fs::create_dir_all(&dir).unwrap();
         let img = dir.join("rupa.PNG");
         std::fs::write(&img, b"\x89PNG fake").unwrap();
-        assert!(set_person_photo(&conn, a, &dir.join("rupa.txt")).is_err(), "not an image");
-        set_person_photo(&conn, b, &img).unwrap();
+        assert!(read_photo(&dir.join("rupa.txt")).is_err(), "not an image");
+        set_person_photo(&conn, b, read_photo(&img).unwrap()).unwrap();
         assert_eq!(crate::search::get_photo(&conn, b).unwrap().unwrap().0, "image/png");
         // merging moves the picture to a record that has none
         merge_persons(&mut conn, a, &[b]).unwrap();
@@ -2887,7 +3019,7 @@ He passed away on the eleventh lunar day.");
         assert!(crate::search::get_person(&conn, a).unwrap().has_photo);
         remove_person_photo(&conn, a).unwrap();
         assert!(crate::search::get_photo(&conn, a).unwrap().is_none());
-        set_person_photo(&conn, a, &img).unwrap();
+        set_person_photo(&conn, a, read_photo(&img).unwrap()).unwrap();
         // gallery: a picture becomes the main one, the old main one goes to the gallery
         add_person_images(&mut conn, a, &[img.to_string_lossy().to_string()]).unwrap();
         let person = crate::search::get_person(&conn, a).unwrap();
@@ -2907,6 +3039,110 @@ He passed away on the eleventh lunar day.");
             assert_eq!(n, 0, "{t} deleted with the record");
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn undoing_a_merge_keeps_notes_groups_and_folder() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        let new = |c: &mut Connection, name: &str| new_person(c, &PersonFields { name: name.into(), ..Default::default() }).unwrap();
+        let guru = new(&mut conn, "Guru");
+        let stays = new(&mut conn, "Nārāyaṇa");
+        let goes = new(&mut conn, "Nārāyaṇa Paṇḍita");
+        let father = new(&mut conn, "Padre");
+        let disciple = new(&mut conn, "Discípulo");
+        for (p, up) in [(guru, None), (goes, Some(guru)), (disciple, Some(goes))] {
+            move_person(&mut conn, p, Some(TreePlace { parent: up, before: None })).unwrap();
+        }
+        set_tree_group(&conn, &[goes], "Sus hijos").unwrap();
+        set_line_info(&conn, goes, None, "Gayā 1508", true).unwrap();
+        set_family(&mut conn, goes, &[(father, "hijo".into())]).unwrap();
+        crate::library::put_folder(&conn, goes, Some("O:\\Libros")).unwrap();
+        let all = |c: &Connection| -> Vec<String> {
+            let mut out: Vec<String> = c
+                .prepare("SELECT person_id || '|' || COALESCE(parent_id, '') || '|' || kind || '|' || grp || '|' || note || '|' || disputed FROM person_tree ORDER BY 1")
+                .unwrap()
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .map(|x| x.unwrap())
+                .collect();
+            out.extend(
+                c.prepare("SELECT person_id || '>' || guru_id || '|' || kind || '|' || note || '|' || disputed FROM person_links ORDER BY 1")
+                    .unwrap()
+                    .query_map([], |r| r.get::<_, String>(0))
+                    .unwrap()
+                    .map(|x| x.unwrap()),
+            );
+            out.extend(crate::library::all_folders(c).unwrap().into_iter().map(|(id, f)| format!("{id} {f}")));
+            out
+        };
+        let before = all(&conn);
+        assert!(before.iter().any(|x| x.contains("Sus hijos|Gayā 1508|1")) && before.iter().any(|x| x.contains("|family|hijo|0")), "{before:?}");
+        merge_persons(&mut conn, stays, &[goes]).unwrap();
+        assert_eq!(crate::library::all_folders(&conn).unwrap(), [(stays, "O:\\Libros".to_string())], "the library goes to the one that stays");
+        let undo = list_merges(&conn, stays).unwrap()[0].id;
+        undo_merge(&mut conn, undo).unwrap();
+        assert_eq!(all(&conn), before);
+    }
+
+    #[test]
+    fn a_number_is_never_used_twice() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        let new = |c: &mut Connection, name: &str| new_person(c, &PersonFields { name: name.into(), ..Default::default() }).unwrap();
+        let (a, b) = (new(&mut conn, "Uno"), new(&mut conn, "Dos"));
+        crate::library::put_folder(&conn, b, Some("O:\\Libros")).unwrap();
+        delete_person(&mut conn, b).unwrap();
+        assert_eq!(crate::library::folder_of(&conn, b).unwrap(), None);
+        let c = new(&mut conn, "Tres");
+        assert_eq!(c, b + 1);
+        merge_persons(&mut conn, a, &[c]).unwrap();
+        assert_eq!(new(&mut conn, "Cuatro"), c + 1);
+        let undo = list_merges(&conn, a).unwrap()[0].id;
+        undo_merge(&mut conn, undo).unwrap(); // nobody has taken its number
+        let d = create_doc(&mut conn, None, "Texto", "").unwrap();
+        trash_doc(&mut conn, d).unwrap();
+        purge_docs(&mut conn, &[d]).unwrap();
+        assert_eq!(create_doc(&mut conn, None, "Otro", "").unwrap(), d + 1);
+    }
+
+    #[test]
+    fn a_huge_photo_is_made_smaller() {
+        // noise: a PNG of it takes a lot
+        let mut x = 7u32;
+        let img = image::RgbImage::from_fn(1500, 2400, |_, _| {
+            x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+            image::Rgb([(x >> 24) as u8 / 2, (x >> 16) as u8 / 4, 90])
+        });
+        let png = |img: &image::DynamicImage| {
+            let mut out = std::io::Cursor::new(Vec::new());
+            img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+            out.into_inner()
+        };
+        let big = png(&image::DynamicImage::ImageRgb8(img.clone()));
+        assert!(big.len() > BIG_PHOTO);
+        let (mime, small) = fit_photo("image/png", big.clone());
+        assert_eq!(mime, "image/jpeg");
+        let got = image::load_from_memory(&small).unwrap();
+        assert_eq!((got.width(), got.height()), (1125, 1800));
+        // one that is not big, one with see-through parts and one that cannot be read stay as they are
+        let little = png(&image::DynamicImage::ImageRgb8(image::RgbImage::new(20, 20)));
+        assert_eq!(fit_photo("image/png", little.clone()), ("image/png".to_string(), little));
+        let mut clear = image::DynamicImage::ImageRgb8(img).to_rgba8();
+        clear.get_pixel_mut(3, 3).0[3] = 0;
+        let clear = png(&image::DynamicImage::ImageRgba8(clear));
+        assert_eq!(fit_photo("image/png", clear.clone()).1.len(), clear.len());
+        assert_eq!(fit_photo("image/webp", vec![1; BIG_PHOTO + 1]).1.len(), BIG_PHOTO + 1);
+
+        // «Ocupar menos espacio» does it with those already there
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        let p = new_person(&mut conn, &PersonFields { name: "Uno".into(), ..Default::default() }).unwrap();
+        conn.execute("INSERT INTO person_photos(person_id, mime, data) VALUES(?1, 'image/png', ?2)", params![p, big]).unwrap();
+        let done = slim_library(&mut conn, Slim { covers: true, pdf_text: false, originals: false }, |_, _| {}).unwrap();
+        assert_eq!(done.covers, 1);
+        let (mime, n): (String, i64) = conn.query_row("SELECT mime, length(data) FROM person_photos", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert!(mime == "image/jpeg" && (n as usize) == small.len());
     }
 
     #[test]

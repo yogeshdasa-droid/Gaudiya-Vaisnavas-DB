@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   FileImage,
@@ -75,7 +75,8 @@ const WINDOW_BEFORE = 1;
 const WINDOW_AFTER = 2;
 const LOAD_STEP = 3;
 
-export function SectionView({
+/** One section of a text. (memo: the reader draws itself again often — the section being read, the menus — and the text must not.) */
+export const SectionView = memo(function SectionView({
   s,
   terms,
   multi,
@@ -114,7 +115,10 @@ export function SectionView({
       });
   }, [html, terms, names, self, book]);
   return <section ref={ref} className={multi ? "sec multi" : "sec"} data-ord={s.ordinal} />;
-}
+});
+
+/** the sections around one, to start reading there */
+const around = (docId: number, ordinal: number) => api.getSections(docId, Math.max(0, ordinal - WINDOW_BEFORE), ordinal + WINDOW_AFTER);
 
 export function Reader(p: Props) {
   const { target, t, lang, fontSize, readerStyle, onFontSize, onOpenDoc, onLoaded, onToast } = p;
@@ -123,7 +127,6 @@ export function Reader(p: Props) {
   const [sections, setSections] = useState<SectionText[]>([]);
   const [markIdx, setMarkIdx] = useState<{ cur: number; total: number }>({ cur: 0, total: 0 });
   const [currentOrd, setCurrentOrd] = useState(0);
-  const [progress, setProgress] = useState(0);
   const [menu, setMenu] = useState(false);
   const [view, setView] = useState<"text" | "original">("text");
   // «¿Dónde está este libro?» (07-12-2026) and the PDF on the PC a book of Calibre came from
@@ -131,40 +134,52 @@ export function Reader(p: Props) {
   const [pcPdf, setPcPdf] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const pendingScroll = useRef<{ ordinal: number } | null>(null);
   const prependAnchor = useRef<number | null>(null);
   const loading = useRef(false);
+  // goes up each time the reader goes to another place: what was asked for before and comes late is not wanted
+  const place = useRef(0);
   const terms = target.terms;
 
   const lo = sections[0]?.ordinal ?? 0;
   const hi = sections[sections.length - 1]?.ordinal ?? -1;
   const count = doc?.sections ?? 0;
 
-  const jump = useCallback(async (docId: number, ordinal: number) => {
-    const from = Math.max(0, ordinal - WINDOW_BEFORE);
-    const secs = await api.getSections(docId, from, ordinal + WINDOW_AFTER);
+  const jump = async (docId: number, ordinal: number) => {
+    const mine = ++place.current;
+    const secs = await around(docId, ordinal);
+    if (mine !== place.current) return;
     pendingScroll.current = { ordinal };
     setSections(secs);
-  }, []);
+  };
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const r = await api.getDoc(target.docId);
+      const [r, there] = await Promise.all([api.getDoc(target.docId), around(target.docId, target.ordinal)]);
+      const ordinal = Math.min(target.ordinal, Math.max(0, r.doc.sections - 1));
+      const secs = ordinal === target.ordinal ? there : await around(target.docId, ordinal);
+      // a PDF without text (scanned), or marked «always as original», opens on its original — also a Calibre book
+      // whose PDF stays on the PC (09-12-2026: the «rotos» whose letters could not be read open on their PDF).
+      // Only for those is it looked for before showing the text; for the rest, after.
+      const marked = r.doc.tags.includes(ALWAYS_ORIGINAL);
+      const first = !r.doc.original && (marked || r.doc.size < 50);
+      const srcPdf = first ? await api.docSourcePdf(r.doc.id).catch(() => null) : null;
       if (cancelled) return;
+      const pdf = !!r.doc.original?.toLowerCase().endsWith(".pdf") || !!srcPdf;
+      const original = pdf && (marked || (r.doc.size < 50 && !target.terms.length));
       setDoc(r.doc);
       setToc(r.toc);
-      const srcPdf = r.doc.original ? null : await api.docSourcePdf(r.doc.id).catch(() => null);
       setPcPdf(srcPdf);
-      if (cancelled) return;
+      setView(original ? "original" : "text");
+      place.current++;
+      pendingScroll.current = { ordinal };
+      setSections(secs);
       onLoaded(r.doc);
-      // a PDF without text (scanned), or marked «always as original», opens on its original — also a Calibre book
-      // whose PDF stays on the PC (09-12-2026: the «rotos» whose letters could not be read open on their PDF)
-      const pdf = !!r.doc.original?.toLowerCase().endsWith(".pdf") || !!srcPdf;
-      const always = pdf && r.doc.tags.includes(ALWAYS_ORIGINAL);
-      setView(pdf && (always || r.doc.size < 50) ? "original" : "text");
-      await jump(target.docId, Math.min(target.ordinal, Math.max(0, r.doc.sections - 1)));
-      if (target.terms.length && !always) setView("text");
+      if (first || r.doc.original) return;
+      const later = await api.docSourcePdf(r.doc.id).catch(() => null);
+      if (!cancelled) setPcPdf(later);
     })().catch((e) => onToast(String(e)));
     return () => {
       cancelled = true;
@@ -221,12 +236,15 @@ export function Reader(p: Props) {
       if (dir === "down" && hi >= count - 1) return;
       if (dir === "up" && lo <= 0) return;
       loading.current = true;
+      const mine = place.current;
       try {
         if (dir === "down") {
           const more = await api.getSections(doc.id, hi + 1, hi + LOAD_STEP);
+          if (mine !== place.current) return;
           setSections((s) => [...s, ...more]);
         } else {
           const more = await api.getSections(doc.id, Math.max(0, lo - LOAD_STEP), lo - 1);
+          if (mine !== place.current) return;
           prependAnchor.current = scrollRef.current?.scrollHeight ?? 0;
           setSections((s) => [...more, ...s]);
         }
@@ -249,10 +267,21 @@ export function Reader(p: Props) {
       else break;
     }
     if (ord !== currentOrd) setCurrentOrd(ord);
-    // Reading progress: position within the whole document.
+    // Reading progress: position within the whole document (written straight on the bar: it changes at every step).
     const within = el.scrollHeight > el.clientHeight ? el.scrollTop / (el.scrollHeight - el.clientHeight) : 1;
-    setProgress(count > 1 ? (lo + within * (hi - lo + 1)) / count : within);
+    if (barRef.current) barRef.current.style.transform = `scaleX(${count > 1 ? (lo + within * (hi - lo + 1)) / count : within})`;
   };
+
+  // hundreds of chapters in some books: written once
+  const contents = useMemo(
+    () =>
+      toc.map((e) => (
+        <option key={e.ordinal} value={e.ordinal}>
+          {e.ordinal + 1}. {e.heading ?? doc?.title}
+        </option>
+      )),
+    [toc, doc?.title],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -304,7 +333,7 @@ export function Reader(p: Props) {
   // (and the Bhakta Bandhav Anthology, 17-11-2026)
   const scroll = ["Lectures Gurudeva", "Anthology"].includes(doc.dir.split("/")[0]);
   // a book kept as text whose big PDF stayed in its folder (the Anthology): open that PDF
-  const outsidePdf = !doc.original && /.pdf$/i.test(doc.source ?? "") ? doc.source : null;
+  const outsidePdf = !doc.original && /\.pdf$/i.test(doc.source ?? "") ? doc.source : null;
   const style: ReaderStyle = gano || scroll ? "serif" : readerStyle;
   // «Kindle» style (Whisper, 23-11-2026): the text on an e-reader screen, the book's title where the brand goes
   const kindle = style === "kindle";
@@ -341,7 +370,7 @@ export function Reader(p: Props) {
   return (
     <div className={vraja ? "reader gano-view vraja-view" : gano ? "reader gano-view" : scroll ? "reader scroll-view" : kindle && view === "text" ? "reader kindle-view" : "reader"}>
       {gano && view === "text" && <Mandala className="gano-mandala" />}
-      {view === "text" && <div className="read-progress" style={{ transform: `scaleX(${progress})` }} />}
+      {view === "text" && <div className="read-progress" ref={barRef} style={{ transform: "scaleX(0)" }} />}
       {/* the same «Back», always in sight at the bottom (Whisper, 16-11-2026: back to «Vaṁśa» after reading a verse) */}
       {p.onBack && (
         <button className="btn reader-back-float" onClick={p.onBack} title={t.goBack}>
@@ -502,11 +531,7 @@ export function Reader(p: Props) {
               <ChevronLeft size={18} />
             </button>
             <select value={currentOrd} onChange={(e) => jump(doc.id, Number(e.target.value))} title={t.contents}>
-              {toc.map((e) => (
-                <option key={e.ordinal} value={e.ordinal}>
-                  {e.ordinal + 1}. {e.heading ?? doc.title}
-                </option>
-              ))}
+              {contents}
             </select>
             <button className="icon-btn" disabled={currentOrd >= count - 1} title={t.next} onClick={() => jump(doc.id, currentOrd + 1)}>
               <ChevronRight size={18} />

@@ -7,8 +7,10 @@
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 type Res<T> = Result<T, String>;
 
@@ -32,9 +34,17 @@ pub fn set_folder(conn: &Connection, id: i64, folder: Option<&str>) -> Res<()> {
             if !Path::new(f).is_dir() {
                 return Err(format!("No existe la carpeta: {f}"));
             }
-            crate::db::set_meta(conn, &key(id), f).map_err(e)
+            put_folder(conn, id, Some(f)).map_err(e)
         }
-        None => conn.execute("DELETE FROM meta WHERE key = ?1", [key(id)]).map(|_| ()).map_err(e),
+        None => put_folder(conn, id, None).map_err(e),
+    }
+}
+
+/// The same without looking whether the folder is there (its disk may not be connected).
+pub fn put_folder(conn: &Connection, id: i64, folder: Option<&str>) -> rusqlite::Result<()> {
+    match folder {
+        Some(f) => crate::db::set_meta(conn, &key(id), f),
+        None => conn.execute("DELETE FROM meta WHERE key = ?1", [key(id)]).map(|_| ()),
     }
 }
 
@@ -258,8 +268,25 @@ pub fn calibre_library(conn: &Connection) -> String {
         .unwrap_or_else(|| CALIBRE_DEFAULT.to_string())
 }
 
-/// The PDF of a Calibre book by its number: the folder «… (<id>)» (inside an author's folder when `nested`), its first .pdf.
+/// The PDFs already found: finding one means going through all the folders of the library, and the window asks for
+/// each piece of the PDF (and for its place on every text opened).
+static FOUND: Mutex<Option<HashMap<(PathBuf, String), PathBuf>>> = Mutex::new(None);
+
+/// The PDF of a Calibre book by its number, if it is there (remembered while the file stays in its place).
 pub fn calibre_pdf(root: &Path, nested: bool, id: &str) -> Option<PathBuf> {
+    let key = (root.to_path_buf(), id.to_string());
+    let known = || FOUND.lock().unwrap_or_else(|p| p.into_inner());
+    let before = known().get_or_insert_default().get(&key).cloned();
+    if let Some(p) = before.filter(|p| p.is_file()) {
+        return Some(p);
+    }
+    let p = find_calibre_pdf(root, nested, id)?;
+    known().get_or_insert_default().insert(key, p.clone());
+    Some(p)
+}
+
+/// The folder «… (<id>)» (inside an author's folder when `nested`), its first .pdf.
+fn find_calibre_pdf(root: &Path, nested: bool, id: &str) -> Option<PathBuf> {
     let tail = format!("({id})");
     let dirs = |d: &Path| -> Vec<PathBuf> {
         std::fs::read_dir(d).map(|r| r.flatten().map(|x| x.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default()
@@ -659,6 +686,12 @@ mod tests {
         let pdf = calibre_pdf(&dir, true, "2224").unwrap();
         assert!(pdf.ends_with("Beyond Liberation - 4th - Sri Srimad.pdf"));
         assert!(calibre_pdf(&dir, true, "224").is_none());
+        // remembered, but looked for again when it is no longer in its place
+        assert_eq!(calibre_pdf(&dir, true, "2224").unwrap(), pdf);
+        let moved = pdf.with_file_name("Another name.pdf");
+        std::fs::rename(&pdf, &moved).unwrap();
+        assert_eq!(calibre_pdf(&dir, true, "2224").unwrap(), moved);
+        std::fs::rename(&moved, &pdf).unwrap();
         assert!(calibre_pdf(&dir.join("Books"), false, "2199").unwrap().ends_with("True Conception - Sri.pdf"));
         assert!(source_pdf(&dir.to_string_lossy(), "calibre:abc").is_none());
         assert!(source_pdf(&dir.to_string_lossy(), "calibre:2224").unwrap().ends_with("Beyond Liberation - 4th - Sri Srimad.pdf"));

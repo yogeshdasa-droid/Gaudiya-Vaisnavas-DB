@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { ArchiveRestore, ArrowDown, ArrowUp, CalendarDays, Database, FileDown, DatabaseBackup, FolderInput, FolderOpen, HelpCircle, Languages, RefreshCw, Replace, Settings as Gear, Sparkles, Trash2, Undo2, Palette, PanelLeft } from "lucide-react";
 import { api, BackupCopy, BackupSettings, CalendarInfo, DefaultSource, PersonListItem, Status, Trashed } from "../api";
@@ -226,6 +227,11 @@ function Backups({ t, lang, onToast }: { t: T; lang: Lang; onToast: (msg: string
       .catch((e) => onToast(String(e)));
   };
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // the ones left over go a while after a new one is made
+  useEffect(() => {
+    const un = listen("copies-tidied", load);
+    return () => void un.then((f) => f());
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = (f: () => Promise<unknown>) => async () => {
     setBusy(true);
@@ -275,21 +281,20 @@ function Backups({ t, lang, onToast }: { t: T; lang: Lang; onToast: (msg: string
               </button>
             ))}
           </div>
-          {settings.days > 0 && (
-            <label className="inline-field">
-              {t.backupKeep}
-              <select value={settings.keep} onChange={(e) => change(settings.days, Number(e.target.value))}>
-                {[2, 3, 5, 10].map((n) => (
-                  <option key={n} value={n}>
-                    {t.backupKeepN(n)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           <p className="muted small">
             {settings.last ? t.backupLast(when(settings.last, lang)) : t.backupNone} {t.backupAutoHint}
           </p>
+          <label className="inline-field">
+            {t.backupKeep}
+            <select value={settings.keep} onChange={(e) => change(settings.days, Number(e.target.value))}>
+              {[2, 3].map((n) => (
+                <option key={n} value={n}>
+                  {t.backupKeepN(n)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="muted small">{t.backupKeepHint}</p>
         </>
       )}
       <div className="btn-row">

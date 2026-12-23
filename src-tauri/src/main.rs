@@ -16,6 +16,7 @@ mod import;
 mod library;
 mod overview;
 mod places;
+mod readers;
 mod replace;
 mod sanskrit;
 mod search;
@@ -29,7 +30,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -43,7 +44,10 @@ const DEFAULT_SOURCES: &[(&str, &str)] = &[
 
 struct AppState {
     db_path: PathBuf,
+    /// the connection that writes (use `db()`)
     conn: Mutex<Connection>,
+    /// the ones that only read, several at once (use `read()`)
+    readers: readers::Readers,
     /// an import or a search-table rebuild is running
     busy: Arc<AtomicBool>,
     /// an automatic backup copy is being made
@@ -57,6 +61,18 @@ struct AppState {
 }
 
 type CmdResult<T> = Result<T, String>;
+
+impl AppState {
+    /// The connection that writes. (If something failed while it was in use, what it had half done was undone: it goes on.)
+    fn db(&self) -> MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Reads without waiting for anybody else (nor holding anybody up).
+    fn read<T>(&self, f: impl FnOnce(&Connection) -> CmdResult<T>) -> CmdResult<T> {
+        self.readers.with(f)
+    }
+}
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -80,19 +96,24 @@ async fn get_status(state: State<'_, AppState>) -> CmdResult<Status> {
     if let Some(e) = &state.startup_error {
         return Err(e.clone());
     }
-    let conn = state.conn.lock().unwrap();
-    let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap_or(0);
-    Ok(Status {
-        docs: count("SELECT COUNT(*) FROM docs WHERE deleted IS NULL"),
-        sections: count("SELECT COUNT(*) FROM sections"),
-        persons: count("SELECT COUNT(*) FROM persons"),
-        trash: count("SELECT COUNT(*) FROM docs WHERE deleted IS NOT NULL"),
-        files_mb: count("SELECT COALESCE(SUM(length(data)), 0) FROM files") as f64 / 1048576.0,
-        busy: state.busy.load(Ordering::SeqCst),
-        db_path: state.db_path.to_string_lossy().to_string(),
-        db_size: std::fs::metadata(&state.db_path).map(|m| m.len()).unwrap_or(0)
-            + std::fs::metadata(state.db_path.with_extension("db-wal")).map(|m| m.len()).unwrap_or(0),
+    state.read(|conn| {
+        let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap_or(0);
+        Ok(Status {
+            docs: count("SELECT COUNT(*) FROM docs WHERE deleted IS NULL"),
+            sections: count("SELECT COUNT(*) FROM sections"),
+            persons: count("SELECT COUNT(*) FROM persons"),
+            trash: count("SELECT COUNT(*) FROM docs WHERE deleted IS NOT NULL"),
+            files_mb: count("SELECT COALESCE(SUM(length(data)), 0) FROM files") as f64 / 1048576.0,
+            busy: state.busy.load(Ordering::SeqCst),
+            db_path: state.db_path.to_string_lossy().to_string(),
+            db_size: db_size(&state.db_path),
+        })
     })
+}
+
+/// What the database takes on the disk, with what is still to be put in it.
+fn db_size(path: &Path) -> u64 {
+    [path.to_path_buf(), path.with_extension("db-wal")].iter().filter_map(|p| std::fs::metadata(p).ok()).map(|m| m.len()).sum()
 }
 
 // ---------------------------------------------------------------- background work
@@ -156,30 +177,42 @@ fn start_rebuild(app: &AppHandle) -> CmdResult<()> {
     })
 }
 
+/// Never more than three copies (see backup.rs): once the new one is seen to be good the older ones go, in a thread of its own.
+fn tidy_copies(app: &AppHandle, also: Option<PathBuf>) {
+    let app = app.clone();
+    std::thread::spawn(move || match backup::tidy(&app.state::<AppState>().db_path, also.as_deref()) {
+        Ok(0) => {}
+        Ok(n) => {
+            let _ = app.emit("copies-tidied", n);
+        }
+        Err(e) => {
+            let _ = app.emit("import-error", format!("Copias de seguridad: {e}"));
+        }
+    });
+}
+
 // ---------------------------------------------------------------- find and replace
 
 #[tauri::command]
 async fn replace_preview(state: State<'_, AppState>, spec: replace::Spec) -> CmdResult<replace::Preview> {
     let r = replace::Replacer::new(&spec)?;
-    replace::preview(&db::open(&state.db_path).map_err(err)?, &r, spec.scope)
+    state.read(|c| replace::preview(c, &r, spec.scope))
 }
 
 /// Makes the replacement in the background, after a copy of the database.
 #[tauri::command]
 async fn replace_apply(app: AppHandle, spec: replace::Spec) -> CmdResult<()> {
     let r = replace::Replacer::new(&spec)?;
-    let copies = backup::copies_dir(&app.state::<AppState>().db_path);
+    let db_path = app.state::<AppState>().db_path.clone();
     background(&app, move |conn, app| {
         let _ = app.emit("import-progress", import::Progress { phase: "backup", done: 0, total: 1 });
-        let stamp: String =
-            conn.query_row("SELECT strftime('%Y-%m-%d %H%M', 'now', 'localtime')", [], |r| r.get(0)).map_err(err)?;
-        let target = copies.join(format!("Gaudiya Vaisnavas DB antes de reemplazar {stamp}.db"));
-        backup::copy_to(conn, &target)?;
+        let target = backup::make(conn, &db_path, "antes de reemplazar")?;
         let mut done = store::replace_all(conn, &r, spec.scope, |done, total| {
             let _ = app.emit("import-progress", import::Progress { phase: "replace", done, total });
         })?;
         done.backup = target.to_string_lossy().to_string();
         let _ = app.emit("replace-done", done);
+        tidy_copies(app, None);
         // the search by meaning follows the new text
         let state = app.state::<AppState>();
         if semantic::status(&state.db_path, &state.semantic).pieces > 0 {
@@ -194,25 +227,19 @@ async fn replace_apply(app: AppHandle, spec: replace::Spec) -> CmdResult<()> {
 #[tauri::command]
 async fn slim_library(app: AppHandle, what: store::Slim) -> CmdResult<()> {
     let db_path = app.state::<AppState>().db_path.clone();
-    let copies = backup::copies_dir(&db_path);
     background(&app, move |conn, app| {
-        let size = || {
-            std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0)
-                + std::fs::metadata(db_path.with_extension("db-wal")).map(|m| m.len()).unwrap_or(0)
-        };
-        let before = size();
+        let before = db_size(&db_path);
         let _ = app.emit("import-progress", import::Progress { phase: "backup", done: 0, total: 1 });
-        let stamp: String =
-            conn.query_row("SELECT strftime('%Y-%m-%d %H%M', 'now', 'localtime')", [], |r| r.get(0)).map_err(err)?;
-        let target = copies.join(format!("Gaudiya Vaisnavas DB antes de ocupar menos {stamp}.db"));
-        backup::copy_to(conn, &target)?;
+        let target = backup::make(conn, &db_path, "antes de ocupar menos")?;
         let mut done = store::slim_library(conn, what, |done, total| {
             let _ = app.emit("import-progress", import::Progress { phase: "slim", done, total });
         })?;
+        store::shrink(conn, |last| app.state::<AppState>().readers.alone(last))?;
         done.before = before;
-        done.after = size();
+        done.after = db_size(&db_path);
         done.backup = target.to_string_lossy().to_string();
         let _ = app.emit("slim-done", done);
+        tidy_copies(app, None);
         // the search by meaning follows the new text
         let state = app.state::<AppState>();
         if what.pdf_text && semantic::status(&state.db_path, &state.semantic).pieces > 0 {
@@ -226,22 +253,22 @@ async fn slim_library(app: AppHandle, what: store::Slim) -> CmdResult<()> {
 /// background; for all of them a copy of the database is made first.
 #[tauri::command]
 async fn join_texts(app: AppHandle, person_id: Option<i64>, order: Option<Vec<i64>>) -> CmdResult<()> {
-    let copies = backup::copies_dir(&app.state::<AppState>().db_path);
+    let db_path = app.state::<AppState>().db_path.clone();
     background(&app, move |conn, app| {
         let mut backup_path = String::new();
         if person_id.is_none() {
             let _ = app.emit("import-progress", import::Progress { phase: "backup", done: 0, total: 1 });
-            let stamp: String =
-                conn.query_row("SELECT strftime('%Y-%m-%d %H%M', 'now', 'localtime')", [], |r| r.get(0)).map_err(err)?;
-            let target = copies.join(format!("Gaudiya Vaisnavas DB antes de unir textos {stamp}.db"));
-            backup::copy_to(conn, &target)?;
-            backup_path = target.to_string_lossy().to_string();
+            backup_path = backup::make(conn, &db_path, "antes de unir textos")?.to_string_lossy().to_string();
         }
         let mut done = store::join_person_texts(conn, person_id, order.as_deref().unwrap_or(&[]), |done, total| {
             let _ = app.emit("import-progress", import::Progress { phase: "join", done, total });
         })?;
+        let copied = !backup_path.is_empty();
         done.backup = backup_path;
         let _ = app.emit("join-done", done);
+        if copied {
+            tidy_copies(app, None);
+        }
         let state = app.state::<AppState>();
         if semantic::status(&state.db_path, &state.semantic).pieces > 0 {
             let _ = start_semantic(app);
@@ -253,7 +280,7 @@ async fn join_texts(app: AppHandle, person_id: Option<i64>, order: Option<Vec<i6
 /// How many earlier versions there are, and their size in bytes.
 #[tauri::command]
 async fn versions_size(state: State<'_, AppState>) -> CmdResult<(i64, i64)> {
-    store::versions_size(&state.conn.lock().unwrap())
+    state.read(|c| store::versions_size(c))
 }
 
 #[derive(Serialize, Clone)]
@@ -269,23 +296,17 @@ struct VersionsCleared {
 #[tauri::command]
 async fn clear_versions(app: AppHandle) -> CmdResult<()> {
     let db_path = app.state::<AppState>().db_path.clone();
-    let copies = backup::copies_dir(&db_path);
     background(&app, move |conn, app| {
-        let size = || {
-            std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0)
-                + std::fs::metadata(db_path.with_extension("db-wal")).map(|m| m.len()).unwrap_or(0)
-        };
-        let before = size();
+        let before = db_size(&db_path);
         let _ = app.emit("import-progress", import::Progress { phase: "backup", done: 0, total: 1 });
-        let stamp: String =
-            conn.query_row("SELECT strftime('%Y-%m-%d %H%M', 'now', 'localtime')", [], |r| r.get(0)).map_err(err)?;
-        let target = copies.join(format!("Gaudiya Vaisnavas DB antes de vaciar versiones {stamp}.db"));
-        backup::copy_to(conn, &target)?;
+        let target = backup::make(conn, &db_path, "antes de vaciar versiones")?;
         let count = store::clear_versions(conn)?;
+        store::shrink(conn, |last| app.state::<AppState>().readers.alone(last))?;
         let _ = app.emit(
             "versions-cleared",
-            VersionsCleared { count, before, after: size(), backup: target.to_string_lossy().to_string() },
+            VersionsCleared { count, before, after: db_size(&db_path), backup: target.to_string_lossy().to_string() },
         );
+        tidy_copies(app, None);
         Ok(())
     })
 }
@@ -296,19 +317,19 @@ async fn clear_versions(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 async fn fill_gather(state: State<'_, AppState>) -> CmdResult<usize> {
     let side = fill::open(&state.db_path)?;
-    fill::gather(&state.conn.lock().unwrap(), &side)
+    fill::gather(&state.db(), &side)
 }
 
 #[tauri::command]
 async fn fill_list(state: State<'_, AppState>) -> CmdResult<Vec<fill::Proposal>> {
     let side = fill::open(&state.db_path)?;
-    fill::list(&state.conn.lock().unwrap(), &side)
+    state.read(|c| fill::list(c, &side))
 }
 
 #[tauri::command]
 async fn fill_accept(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<usize> {
     let side = fill::open(&state.db_path)?;
-    fill::accept(&mut state.conn.lock().unwrap(), &side, &ids)
+    fill::accept(&mut state.db(), &side, &ids)
 }
 
 #[tauri::command]
@@ -382,7 +403,7 @@ async fn ai_pull(app: AppHandle) -> CmdResult<()> {
 /// Plain words of the library with a known spelling with diacritics.
 #[tauri::command]
 async fn diacritic_suggestions(state: State<'_, AppState>) -> CmdResult<Vec<replace::Suggestion>> {
-    replace::suggestions(&db::open(&state.db_path).map_err(err)?)
+    state.read(replace::suggestions)
 }
 
 // ---------------------------------------------------------------- search by meaning
@@ -484,31 +505,30 @@ async fn default_sources() -> CmdResult<Vec<DefaultSource>> {
 
 #[tauri::command]
 async fn search(state: State<'_, AppState>, params: search::SearchParams) -> CmdResult<search::SearchResult> {
-    let conn = state.conn.lock().unwrap();
-    search::search(&conn, &params).map_err(err)
+    state.read(|c| search::search(c, &params).map_err(err))
 }
 
 /// Verse index (derived): build it again from the whole library (a few seconds).
 #[tauri::command]
 async fn build_verse_index(state: State<'_, AppState>) -> CmdResult<verse_index::BuildInfo> {
-    let mut conn = state.conn.lock().unwrap();
+    let mut conn = state.db();
     verse_index::build(&mut conn).map_err(err)
 }
 
 /// how many verses the index has (0 = not built yet)
 #[tauri::command]
 async fn verse_index_status(state: State<'_, AppState>) -> CmdResult<verse_index::Status> {
-    Ok(verse_index::status(&state.conn.lock().unwrap()))
+    state.read(|c| Ok(verse_index::status(c)))
 }
 
 #[tauri::command]
 async fn search_verse_index(state: State<'_, AppState>, query: String, limit: Option<usize>) -> CmdResult<Vec<verse_index::VerseHit>> {
-    verse_index::search(&state.conn.lock().unwrap(), &query, limit.unwrap_or(40).clamp(1, 200)).map_err(err)
+    state.read(|c| verse_index::search(c, &query, limit.unwrap_or(40).clamp(1, 200)).map_err(err))
 }
 
 #[tauri::command]
 async fn list_docs(state: State<'_, AppState>) -> CmdResult<Vec<search::DocListItem>> {
-    search::list_docs(&state.conn.lock().unwrap()).map_err(err)
+    state.read(|c| search::list_docs(c).map_err(err))
 }
 
 #[derive(Serialize)]
@@ -519,20 +539,13 @@ struct DocWithToc {
 
 #[tauri::command]
 async fn get_doc(state: State<'_, AppState>, id: i64) -> CmdResult<DocWithToc> {
-    let conn = state.conn.lock().unwrap();
-    Ok(DocWithToc {
-        doc: search::get_doc(&conn, id).map_err(err)?,
-        toc: search::get_toc(&conn, id).map_err(err)?,
-    })
+    state.read(|c| Ok(DocWithToc { doc: search::get_doc(c, id).map_err(err)?, toc: search::get_toc(c, id).map_err(err)? }))
 }
 
 /// The PDF on the PC a text came from (its Calibre book, or the PDF its source names), if it is there.
 #[tauri::command]
 async fn doc_source_pdf(state: State<'_, AppState>, id: i64) -> CmdResult<Option<String>> {
-    let (source, calibre) = {
-        let conn = state.conn.lock().unwrap();
-        (search::get_doc(&conn, id).map_err(err)?.source, library::calibre_library(&conn))
-    };
+    let (source, calibre) = state.read(|c| Ok((search::get_doc(c, id).map_err(err)?.source, library::calibre_library(c))))?;
     Ok(library::source_pdf(&calibre, &source).map(|p| p.to_string_lossy().into_owned()))
 }
 
@@ -548,7 +561,7 @@ struct CalibreLibrary {
 /// Where the Whisper Library of Calibre is (the PDFs of the books loaded from it).
 #[tauri::command]
 async fn get_calibre_library(state: State<'_, AppState>) -> CmdResult<CalibreLibrary> {
-    let path = library::calibre_library(&state.conn.lock().unwrap());
+    let path = state.read(|c| Ok(library::calibre_library(c)))?;
     Ok(CalibreLibrary { ok: Path::new(&path).join("metadata.db").is_file(), is_default: path == library::CALIBRE_DEFAULT, path })
 }
 
@@ -564,7 +577,7 @@ async fn set_calibre_library(state: State<'_, AppState>, path: Option<String>) -
         }
         None => String::new(),
     };
-    db::set_meta(&state.conn.lock().unwrap(), "calibre_library", &value).map_err(err)
+    db::set_meta(&state.db(), "calibre_library", &value).map_err(err)
 }
 
 /// Show a file selected in the Windows Explorer (its folder opened).
@@ -583,106 +596,107 @@ async fn reveal_file(path: String) -> CmdResult<()> {
 
 #[tauri::command]
 async fn get_sections(state: State<'_, AppState>, doc_id: i64, from: i64, to: i64) -> CmdResult<Vec<search::SectionText>> {
-    search::get_sections(&state.conn.lock().unwrap(), doc_id, from, to).map_err(err)
+    state.read(|c| search::get_sections(c, doc_id, from, to).map_err(err))
 }
 
 #[tauri::command]
 async fn resolve_link(state: State<'_, AppState>, target: String) -> CmdResult<search::LinkTarget> {
-    search::resolve_link(&state.conn.lock().unwrap(), &target).map_err(err)
+    state.read(|c| search::resolve_link(c, &target).map_err(err))
 }
 
 // ---------------------------------------------------------------- persons
 
 #[tauri::command]
 async fn list_persons(state: State<'_, AppState>) -> CmdResult<Vec<search::PersonListItem>> {
-    search::list_persons(&state.conn.lock().unwrap()).map_err(err)
+    state.read(|c| search::list_persons(c).map_err(err))
 }
 
 #[tauri::command]
 async fn get_person(state: State<'_, AppState>, id: i64) -> CmdResult<search::Person> {
-    search::get_person(&state.conn.lock().unwrap(), id).map_err(err)
+    state.read(|c| search::get_person(c, id).map_err(err))
 }
 
 #[tauri::command]
 async fn search_persons(state: State<'_, AppState>, query: String) -> CmdResult<Vec<i64>> {
-    search::search_persons(&state.conn.lock().unwrap(), &query).map_err(err)
+    state.read(|c| search::search_persons(c, &query).map_err(err))
 }
 
 #[tauri::command]
 async fn new_person(state: State<'_, AppState>, fields: store::PersonFields) -> CmdResult<i64> {
-    store::new_person(&mut state.conn.lock().unwrap(), &fields)
+    store::new_person(&mut state.db(), &fields)
 }
 
 #[tauri::command]
 async fn update_person(state: State<'_, AppState>, id: i64, fields: store::PersonFields) -> CmdResult<()> {
-    store::update_person(&mut state.conn.lock().unwrap(), id, &fields)
+    store::update_person(&mut state.db(), id, &fields)
 }
 
 #[tauri::command]
 async fn delete_person(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    store::delete_person(&mut state.conn.lock().unwrap(), id)
+    store::delete_person(&mut state.db(), id)
 }
 
 #[tauri::command]
 async fn merge_persons(state: State<'_, AppState>, into: i64, from: Vec<i64>) -> CmdResult<()> {
-    store::merge_persons(&mut state.conn.lock().unwrap(), into, &from)
+    store::merge_persons(&mut state.db(), into, &from)
 }
 
 #[tauri::command]
 async fn list_merges(state: State<'_, AppState>, person: i64) -> CmdResult<Vec<store::MergeInfo>> {
-    store::list_merges(&state.conn.lock().unwrap(), person)
+    state.read(|c| store::list_merges(c, person))
 }
 
 #[tauri::command]
 async fn undo_merge(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    store::undo_merge(&mut state.conn.lock().unwrap(), id)
+    store::undo_merge(&mut state.db(), id)
 }
 
 #[tauri::command]
 async fn move_person(state: State<'_, AppState>, id: i64, place: Option<store::TreePlace>) -> CmdResult<()> {
-    store::move_person(&mut state.conn.lock().unwrap(), id, place)
+    store::move_person(&mut state.db(), id, place)
 }
 
 #[tauri::command]
 async fn set_person_photo(state: State<'_, AppState>, id: i64, path: String) -> CmdResult<()> {
-    store::set_person_photo(&state.conn.lock().unwrap(), id, std::path::Path::new(&path))
+    let photo = store::read_photo(Path::new(&path))?;
+    store::set_person_photo(&state.db(), id, photo)
+}
+
+/// The cover of a text (book): a picture of the PC, for the books that show a generic one.
+#[tauri::command]
+async fn set_doc_cover(state: State<'_, AppState>, doc_id: i64, path: String) -> CmdResult<()> {
+    store::set_doc_cover(&mut state.db(), doc_id, std::path::Path::new(&path))
 }
 
 /// A picture pasted with Ctrl+V (copied in a browser) as the record's photo (15-11-2026): the bytes go
 /// through a file in the temporary folder, so that it is read like any chosen picture.
-/// The cover of a text (book): a picture of the PC, for the books that show a generic one.
-#[tauri::command]
-async fn set_doc_cover(state: State<'_, AppState>, doc_id: i64, path: String) -> CmdResult<()> {
-    store::set_doc_cover(&mut state.conn.lock().unwrap(), doc_id, std::path::Path::new(&path))
-}
-
 #[tauri::command]
 async fn set_person_photo_bytes(state: State<'_, AppState>, id: i64, data: Vec<u8>, ext: String) -> CmdResult<()> {
     let ext: String = ext.chars().filter(|c| c.is_ascii_alphanumeric()).take(5).collect();
     let path = std::env::temp_dir().join(format!("vaisnava-kosa-pasted-{id}.{}", if ext.is_empty() { "png" } else { &ext }));
     std::fs::write(&path, &data).map_err(err)?;
-    let r = store::set_person_photo(&state.conn.lock().unwrap(), id, &path);
+    let photo = store::read_photo(&path);
     let _ = std::fs::remove_file(&path);
-    r
+    store::set_person_photo(&state.db(), id, photo?)
 }
 
 /// dīkṣā / śikṣā disciple or associate of the guru above in the tree.
 #[tauri::command]
 async fn set_tree_kind(state: State<'_, AppState>, id: i64, kind: String) -> CmdResult<()> {
-    store::set_tree_kind(&state.conn.lock().unwrap(), id, &kind)
+    store::set_tree_kind(&state.db(), id, &kind)
 }
 
 /// The colours given to records with a double click in the tree (JSON
 /// {id: colour}, in meta: no table of its own, so the format stays).
 #[tauri::command]
 async fn tree_marks(state: State<'_, AppState>) -> CmdResult<String> {
-    Ok(db::get_meta(&state.conn.lock().unwrap(), "tree_marks").map_err(err)?.unwrap_or_else(|| "{}".into()))
+    state.read(|c| Ok(db::get_meta(c, "tree_marks").map_err(err)?.unwrap_or_else(|| "{}".into())))
 }
 
 #[tauri::command]
 async fn set_tree_marks(state: State<'_, AppState>, marks: String) -> CmdResult<()> {
     serde_json::from_str::<std::collections::HashMap<String, String>>(&marks).map_err(err)?;
-    db::set_meta(&state.conn.lock().unwrap(), "tree_marks", &marks).map_err(err)
+    db::set_meta(&state.db(), "tree_marks", &marks).map_err(err)
 }
 
 /// The written lecture linked to each recording of the Audios section (Whisper, 18-11-2026): JSON
@@ -690,26 +704,26 @@ async fn set_tree_marks(state: State<'_, AppState>, marks: String) -> CmdResult<
 /// folder is the library «folder:0» (the same commands and `lib/0/…` addresses as a record's library).
 #[tauri::command]
 async fn audio_texts(state: State<'_, AppState>) -> CmdResult<String> {
-    Ok(db::get_meta(&state.conn.lock().unwrap(), "audio_texts").map_err(err)?.unwrap_or_else(|| "{}".into()))
+    state.read(|c| Ok(db::get_meta(c, "audio_texts").map_err(err)?.unwrap_or_else(|| "{}".into())))
 }
 
 #[tauri::command]
 async fn set_audio_texts(state: State<'_, AppState>, links: String) -> CmdResult<()> {
     serde_json::from_str::<serde_json::Value>(&links).map_err(err)?;
-    db::set_meta(&state.conn.lock().unwrap(), "audio_texts", &links).map_err(err)
+    db::set_meta(&state.db(), "audio_texts", &links).map_err(err)
 }
 
 /// Whisper's own lists of recordings («Kārtika», «for the car»…; 18-11-2026): JSON [{id, name, items: [file name in
 /// lower case]}], in meta like `audio_texts` (the format stays).
 #[tauri::command]
 async fn audio_lists(state: State<'_, AppState>) -> CmdResult<String> {
-    Ok(db::get_meta(&state.conn.lock().unwrap(), "audio_lists").map_err(err)?.unwrap_or_else(|| "[]".into()))
+    state.read(|c| Ok(db::get_meta(c, "audio_lists").map_err(err)?.unwrap_or_else(|| "[]".into())))
 }
 
 #[tauri::command]
 async fn set_audio_lists(state: State<'_, AppState>, lists: String) -> CmdResult<()> {
     serde_json::from_str::<serde_json::Value>(&lists).map_err(err)?;
-    db::set_meta(&state.conn.lock().unwrap(), "audio_lists", &lists).map_err(err)
+    db::set_meta(&state.db(), "audio_lists", &lists).map_err(err)
 }
 
 /// The drawn Paramparā Tree saved as a picture (SVG) where the user chose.
@@ -724,78 +738,78 @@ async fn save_tree_svg(path: String, svg: String) -> CmdResult<()> {
 /// The group records are drawn in, in the tree (format 9).
 #[tauri::command]
 async fn set_tree_group(state: State<'_, AppState>, ids: Vec<i64>, group: String) -> CmdResult<usize> {
-    store::set_tree_group(&state.conn.lock().unwrap(), &ids, &group)
+    store::set_tree_group(&state.db(), &ids, &group)
 }
 
 /// A word on a line of the tree and whether it is disputed (format 9).
 #[tauri::command]
 async fn set_line_info(state: State<'_, AppState>, id: i64, guru: Option<i64>, note: String, disputed: bool) -> CmdResult<usize> {
-    store::set_line_info(&state.conn.lock().unwrap(), id, guru, &note, disputed)
+    store::set_line_info(&state.db(), id, guru, &note, disputed)
 }
 
 /// The relatives of a record drawn in the tree: (relative, «son»…) (format 9).
 #[tauri::command]
 async fn set_family(state: State<'_, AppState>, id: i64, relatives: Vec<(i64, String)>) -> CmdResult<()> {
-    store::set_family(&mut state.conn.lock().unwrap(), id, &relatives)
+    store::set_family(&mut state.db(), id, &relatives)
 }
 
 /// The other gurus of a record besides its place in the tree (its śikṣā gurus).
 #[tauri::command]
 async fn set_links(state: State<'_, AppState>, id: i64, links: Vec<(i64, String)>) -> CmdResult<()> {
-    store::set_links(&mut state.conn.lock().unwrap(), id, &links)
+    store::set_links(&mut state.db(), id, &links)
 }
 
 /// Writes guru and disciple in both records (see store::relate).
 #[tauri::command]
 async fn relate(state: State<'_, AppState>, disciple: i64, guru: i64, kind: String, old_guru: Option<i64>) -> CmdResult<usize> {
-    store::relate(&mut state.conn.lock().unwrap(), disciple, guru, &kind, old_guru)
+    store::relate(&mut state.db(), disciple, guru, &kind, old_guru)
 }
 
 /// Takes guru and disciple out of both records (see store::unrelate).
 #[tauri::command]
 async fn unrelate(state: State<'_, AppState>, disciple: i64, guru: i64) -> CmdResult<usize> {
-    store::unrelate(&mut state.conn.lock().unwrap(), disciple, guru)
+    store::unrelate(&mut state.db(), disciple, guru)
 }
 
 /// A piece of a text made a text of another record (see store::move_text).
 #[tauri::command]
 async fn move_text(state: State<'_, AppState>, doc_id: i64, fragment: String, to_person: i64, title: String) -> CmdResult<i64> {
-    store::move_text(&mut state.conn.lock().unwrap(), doc_id, &fragment, to_person, &title)
+    store::move_text(&mut state.db(), doc_id, &fragment, to_person, &title)
 }
 
 /// «Crear ficha con este texto»: the piece leaves its text (which keeps its earlier version).
 #[tauri::command]
 async fn cut_text(state: State<'_, AppState>, doc_id: i64, fragment: String) -> CmdResult<String> {
-    store::cut_text(&mut state.conn.lock().unwrap(), doc_id, &fragment)
+    store::cut_text(&mut state.db(), doc_id, &fragment)
 }
 
 /// What does not fit in the records: gurus, disciples, dates (see check::check).
 #[tauri::command]
 async fn check_data(state: State<'_, AppState>) -> CmdResult<Vec<check::Issue>> {
-    check::check(&state.conn.lock().unwrap()).map_err(err)
+    state.read(|c| check::check(c).map_err(err))
 }
 
 /// Writes the Guru Paramparā in the records (see store::sync_tree).
 #[tauri::command]
 async fn sync_tree(state: State<'_, AppState>, write: bool) -> CmdResult<Vec<store::SyncChange>> {
-    store::sync_tree(&mut state.conn.lock().unwrap(), write)
+    store::sync_tree(&mut state.db(), write)
 }
 
 #[tauri::command]
 async fn complete_back(state: State<'_, AppState>, id: i64, other: i64) -> CmdResult<Vec<store::SyncChange>> {
-    store::complete_back(&mut state.conn.lock().unwrap(), id, other)
+    store::complete_back(&mut state.db(), id, other)
 }
 
 #[tauri::command]
 async fn remove_person_photo(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    store::remove_person_photo(&state.conn.lock().unwrap(), id)
+    store::remove_person_photo(&state.db(), id)
 }
 
 // ---------------------------------------------------------------- editing
 
 #[tauri::command]
 async fn create_doc(state: State<'_, AppState>, person_id: Option<i64>, title: String, collection: String) -> CmdResult<i64> {
-    store::create_doc(&mut state.conn.lock().unwrap(), person_id, &title, &collection)
+    store::create_doc(&mut state.db(), person_id, &title, &collection)
 }
 
 /// One chapter of a book written with `put_book`.
@@ -819,75 +833,75 @@ async fn put_book(
     cover: Option<String>,
 ) -> CmdResult<i64> {
     let sections = sections.into_iter().map(|s| text::Section { heading: s.heading, text: s.text }).collect();
-    store::put_book(&mut state.conn.lock().unwrap(), &collection, &dir, &title, date.as_deref(), &source, sections, cover.as_deref())
+    store::put_book(&mut state.db(), &collection, &dir, &title, date.as_deref(), &source, sections, cover.as_deref())
 }
 
 #[tauri::command]
 async fn save_section(state: State<'_, AppState>, doc_id: i64, ordinal: i64, text: String) -> CmdResult<()> {
-    store::save_section(&mut state.conn.lock().unwrap(), doc_id, ordinal, &text)
+    store::save_section(&mut state.db(), doc_id, ordinal, &text)
 }
 
 /// One section's text exactly as given, without cutting it again at its headings (used by the verse scripts).
 #[tauri::command]
 async fn set_section_text(state: State<'_, AppState>, doc_id: i64, ordinal: i64, text: String) -> CmdResult<()> {
-    store::set_section_text(&mut state.conn.lock().unwrap(), doc_id, ordinal, &text)
+    store::set_section_text(&mut state.db(), doc_id, ordinal, &text)
 }
 
 #[tauri::command]
 async fn update_doc(state: State<'_, AppState>, doc_id: i64, meta: store::DocMeta) -> CmdResult<()> {
-    store::update_doc(&mut state.conn.lock().unwrap(), doc_id, &meta)
+    store::update_doc(&mut state.db(), doc_id, &meta)
 }
 
 #[tauri::command]
 async fn set_doc_tag(state: State<'_, AppState>, doc_id: i64, tag: String, on: bool) -> CmdResult<()> {
-    store::set_doc_tag(&state.conn.lock().unwrap(), doc_id, &tag, on)
+    store::set_doc_tag(&state.db(), doc_id, &tag, on)
 }
 
 #[tauri::command]
 async fn rename_folder(state: State<'_, AppState>, dir: String, name: String) -> CmdResult<()> {
-    store::rename_folder(&mut state.conn.lock().unwrap(), &dir, &name)
+    store::rename_folder(&mut state.db(), &dir, &name)
 }
 
 #[tauri::command]
 async fn trash_folder(state: State<'_, AppState>, dir: String) -> CmdResult<usize> {
-    store::trash_folder(&mut state.conn.lock().unwrap(), &dir)
+    store::trash_folder(&mut state.db(), &dir)
 }
 
 #[tauri::command]
 async fn trash_doc(state: State<'_, AppState>, doc_id: i64) -> CmdResult<()> {
-    store::trash_doc(&mut state.conn.lock().unwrap(), doc_id)
+    store::trash_doc(&mut state.db(), doc_id)
 }
 
 #[tauri::command]
 async fn restore_doc(state: State<'_, AppState>, doc_id: i64) -> CmdResult<()> {
-    store::restore_doc(&mut state.conn.lock().unwrap(), doc_id)
+    store::restore_doc(&mut state.db(), doc_id)
 }
 
 #[tauri::command]
 async fn list_trash(state: State<'_, AppState>) -> CmdResult<Vec<store::Trashed>> {
-    store::list_trash(&state.conn.lock().unwrap())
+    state.read(|c| store::list_trash(c))
 }
 
 #[tauri::command]
 async fn purge_docs(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<()> {
-    store::purge_docs(&mut state.conn.lock().unwrap(), &ids)
+    store::purge_docs(&mut state.db(), &ids)
 }
 
 // ---------------------------------------------------------------- bookmarks
 
 #[tauri::command]
 async fn list_bookmarks(state: State<'_, AppState>) -> CmdResult<Vec<search::Bookmark>> {
-    search::list_bookmarks(&state.conn.lock().unwrap()).map_err(err)
+    state.read(|c| search::list_bookmarks(c).map_err(err))
 }
 
 #[tauri::command]
 async fn add_bookmark(state: State<'_, AppState>, doc_id: i64, ordinal: i64, note: String) -> CmdResult<i64> {
-    search::add_bookmark(&state.conn.lock().unwrap(), doc_id, ordinal, &note).map_err(err)
+    search::add_bookmark(&state.db(), doc_id, ordinal, &note).map_err(err)
 }
 
 #[tauri::command]
 async fn update_bookmark(state: State<'_, AppState>, id: i64, note: String) -> CmdResult<()> {
-    let conn = state.conn.lock().unwrap();
+    let conn = state.db();
     conn.execute("UPDATE bookmarks SET note = ?1 WHERE id = ?2", rusqlite::params![note, id])
         .map(|_| ())
         .map_err(err)
@@ -895,7 +909,7 @@ async fn update_bookmark(state: State<'_, AppState>, id: i64, note: String) -> C
 
 #[tauri::command]
 async fn delete_bookmark(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    let conn = state.conn.lock().unwrap();
+    let conn = state.db();
     conn.execute("DELETE FROM bookmarks WHERE id = ?1", [id]).map(|_| ()).map_err(err)
 }
 
@@ -904,7 +918,7 @@ async fn delete_bookmark(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
 /// Writes the stored original (PDF / Word) to `path`.
 #[tauri::command]
 async fn save_original(state: State<'_, AppState>, doc_id: i64, path: String) -> CmdResult<()> {
-    let file = search::get_file(&state.conn.lock().unwrap(), doc_id, "original").map_err(err)?;
+    let file = state.read(|c| search::get_file(c, doc_id, "original").map_err(err))?;
     let (_, _, data) = file.ok_or("Este documento no tiene archivo original guardado")?;
     std::fs::write(&path, data).map_err(err)
 }
@@ -912,7 +926,7 @@ async fn save_original(state: State<'_, AppState>, doc_id: i64, path: String) ->
 /// Opens the stored original with its usual program (from a temporary copy).
 #[tauri::command]
 async fn open_original(app: AppHandle, state: State<'_, AppState>, doc_id: i64) -> CmdResult<()> {
-    let file = search::get_file(&state.conn.lock().unwrap(), doc_id, "original").map_err(err)?;
+    let file = state.read(|c| search::get_file(c, doc_id, "original").map_err(err))?;
     let (_, name, data) = file.ok_or("Este documento no tiene archivo original guardado")?;
     let dir = std::env::temp_dir().join("Gaudiya Vaisnavas DB");
     std::fs::create_dir_all(&dir).map_err(err)?;
@@ -924,30 +938,32 @@ async fn open_original(app: AppHandle, state: State<'_, AppState>, doc_id: i64) 
 /// Saves a document's text as a Markdown file.
 #[tauri::command]
 async fn export_doc(state: State<'_, AppState>, doc_id: i64, path: String) -> CmdResult<()> {
-    let conn = state.conn.lock().unwrap();
-    let doc = search::get_doc(&conn, doc_id).map_err(err)?;
-    let body = search::full_text(&conn, doc_id).map_err(err)?;
-    std::fs::write(&path, format!("# {}\n\n{}\n", doc.title, body)).map_err(err)
+    let (title, body) = state.read(|c| Ok((search::get_doc(c, doc_id).map_err(err)?.title, search::full_text(c, doc_id).map_err(err)?)))?;
+    std::fs::write(&path, format!("# {title}\n\n{body}\n")).map_err(err)
 }
 
 /// A complete copy of the database (everything is inside it). Made on its
 /// own connection so the program keeps answering meanwhile.
 #[tauri::command]
-async fn backup(state: State<'_, AppState>, path: String) -> CmdResult<()> {
-    let conn = db::open(&state.db_path).map_err(err)?;
-    backup::copy_to(&conn, Path::new(&path))
+async fn backup(app: AppHandle, state: State<'_, AppState>, path: String) -> CmdResult<()> {
+    backup::copy_to(&db::open(&state.db_path).map_err(err)?, Path::new(&path))?;
+    // (saved among the others: it counts as one of the three)
+    if Path::new(&path).parent() == Some(backup::copies_dir(&state.db_path).as_path()) {
+        tidy_copies(&app, None);
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------- backup copies
 
 #[tauri::command]
 async fn backup_settings(state: State<'_, AppState>) -> CmdResult<backup::Settings> {
-    Ok(backup::settings(&state.conn.lock().unwrap()))
+    state.read(|c| Ok(backup::settings(c)))
 }
 
 #[tauri::command]
 async fn set_backup_settings(state: State<'_, AppState>, days: u32, keep: u32) -> CmdResult<()> {
-    backup::set_settings(&state.conn.lock().unwrap(), days, keep)
+    backup::set_settings(&state.db(), days, keep)
 }
 
 #[derive(Serialize)]
@@ -967,13 +983,9 @@ async fn list_copies(state: State<'_, AppState>) -> CmdResult<Copies> {
 
 /// A copy now, into the copies folder.
 #[tauri::command]
-async fn backup_now(state: State<'_, AppState>) -> CmdResult<String> {
-    let conn = db::open(&state.db_path).map_err(err)?;
-    let stamp: String = conn
-        .query_row("SELECT strftime('%Y-%m-%d %H%M', 'now', 'localtime')", [], |r| r.get(0))
-        .map_err(err)?;
-    let target = backup::copies_dir(&state.db_path).join(format!("Gaudiya Vaisnavas DB {stamp}.db"));
-    backup::copy_to(&conn, &target)?;
+async fn backup_now(app: AppHandle, state: State<'_, AppState>) -> CmdResult<String> {
+    let target = backup::make(&db::open(&state.db_path).map_err(err)?, &state.db_path, "")?;
+    tidy_copies(&app, None);
     Ok(target.to_string_lossy().to_string())
 }
 
@@ -998,16 +1010,34 @@ async fn restore_copy(app: AppHandle, state: State<'_, AppState>, path: String) 
         return Err("Hay una importación en marcha; espera a que termine.".into());
     }
     let result = (|| {
-        let mut guard = state.conn.lock().unwrap();
-        let old = std::mem::replace(&mut *guard, Connection::open_in_memory().map_err(err)?);
-        let (conn, r) = backup::restore(old, &state.db_path, &src);
-        *guard = conn;
-        let safety = r?;
-        let stale = db::init(&guard)?;
-        Ok::<_, String>((safety, stale))
+        // the search by meaning and the AI have the file open while they work: they stop first
+        // (they go on from where they were the next time)
+        state.semantic.stop.store(true, Ordering::SeqCst);
+        state.ai.stop.store(true, Ordering::SeqCst);
+        let working = || state.semantic.busy.load(Ordering::SeqCst) || state.ai.busy.load(Ordering::SeqCst);
+        for _ in 0..300 {
+            if !working() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        if working() {
+            return Err("La búsqueda por significado o la IA siguen leyendo la base de datos; prueba dentro de un momento.".to_string());
+        }
+        // nobody else reading while the files are changed
+        state.readers.alone(|| {
+            let mut guard = state.db();
+            let old = std::mem::replace(&mut *guard, Connection::open_in_memory().map_err(err)?);
+            let (conn, r) = backup::restore(old, &state.db_path, &src);
+            *guard = conn;
+            let safety = r?;
+            let stale = db::init(&guard)?;
+            Ok((safety, stale))
+        })
     })();
     state.busy.store(false, Ordering::SeqCst);
     let (safety, stale) = result?;
+    tidy_copies(&app, Some(src));
     if stale {
         start_rebuild(&app)?;
     }
@@ -1020,24 +1050,23 @@ async fn restore_copy(app: AppHandle, state: State<'_, AppState>, path: String) 
 /// day and the appearances / disappearances on each.
 #[tauri::command]
 async fn upcoming(state: State<'_, AppState>, y: i32, m: u32, d: u32, count: i64) -> CmdResult<Vec<calendar::CalDay>> {
-    calendar::upcoming(&state.conn.lock().unwrap(), y, m, d, count.clamp(1, 400)).map_err(err)
+    state.read(|c| calendar::upcoming(c, y, m, d, count.clamp(1, 400)).map_err(err))
 }
 
 #[tauri::command]
 async fn timeline(state: State<'_, AppState>) -> CmdResult<Vec<calendar::LifeSpan>> {
-    calendar::timeline(&state.conn.lock().unwrap()).map_err(err)
+    state.read(|c| calendar::timeline(c).map_err(err))
 }
 
 #[tauri::command]
 async fn overview(state: State<'_, AppState>) -> CmdResult<Vec<overview::OverviewPerson>> {
-    overview::overview(&state.conn.lock().unwrap()).map_err(err)
+    state.read(|c| overview::overview(c).map_err(err))
 }
 
 /// The dated entries of the chronologies of the library (Digdarśanī).
 #[tauri::command]
 async fn chronicle(state: State<'_, AppState>) -> CmdResult<Vec<chronicle::Entry>> {
-    // its own connection: reading the whole book must not hold up the rest
-    chronicle::timeline(&db::open(&state.db_path).map_err(err)?)
+    state.read(chronicle::timeline)
 }
 
 /// Everything out as Markdown files into `dir` (in the background).
@@ -1055,24 +1084,24 @@ async fn export_markdown(app: AppHandle, dir: String) -> CmdResult<()> {
 /// One record with all its texts as a single Markdown file.
 #[tauri::command]
 async fn export_person(state: State<'_, AppState>, id: i64, path: String) -> CmdResult<()> {
-    export::export_person(&state.conn.lock().unwrap(), id, Path::new(&path))
+    state.read(|c| export::export_person(c, id, Path::new(&path)))
 }
 
 /// Replaces the imported calendar with an .ics file (the user's Vaiṣṇava calendar).
 #[tauri::command]
 async fn import_calendar(state: State<'_, AppState>, path: String) -> CmdResult<usize> {
     let bytes = std::fs::read(&path).map_err(err)?;
-    calendar::import_ics(&mut state.conn.lock().unwrap(), &text::decode(&bytes))
+    calendar::import_ics(&mut state.db(), &text::decode(&bytes))
 }
 
 #[tauri::command]
 async fn calendar_info(state: State<'_, AppState>) -> CmdResult<calendar::CalendarInfo> {
-    calendar::calendar_info(&state.conn.lock().unwrap()).map_err(err)
+    state.read(|c| calendar::calendar_info(c).map_err(err))
 }
 
 #[tauri::command]
 async fn clear_calendar(state: State<'_, AppState>) -> CmdResult<()> {
-    state.conn.lock().unwrap().execute("DELETE FROM calendar_events", []).map(|_| ()).map_err(err)
+    state.db().execute("DELETE FROM calendar_events", []).map(|_| ()).map_err(err)
 }
 
 /// The lunar day a field's text is read as (for the record form).
@@ -1083,101 +1112,102 @@ async fn lunar_label(text: String) -> CmdResult<Option<String>> {
 
 #[tauri::command]
 async fn list_tags(state: State<'_, AppState>) -> CmdResult<Vec<(String, i64)>> {
-    store::list_tags(&state.conn.lock().unwrap())
+    state.read(|c| store::list_tags(c))
 }
 
 #[tauri::command]
 async fn add_person_images(state: State<'_, AppState>, id: i64, paths: Vec<String>) -> CmdResult<usize> {
-    store::add_person_images(&mut state.conn.lock().unwrap(), id, &paths)
+    store::add_person_images(&mut state.db(), id, &paths)
 }
 
 #[tauri::command]
 async fn remove_person_image(state: State<'_, AppState>, image_id: i64) -> CmdResult<()> {
-    store::remove_person_image(&state.conn.lock().unwrap(), image_id)
+    store::remove_person_image(&state.db(), image_id)
 }
 
 #[tauri::command]
 async fn rename_person_image(state: State<'_, AppState>, image_id: i64, name: String) -> CmdResult<()> {
-    store::rename_person_image(&state.conn.lock().unwrap(), image_id, &name)
+    store::rename_person_image(&state.db(), image_id, &name)
 }
 
 #[tauri::command]
 async fn image_as_photo(state: State<'_, AppState>, image_id: i64) -> CmdResult<()> {
-    store::image_as_photo(&mut state.conn.lock().unwrap(), image_id)
+    store::image_as_photo(&mut state.db(), image_id)
 }
 
 // ---------------------------------------------------------------- tidying up
 
 #[tauri::command]
 async fn review_docs(state: State<'_, AppState>) -> CmdResult<store::Review> {
-    store::review(&state.conn.lock().unwrap())
+    state.read(|c| store::review(c))
 }
 
 #[tauri::command]
 async fn mark_distinct(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<()> {
-    store::mark_distinct(&mut state.conn.lock().unwrap(), &ids)
+    store::mark_distinct(&mut state.db(), &ids)
 }
 
 #[tauri::command]
 async fn unmark_distinct(state: State<'_, AppState>, a: i64, b: i64) -> CmdResult<()> {
-    store::unmark_distinct(&state.conn.lock().unwrap(), a, b)
+    store::unmark_distinct(&state.db(), a, b)
 }
 
 #[tauri::command]
 async fn set_tag(state: State<'_, AppState>, ids: Vec<i64>, tag: String, on: bool) -> CmdResult<()> {
-    store::set_tag(&mut state.conn.lock().unwrap(), &ids, &tag, on)
+    store::set_tag(&mut state.db(), &ids, &tag, on)
 }
 
 #[tauri::command]
 async fn list_distinct(state: State<'_, AppState>) -> CmdResult<Vec<(i64, i64)>> {
-    store::list_distinct(&state.conn.lock().unwrap())
+    state.read(|c| store::list_distinct(c))
 }
 
 // ---------------------------------------------------------------- holy places
 
 #[tauri::command]
 async fn list_places(state: State<'_, AppState>) -> CmdResult<Vec<places::Place>> {
-    places::list(&state.conn.lock().unwrap())
+    state.read(|c| places::list(c))
 }
 
 #[tauri::command]
 async fn save_place(state: State<'_, AppState>, id: Option<i64>, fields: places::PlaceFields) -> CmdResult<i64> {
-    places::save(&mut state.conn.lock().unwrap(), id, &fields)
+    places::save(&mut state.db(), id, &fields)
 }
 
 #[tauri::command]
 async fn delete_place(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    places::delete(&mut state.conn.lock().unwrap(), id)
+    places::delete(&mut state.db(), id)
 }
 
 #[tauri::command]
 async fn set_place_photo(state: State<'_, AppState>, id: i64, path: String) -> CmdResult<()> {
-    places::set_photo(&state.conn.lock().unwrap(), id, std::path::Path::new(&path))
+    let photo = store::read_photo(Path::new(&path))?;
+    places::set_photo(&state.db(), id, photo)
 }
 
 #[tauri::command]
 async fn remove_place_photo(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    places::remove_photo(&state.conn.lock().unwrap(), id)
+    places::remove_photo(&state.db(), id)
 }
 
 #[tauri::command]
 async fn add_place_images(state: State<'_, AppState>, id: i64, paths: Vec<String>) -> CmdResult<usize> {
-    places::add_images(&mut state.conn.lock().unwrap(), id, &paths)
+    places::add_images(&mut state.db(), id, &paths)
 }
 
 #[tauri::command]
 async fn remove_place_image(state: State<'_, AppState>, image_id: i64) -> CmdResult<()> {
-    places::remove_image(&state.conn.lock().unwrap(), image_id)
+    places::remove_image(&state.db(), image_id)
 }
 
 #[tauri::command]
 async fn place_image_as_photo(state: State<'_, AppState>, image_id: i64) -> CmdResult<()> {
-    places::image_as_photo(&mut state.conn.lock().unwrap(), image_id)
+    places::image_as_photo(&mut state.db(), image_id)
 }
 
 #[tauri::command]
 async fn rename_place_image(state: State<'_, AppState>, image_id: i64, name: String) -> CmdResult<()> {
-    places::rename_image(&state.conn.lock().unwrap(), image_id, &name)
+    places::rename_image(&state.db(), image_id, &name)
 }
 
 // ---------------------------------------------------------------- a record's own library (folder on the PC)
@@ -1195,7 +1225,7 @@ struct LibraryView {
 
 #[tauri::command]
 async fn get_library(state: State<'_, AppState>, id: i64) -> CmdResult<LibraryView> {
-    let folder = library::folder_of(&state.conn.lock().unwrap(), id)?;
+    let folder = state.read(|c| library::folder_of(c, id))?;
     let Some(f) = folder else { return Ok(LibraryView { folder: None, entries: vec![], indexed: 0, missing: false }) };
     match library::scan(&f) {
         Ok(entries) => Ok(LibraryView { indexed: library::indexed(&state.db_path, &f), folder: Some(f), entries, missing: false }),
@@ -1205,25 +1235,25 @@ async fn get_library(state: State<'_, AppState>, id: i64) -> CmdResult<LibraryVi
 
 #[tauri::command]
 async fn set_library_folder(state: State<'_, AppState>, id: i64, folder: Option<String>) -> CmdResult<()> {
-    library::set_folder(&state.conn.lock().unwrap(), id, folder.as_deref())
+    library::set_folder(&state.db(), id, folder.as_deref())
 }
 
 /// The records that have a library (for the button on their ficha).
 #[tauri::command]
 async fn library_ids(state: State<'_, AppState>) -> CmdResult<Vec<i64>> {
-    Ok(library::all_folders(&state.conn.lock().unwrap())?.into_iter().map(|(id, _)| id).collect())
+    Ok(state.read(library::all_folders)?.into_iter().map(|(id, _)| id).collect())
 }
 
 #[tauri::command]
 async fn library_index(state: State<'_, AppState>, id: i64) -> CmdResult<library::IndexState> {
-    let f = library::folder_of(&state.conn.lock().unwrap(), id)?.ok_or("Sin carpeta")?;
+    let f = state.read(|c| library::folder_of(c, id))?.ok_or("Sin carpeta")?;
     library::update_index(&state.db_path, &f)
 }
 
 /// How long each recording of a library lasts, in seconds (Audios, 18-11-2026; kept in «biodata-duraciones.json»).
 #[tauri::command]
 async fn audio_durations(state: State<'_, AppState>, id: i64) -> CmdResult<std::collections::HashMap<String, f64>> {
-    let f = library::folder_of(&state.conn.lock().unwrap(), id)?.ok_or("Sin carpeta")?;
+    let f = state.read(|c| library::folder_of(c, id))?.ok_or("Sin carpeta")?;
     let db = state.db_path.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let rels: Vec<String> = library::scan(&f)?
@@ -1242,14 +1272,14 @@ async fn audio_durations(state: State<'_, AppState>, id: i64) -> CmdResult<std::
 
 #[tauri::command]
 async fn library_search(state: State<'_, AppState>, id: i64, query: String) -> CmdResult<Vec<library::Hit>> {
-    let f = library::folder_of(&state.conn.lock().unwrap(), id)?.ok_or("Sin carpeta")?;
+    let f = state.read(|c| library::folder_of(c, id))?.ok_or("Sin carpeta")?;
     library::search(&state.db_path, &f, &query, 200)
 }
 
 /// The pictures a Markdown note of the library embeds, found in its folder or «_resources» (names → paths; null: none).
 #[tauri::command]
 async fn library_attachments(state: State<'_, AppState>, id: i64, rel: String, names: Vec<String>) -> CmdResult<Vec<Option<String>>> {
-    let f = library::folder_of(&state.conn.lock().unwrap(), id)?.ok_or("Sin carpeta")?;
+    let f = state.read(|c| library::folder_of(c, id))?.ok_or("Sin carpeta")?;
     tauri::async_runtime::spawn_blocking(move || names.iter().map(|n| library::attachment(&f, &rel, n)).collect())
         .await
         .map_err(err)
@@ -1258,7 +1288,7 @@ async fn library_attachments(state: State<'_, AppState>, id: i64, rel: String, n
 /// Opens a file of the library with its own program, or shows the folder (rel empty).
 #[tauri::command]
 async fn library_open(app: AppHandle, state: State<'_, AppState>, id: i64, rel: String) -> CmdResult<()> {
-    let f = library::folder_of(&state.conn.lock().unwrap(), id)?.ok_or("Sin carpeta")?;
+    let f = state.read(|c| library::folder_of(c, id))?.ok_or("Sin carpeta")?;
     let p = if rel.is_empty() { PathBuf::from(&f) } else { library::resolve(&f, &rel).ok_or("No se encuentra el archivo")? };
     app.opener().open_path(p.to_string_lossy().to_string(), None::<&str>).map_err(err)
 }
@@ -1267,12 +1297,12 @@ async fn library_open(app: AppHandle, state: State<'_, AppState>, id: i64, rel: 
 
 #[tauri::command]
 async fn list_versions(state: State<'_, AppState>, kind: String, target: i64) -> CmdResult<Vec<store::Version>> {
-    store::list_versions(&state.conn.lock().unwrap(), &kind, target)
+    state.read(|c| store::list_versions(c, &kind, target))
 }
 
 #[tauri::command]
 async fn restore_version(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    store::restore_version(&mut state.conn.lock().unwrap(), id)
+    store::restore_version(&mut state.db(), id)
 }
 
 #[tauri::command]
@@ -1434,9 +1464,7 @@ fn serve_file(app: &AppHandle, uri: &str, range: Option<&str>) -> tauri::http::R
         let Some((id, rel)) = rest.split_once('/') else { return not_found() };
         let Ok(id) = id.parse::<i64>() else { return not_found() };
         let folder = {
-            let state = app.state::<AppState>();
-            let Ok(conn) = state.conn.lock() else { return not_found() };
-            library::folder_of(&conn, id).ok().flatten()
+            app.state::<AppState>().read(|c| library::folder_of(c, id)).ok().flatten()
         };
         return match folder.and_then(|f| library::resolve(&f, &library::percent_decode(rel))) {
             Some(p) => library::respond(&p, range),
@@ -1446,12 +1474,8 @@ fn serve_file(app: &AppHandle, uri: &str, range: Option<&str>) -> tauri::http::R
     // src/<text>: the PDF on the PC a text of the app came from (its Calibre book), read with byte ranges
     if let Some(rest) = path.strip_prefix("src/") {
         let Ok(id) = rest.split(['?', '#', '/']).next().unwrap_or("").parse::<i64>() else { return not_found() };
-        let (source, calibre) = {
-            let state = app.state::<AppState>();
-            let Ok(conn) = state.conn.lock() else { return not_found() };
-            (search::get_doc(&conn, id).map(|d| d.source).ok(), library::calibre_library(&conn))
-        };
-        return match source.and_then(|s| library::source_pdf(&calibre, &s)) {
+        let found = app.state::<AppState>().read(|c| Ok((search::get_doc(c, id).map_err(err)?.source, library::calibre_library(c))));
+        return match found.ok().and_then(|(source, calibre)| library::source_pdf(&calibre, &source)) {
             Some(p) => library::respond(&p, range),
             None => not_found(),
         };
@@ -1476,31 +1500,22 @@ fn serve_file(app: &AppHandle, uri: &str, range: Option<&str>) -> tauri::http::R
     if !["cover", "original", "photo", "image", "placephoto", "placeimage"].contains(&role) {
         return not_found();
     }
-    let state = app.state::<AppState>();
-    let Ok(conn) = state.conn.lock() else { return not_found() };
-    if role == "photo" || role == "image" || role == "placephoto" || role == "placeimage" {
-        // can change at any time: never cached
-        let found = match role {
-            "photo" => search::get_photo(&conn, id),
-            "placephoto" => places::get_photo(&conn, id),
-            "placeimage" => places::get_image(&conn, id),
-            _ => search::get_image(&conn, id),
-        };
-        return match found {
-            Ok(Some((mime, data))) => tauri::http::Response::builder()
-                .header("Content-Type", mime)
-                .header("Cache-Control", "no-store")
-                .body(data)
-                .unwrap(),
-            _ => not_found(),
-        };
-    }
-    match search::get_file(&conn, id, role) {
-        Ok(Some((mime, _, data))) => tauri::http::Response::builder()
-            .header("Content-Type", mime)
-            .header("Cache-Control", "max-age=3600")
-            .body(data)
-            .unwrap(),
+    // the pictures of records and places can change at any time: never cached
+    let found = app.state::<AppState>().read(|c| {
+        match role {
+            "photo" => search::get_photo(c, id),
+            "image" => search::get_image(c, id),
+            "placephoto" => places::get_photo(c, id),
+            "placeimage" => places::get_image(c, id),
+            _ => return Ok(search::get_file(c, id, role).map_err(err)?.map(|(mime, _, data)| (mime, data, "max-age=3600"))),
+        }
+        .map(|found| found.map(|(mime, data)| (mime, data, "no-store")))
+        .map_err(err)
+    });
+    match found {
+        Ok(Some((mime, data, cache))) => {
+            tauri::http::Response::builder().header("Content-Type", mime).header("Cache-Control", cache).body(data).unwrap()
+        }
         _ => not_found(),
     }
 }
@@ -1533,6 +1548,7 @@ fn main() {
                     backup::set_copies_dir(docs.join("Gaudiya Vaisnavas DB").join("Copias de seguridad"));
                 }
             }
+            backup::mend(&db_path);
             let conn = db::open(&db_path)?;
             // A database problem is shown in the window instead of closing silently.
             let init = db::init(&conn);
@@ -1587,11 +1603,15 @@ fn main() {
                         Ok(None) => {}
                         Err(e) => {
                             let _ = handle.emit("import-error", format!("Copia automática: {e}"));
+                            return;
                         }
                     }
+                    // also without a new one: the last time the program may have been closed half way
+                    tidy_copies(&handle, None);
                 });
             }
             app.manage(AppState {
+                readers: readers::Readers::new(&db_path),
                 db_path,
                 conn: Mutex::new(conn),
                 busy: Arc::new(AtomicBool::new(false)),

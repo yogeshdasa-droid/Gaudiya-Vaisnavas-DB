@@ -214,8 +214,7 @@ pub fn restore(tx: &Connection, id: i64, data: &str) -> Res<()> {
 
 // ---- the picture of a place (format 8)
 
-pub fn set_photo(conn: &Connection, id: i64, path: &std::path::Path) -> Res<()> {
-    let (_, mime, data) = crate::store::read_image(path)?;
+pub fn set_photo(conn: &Connection, id: i64, (mime, data): (String, Vec<u8>)) -> Res<()> {
     conn.execute("INSERT OR REPLACE INTO place_photos(place_id, mime, data) VALUES (?1, ?2, ?3)", params![id, mime, data]).map_err(e)?;
     conn.execute("UPDATE places SET modified = datetime('now', 'localtime') WHERE id = ?1", [id]).map_err(e)?;
     Ok(())

@@ -185,26 +185,40 @@ fn find_person(index: &PersonIndex, name: &str) -> Option<i64> {
     })
 }
 
-/// All the entries of the chronologies of the library, in order of time.
-pub fn entries(conn: &Connection) -> Res<Vec<Entry>> {
-    let rows: Vec<(i64, i64, String)> = conn
-        .prepare(
+/// The dated entries of some sections: (section, its entries), by text.
+type Dated = HashMap<i64, Vec<(i64, Vec<(i32, Option<i32>, String, String)>)>>;
+
+/// `which`: what the sections `s` must be, besides having «… AD / …» or «(… AD)».
+fn dated(conn: &Connection, which: &str) -> Res<Dated> {
+    let mut st = conn
+        .prepare(&format!(
             "SELECT s.doc_id, s.ordinal, s.text FROM sections s JOIN docs d ON d.id = s.doc_id
-             WHERE d.deleted IS NULL AND (s.text LIKE '%AD /%' OR s.text LIKE '%AD/%' OR s.text LIKE '%AD)%')
-             ORDER BY s.doc_id, s.ordinal",
-        )
-        .map_err(e)?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .map_err(e)?
-        .collect::<Result<_, _>>()
+             WHERE {which} AND d.deleted IS NULL AND (s.text LIKE '%AD /%' OR s.text LIKE '%AD/%' OR s.text LIKE '%AD)%')
+             ORDER BY s.doc_id, s.ordinal"
+        ))
         .map_err(e)?;
-    let mut by_doc: HashMap<i64, Vec<(i64, Vec<(i32, Option<i32>, String, String)>)>> = HashMap::new();
-    for (doc, ordinal, text) in rows {
-        let found = entries_of(&text);
+    let mut rows = st.query([]).map_err(e)?;
+    let mut by_doc = Dated::new();
+    while let Some(r) = rows.next().map_err(e)? {
+        let found = entries_of(r.get_ref(2).map_err(e)?.as_str().map_err(e)?);
         if !found.is_empty() {
-            by_doc.entry(doc).or_default().push((ordinal, found));
+            by_doc.entry(r.get(0).map_err(e)?).or_default().push((r.get(1).map_err(e)?, found));
         }
     }
+    Ok(by_doc)
+}
+
+/// All the entries of the chronologies of the library, in order of time.
+pub fn entries(conn: &Connection) -> Res<Vec<Entry>> {
+    // Reading all the texts of the library took more than five seconds (23-12-2026). The search table knows which
+    // sections have the word «AD»: the texts with a few dates in those are the ones read whole.
+    let some = dated(conn, "s.id IN (SELECT rowid FROM sections_fts WHERE sections_fts MATCH 'body : ad')")?;
+    let likely: Vec<String> = some
+        .iter()
+        .filter(|(_, s)| s.iter().map(|(_, f)| f.len()).sum::<usize>() >= MIN_ENTRIES / 4)
+        .map(|(doc, _)| doc.to_string())
+        .collect();
+    let by_doc = dated(conn, &format!("s.doc_id IN ({})", likely.join(",")))?;
     let index = PersonIndex::load(conn).map_err(e)?;
     let mut names: HashMap<i64, String> = HashMap::new();
     let mut out: Vec<Entry> = Vec::new();
@@ -368,6 +382,34 @@ mod tests {
 
 #[cfg(test)]
 mod real {
+    use super::*;
+    /// The search table finds the same chronologies as reading the whole library
+    /// (cargo test chronicle_same -- --ignored --nocapture, BIO_DB=<copy>)
+    #[test]
+    #[ignore]
+    fn chronicle_same() {
+        let conn = crate::db::open(std::path::Path::new(&std::env::var("BIO_DB").unwrap())).unwrap();
+        let long = |d: Dated| -> std::collections::BTreeMap<i64, String> {
+            d.into_iter()
+                .filter(|(_, s)| s.iter().map(|(_, f)| f.len()).sum::<usize>() >= MIN_ENTRIES)
+                .map(|(doc, s)| (doc, format!("{s:?}")))
+                .collect()
+        };
+        let whole = long(dated(&conn, "1").unwrap());
+        let t = std::time::Instant::now();
+        let list = entries(&conn).unwrap();
+        println!("{} entries in {:?}, {} chronologies", list.len(), t.elapsed(), whole.len());
+        let docs: std::collections::BTreeSet<i64> = list.iter().map(|x| x.doc_id).collect();
+        assert!(!whole.is_empty() && docs.iter().all(|d| whole.contains_key(d)));
+        let ids: Vec<String> = whole.keys().map(|d| d.to_string()).collect();
+        assert_eq!(long(dated(&conn, &format!("s.doc_id IN ({})", ids.join(","))).unwrap()), whole);
+        // each of them has enough dates in the sections the search table gives
+        let some = dated(&conn, "s.id IN (SELECT rowid FROM sections_fts WHERE sections_fts MATCH 'body : ad')").unwrap();
+        for d in whole.keys() {
+            assert!(some.get(d).is_some_and(|s| s.iter().map(|(_, f)| f.len()).sum::<usize>() >= MIN_ENTRIES / 4), "text {d}");
+        }
+    }
+
     /// What a real library gives: cargo test chronicle_real -- --ignored --nocapture (BIO_DB=<copy>)
     #[test]
     #[ignore]
