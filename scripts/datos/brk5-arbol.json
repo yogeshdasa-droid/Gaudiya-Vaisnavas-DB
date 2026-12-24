@@ -1,0 +1,58 @@
+[
+ {
+  "id": 1165,
+  "name": "Rādhānanda",
+  "parent": 1535,
+  "parentName": "Śrī Śyāmānanda Prabhu",
+  "kind": "disciple",
+  "guru": "Śyāmānanda Prabhu"
+ },
+ {
+  "id": 71,
+  "name": "Balabhadra",
+  "parent": 1535,
+  "parentName": "Śrī Śyāmānanda Prabhu",
+  "kind": "disciple",
+  "guru": "Śyāmānanda Prabhu"
+ },
+ {
+  "id": 537,
+  "name": "Jagadīśvara",
+  "parent": 1535,
+  "parentName": "Śrī Śyāmānanda Prabhu",
+  "kind": "disciple",
+  "guru": "Śyāmānanda Prabhu"
+ },
+ {
+  "id": 2181,
+  "name": "Manohara (disciple of Śyāmānanda)",
+  "parent": 1535,
+  "parentName": "Śrī Śyāmānanda Prabhu",
+  "kind": "disciple",
+  "guru": "Śyāmānanda Prabhu"
+ },
+ {
+  "id": 2182,
+  "name": "Cintāmaṇi (disciple of Śyāmānanda)",
+  "parent": 1535,
+  "parentName": "Śrī Śyāmānanda Prabhu",
+  "kind": "disciple",
+  "guru": "Śyāmānanda Prabhu"
+ },
+ {
+  "id": 2183,
+  "name": "Madhuvana (disciple of Śyāmānanda)",
+  "parent": 1535,
+  "parentName": "Śrī Śyāmānanda Prabhu",
+  "kind": "disciple",
+  "guru": "Śyāmānanda Prabhu"
+ },
+ {
+  "id": 2184,
+  "name": "Rādhāmohana (disciple of Śyāmānanda)",
+  "parent": 1535,
+  "parentName": "Śrī Śyāmānanda Prabhu",
+  "kind": "disciple",
+  "guru": "Śyāmānanda Prabhu"
+ }
+]

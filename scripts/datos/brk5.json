@@ -1,0 +1,16 @@
+[
+  { "id": 1165, "name": "Rādhānanda", "guru": "Śyāmānanda Prabhu",
+    "add": "Bhakti-ratnākara 15 (p. 1056): named among the disciples Śyāmānanda made in Orissa: «Rādhānanda, Puruṣottama, Manohara, Cintāmaṇi, Balabhadra, Jagadīśvara, Uddhava, Akrūra, Madhuvana, Govinda, Jagannātha, Gadādhara … Rādhāmohana»." },
+  { "id": 71, "name": "Balabhadra", "guru": "Śyāmānanda Prabhu",
+    "add": "Bhakti-ratnākara 15 (p. 1056): named among the disciples Śyāmānanda made in Orissa: «Rādhānanda, Puruṣottama, Manohara, Cintāmaṇi, Balabhadra, Jagadīśvara, Uddhava, Akrūra, Madhuvana, Govinda, Jagannātha, Gadādhara … Rādhāmohana»." },
+  { "id": 537, "name": "Jagadīśvara", "guru": "Śyāmānanda Prabhu",
+    "add": "Bhakti-ratnākara 15 (p. 1056): named among the disciples Śyāmānanda made in Orissa: «Rādhānanda, Puruṣottama, Manohara, Cintāmaṇi, Balabhadra, Jagadīśvara, Uddhava, Akrūra, Madhuvana, Govinda, Jagannātha, Gadādhara … Rādhāmohana»." },
+  { "create": { "name": "Manohara (disciple of Śyāmānanda)", "guru": "Śyāmānanda Prabhu", "place": "Orissa",
+    "notes": "Bhakti-ratnākara 15 (p. 1056): named among the disciples Śyāmānanda made in Orissa: «Rādhānanda, Puruṣottama, Manohara, Cintāmaṇi, Balabhadra, Jagadīśvara, Uddhava, Akrūra, Madhuvana, Govinda, Jagannātha, Gadādhara … Rādhāmohana»." } },
+  { "create": { "name": "Cintāmaṇi (disciple of Śyāmānanda)", "guru": "Śyāmānanda Prabhu", "place": "Orissa",
+    "notes": "Bhakti-ratnākara 15 (p. 1056): named among the disciples Śyāmānanda made in Orissa: «Rādhānanda, Puruṣottama, Manohara, Cintāmaṇi, Balabhadra, Jagadīśvara, Uddhava, Akrūra, Madhuvana, Govinda, Jagannātha, Gadādhara … Rādhāmohana»." } },
+  { "create": { "name": "Madhuvana (disciple of Śyāmānanda)", "guru": "Śyāmānanda Prabhu", "place": "Orissa",
+    "notes": "Bhakti-ratnākara 15 (p. 1056): named among the disciples Śyāmānanda made in Orissa: «Rādhānanda, Puruṣottama, Manohara, Cintāmaṇi, Balabhadra, Jagadīśvara, Uddhava, Akrūra, Madhuvana, Govinda, Jagannātha, Gadādhara … Rādhāmohana»." } },
+  { "create": { "name": "Rādhāmohana (disciple of Śyāmānanda)", "guru": "Śyāmānanda Prabhu", "place": "Orissa",
+    "notes": "Bhakti-ratnākara 15 (pp. 1056–1057): named among the disciples Śyāmānanda made in Orissa: «Rādhānanda, Puruṣottama, Manohara, Cintāmaṇi, Balabhadra, Jagadīśvara, Uddhava, Akrūra, Madhuvana, Govinda, Jagannātha, Gadādhara … Rādhāmohana»; «with Śrī Rādhāmohana and his other disciples Śyāmānanda always floated on the waves of the joy of saṅkīrtana».\n\nNot Rādhāmohana Ṭhākura of Śrīnivāsa Ācārya's family." } }
+]

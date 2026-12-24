@@ -4,6 +4,12 @@ src-tauri/target/
 src-tauri/gen/
 *.log
 CLAUDE.md
+# local notes, and lists with the names of files of this computer
+CONTINUAR.md
+CONTINUAR-ARCHIVO.md
+PENDIENTE.md
+scripts/datos/videos/*.txt
+scripts/datos/libros-info2.json
 .vscode/*
 !.vscode/extensions.json
 *.db
