@@ -12,6 +12,8 @@ import { getVersion } from "@tauri-apps/api/app";
 import { Lang, T } from "../i18n";
 import { ask, Kbd, Modal } from "./ui";
 import type { ReaderStyle } from "./Reader";
+import { STYLES } from "./reader/AaMenu";
+import { Letter, LETTERS, setReading, useReading } from "../reading";
 import { RAIL_DEFAULT, RAIL_ZONES, railEntries, RailLayout, RailPlace } from "./Rail";
 
 /** the font of the record names: system, calligraphy (Great Vibes) or classic (Cormorant Garamond italic) */
@@ -383,6 +385,7 @@ interface Props {
 
 export function Settings(p: Props) {
   const { t, lang, status } = p;
+  const reading = useReading();
   const [tab, setTab] = useState<SettingsTab>(p.initialTab === "review" || p.initialTab === "fill" ? "general" : p.initialTab);
   const [trash, setTrash] = useState<Trashed[]>([]);
   const [gone, setGone] = useState<GonePerson[]>([]);
@@ -480,9 +483,18 @@ export function Settings(p: Props) {
                 </Row>
                 <Row label={t.readerFont} hint={t.readerFontHint}>
                   <div className="seg">
-                    {(["editor", "serif", "sans", "kindle"] as ReaderStyle[]).map((st) => (
-                      <button key={st} className={`font-${st === "kindle" ? "serif" : st} ${p.readerStyle === st ? "on" : ""}`} onClick={() => p.onReaderStyle(st)}>
-                        {st === "editor" ? t.editorStyle : st === "serif" ? t.serif : st === "kindle" ? t.kindleStyle : t.sans} · Kṛṣṇa uvāca
+                    {STYLES.map((st) => (
+                      <button key={st} className={p.readerStyle === st ? "on" : ""} onClick={() => p.onReaderStyle(st)}>
+                        {t.rd.frames[st]}
+                      </button>
+                    ))}
+                  </div>
+                </Row>
+                <Row label={t.rd.letter} hint={t.rd.letterHint}>
+                  <div className="seg">
+                    {(["mono", "serif", "sans"] as Letter[]).map((l) => (
+                      <button key={l} className={reading.letter === l ? "on" : ""} style={{ fontFamily: LETTERS[l] }} onClick={() => setReading({ letter: l })}>
+                        {t.rd.letters[l]} · Kṛṣṇa uvāca
                       </button>
                     ))}
                   </div>

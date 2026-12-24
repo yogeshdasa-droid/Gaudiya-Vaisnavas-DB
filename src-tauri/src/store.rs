@@ -718,6 +718,7 @@ pub fn purge_docs(conn: &mut Connection, ids: &[i64]) -> Res<()> {
             "sections WHERE doc_id",
             "files WHERE doc_id",
             "bookmarks WHERE doc_id",
+            "doc_chapters WHERE doc_id",
             "history WHERE kind = 'doc' AND target",
             "docs WHERE id",
         ] {

@@ -87,6 +87,8 @@ export interface DocInfo {
 export interface TocEntry {
   ordinal: number;
   heading: string | null;
+  /** bytes of its text */
+  size: number;
 }
 
 export interface SectionText {
@@ -422,8 +424,15 @@ export interface Bookmark {
   title: string;
   heading: string | null;
   note: string;
+  /** what was underlined (or the first words of the page, for a star), and which one if it is repeated in its part */
+  quote: string;
+  /** the colour of the underlining: "yellow", "green", "blue", "pink"; "": only a star */
+  colour: string;
+  nth: number;
   created: string;
 }
+/** the words underlined in a part of a text */
+export type Underline = Pick<Bookmark, "quote" | "colour" | "nth">;
 
 export interface Trashed {
   id: number;
@@ -613,8 +622,8 @@ export const api = {
   purgeDocs: (ids: number[]) => invoke<void>("purge_docs", { ids }),
 
   listBookmarks: () => invoke<Bookmark[]>("list_bookmarks"),
-  addBookmark: (docId: number, ordinal: number, note: string) => invoke<number>("add_bookmark", { docId, ordinal, note }),
-  updateBookmark: (id: number, note: string) => invoke<void>("update_bookmark", { id, note }),
+  addBookmark: (docId: number, ordinal: number, note: string, line?: Underline) => invoke<number>("add_bookmark", { docId, ordinal, note, line: line ?? null }),
+  updateBookmark: (id: number, note: string, colour?: string) => invoke<void>("update_bookmark", { id, note, colour: colour ?? null }),
   deleteBookmark: (id: number) => invoke<void>("delete_bookmark", { id }),
 
   saveOriginal: (docId: number, path: string) => invoke<void>("save_original", { docId, path }),
@@ -627,6 +636,9 @@ export const api = {
   getCalibreLibrary: () => invoke<{ path: string; ok: boolean; isDefault: boolean }>("get_calibre_library"),
   /** null: back to the usual place */
   setCalibreLibrary: (path: string | null) => invoke<void>("set_calibre_library", { path }),
+  /** the chapters found in a book kept by pages, as they were written down (null: not looked for, or the text has changed) */
+  getChapters: (id: number) => invoke<string | null>("get_chapters", { id }),
+  setChapters: (id: number, list: string) => invoke<void>("set_chapters", { id, list }),
   exportDoc: (docId: number, path: string) => invoke<void>("export_doc", { docId, path }),
   backup: (path: string) => invoke<void>("backup", { path }),
   backupSettings: () => invoke<BackupSettings>("backup_settings"),

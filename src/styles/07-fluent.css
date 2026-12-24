@@ -31,6 +31,7 @@
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --on-accent: #1b1b1b;
   --card-inner: #f3f3f3;
+  --seg-on: #ffffff;
 }
 :root[data-skin="fluent"][data-theme="dark"] {
   --bg: #202020;
@@ -58,6 +59,7 @@
   --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 24px 70px rgba(0, 0, 0, 0.6);
   --card-inner: #323232;
+  --seg-on: #454545;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-skin="fluent"]:not([data-theme="light"]) {
@@ -86,6 +88,7 @@
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
     --shadow-lg: 0 24px 70px rgba(0, 0, 0, 0.6);
     --card-inner: #323232;
+  --seg-on: #454545;
   }
 }
 
@@ -133,9 +136,10 @@
   border-radius: 6px;
 }
 :root[data-skin="fluent"] .seg:not([data-on]) button.on {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: none;
+  background: var(--seg-on);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 :root[data-skin="fluent"] .switch {
   width: 40px;
@@ -303,7 +307,7 @@
   background: var(--card-inner);
 }
 /* white letters on yellow do not read: dark ones instead */
-:root[data-skin="fluent"] :is(.logo, .hero-icon, .facet:first-child.on, .hit-pill button, kbd.kbd.on-accent) {
+:root[data-skin="fluent"] :is(.logo, .hero-icon, kbd.kbd.on-accent) {
   color: var(--on-accent);
 }
 :root[data-skin="fluent"] .spinner.light {
@@ -457,7 +461,7 @@
 }
 :root[data-skin="fluent"] .reader-scroll > .reader-body {
   margin: 4px auto 40px;
-  padding: 26px 40px 60px;
+  padding: 26px var(--read-margin, 40px) 60px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);

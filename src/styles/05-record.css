@@ -718,20 +718,15 @@ h2 .h2-action {
 .inline-doc .reader-body.book {
   max-width: 68ch;
   padding: 22px 32px 80px;
-  font-family: var(--font-serif);
-  font-size: 18px;
-  line-height: 1.75;
+  font-size: calc(18px * var(--read-scale, 1));
 }
 .with-nav > .reader-body.book {
   margin: 0;
 }
 .reader-body.book p {
   margin: 0 0 1em;
-  text-align: justify;
-  hyphens: auto;
 }
 .reader-body.book :is(h1, h2, h3, h4) {
-  font-family: var(--font-ui);
   font-size: 14px;
   font-weight: 650;
   letter-spacing: 0.06em;

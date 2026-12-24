@@ -4,7 +4,7 @@
 // file by parts (the bio:// server answers «Range»), so a big book is not read whole.
 import { useEffect, useRef, useState } from "react";
 import { BookOpen } from "lucide-react";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { openPdf } from "../pdfjs";
 
 const DB = "pdf-thumbs";
 const STORE = "thumbs";
@@ -62,21 +62,12 @@ function slot(): Promise<() => void> {
   });
 }
 
-// pdf.js is loaded the first time a cover is needed, not with the app
-let lib: Promise<typeof import("pdfjs-dist")> | null = null;
-const pdfjs = () =>
-  (lib ??= import("pdfjs-dist").then((m) => {
-    m.GlobalWorkerOptions.workerSrc = workerUrl;
-    return m;
-  }));
-
 /** The first page of the PDF as a small JPEG (data: address), or null if it cannot be read. */
 async function draw(url: string): Promise<string | null> {
   const done = await slot();
   let doc: import("pdfjs-dist").PDFDocumentProxy | null = null;
   try {
-    const m = await pdfjs();
-    doc = await m.getDocument({ url, disableAutoFetch: true, disableStream: true, rangeChunkSize: 262144 }).promise;
+    doc = await openPdf(url);
     const page = await doc.getPage(1);
     const v1 = page.getViewport({ scale: 1 });
     const vp = page.getViewport({ scale: W / v1.width });

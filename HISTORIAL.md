@@ -8,6 +8,7 @@ archivo o de la versión). Se separó de la guía, sin cambiar nada, el 23-12-20
 
 ## A. Resumen por versiones
 
+- **24-12-2026 — v0.22.0 (formato 11)**: lector nuevo por páginas (sigue donde se dejó, «Aa», F11, capítulos, subrayar con nota), todos los textos en Cascadia Code, Inicio con hoy y «Seguir leyendo» arriba, colores neutros, 112 páginas escaneadas a «Imágenes». 93 pruebas de Rust y 52 de la interfaz.
 - **24-12-2026 — v0.21.0**: auditoría y mejoras. Linaje arreglado y a toda la ventana; papelera de fichas con «Deshacer»; aviso si algo cambió mientras se editaba; copia antes de cambiar el formato y pantalla de rescate; páginas web guardadas, aisladas; «#1139» y el nombre exacto abren la ficha con Enter; panel lateral que se aparta solo; órdenes hechos a mano dentro de la base de datos; una sola ventana; piezas externas al día; `cargo clippy` a cero. 90 pruebas de Rust y 27 de la interfaz.
 - **23-12-2026 — v0.20.34**: repaso general. Leer ya no espera a nadie (readers.rs), nunca más de 3 copias de seguridad, índice de significado cinco veces más pequeño, cronologías en medio segundo, números de ficha que no se repiten, deshacer uniones completo; notas acortadas (este archivo). Medidas en la parte B. 76 pruebas.
 - **22-12-2026 — v0.20.33**: sin cambios de código; 8 fichas nuevas de discípulos de Bhaktisiddhānta Sarasvatī (datos). 65 pruebas.

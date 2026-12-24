@@ -213,6 +213,61 @@ pub(super) fn small_cover(data: &[u8]) -> Option<Vec<u8>> {
     (out.len() < data.len()).then_some(out)
 }
 
+/// Is this picture a page of writing (the first page of a PDF, a scan) and not a portrait? White paper, hardly any
+/// colour, and line after line of dark marks with white between them (24-12-2026: 112 of the 251 photos were one, taken
+/// from the cover of a text when the versions of a record were joined). A page with a coloured picture in it is left.
+pub(super) fn looks_like_page(data: &[u8]) -> bool {
+    let Ok(img) = image::load_from_memory(data) else { return false };
+    let img = img.to_rgb8();
+    let (w, h) = img.dimensions();
+    if w < 200 || h < 200 {
+        return false;
+    }
+    let (across, down) = ((w / 300).max(1) as usize, (h / 700).max(1) as usize);
+    let (mut seen, mut white, mut coloured) = (0u32, 0u32, 0u32);
+    let (mut lines, mut in_line) = (0, false);
+    for y in (0..h).step_by(down) {
+        let (mut n, mut dark) = (0u32, 0u32);
+        for x in (0..w).step_by(across) {
+            let p = img.get_pixel(x, y).0;
+            let (lo, hi) = (p.iter().min().copied().unwrap_or(0), p.iter().max().copied().unwrap_or(0));
+            n += 1;
+            white += u32::from(lo > 215);
+            coloured += u32::from(hi - lo > 60);
+            dark += u32::from(hi < 140);
+        }
+        seen += n;
+        let inked = dark * 50 > n; // more than 2 %
+        lines += i32::from(inked && !in_line);
+        in_line = inked;
+    }
+    let upright = h * 10 >= w * 11;
+    let written = if upright { lines >= 8 || (lines >= 2 && white * 100 > seen * 94) } else { lines >= 14 };
+    written && white * 100 > seen * 70 && coloured * 100 < seen * 2
+}
+
+/// The records whose photo is a page of writing: it goes to their pictures, and they show their initials again.
+pub fn pages_to_gallery(conn: &mut Connection) -> Res<usize> {
+    let tx = conn.transaction().map_err(e)?;
+    let ids = ids_of(&tx, "SELECT person_id FROM person_photos WHERE length(data) > ?1", 0).map_err(e)?;
+    let mut moved = 0;
+    for id in ids {
+        let data: Vec<u8> = tx.query_row("SELECT data FROM person_photos WHERE person_id = ?1", [id], |r| r.get(0)).map_err(e)?;
+        if !looks_like_page(&data) {
+            continue;
+        }
+        tx.execute(
+            "INSERT INTO person_images(person_id, name, mime, data) SELECT person_id, 'página', mime, data FROM person_photos WHERE person_id = ?1",
+            [id],
+        )
+        .map_err(e)?;
+        tx.execute("DELETE FROM person_photos WHERE person_id = ?1", [id]).map_err(e)?;
+        moved += 1;
+    }
+    tx.commit().map_err(e)?;
+    Ok(moved)
+}
+
 /// A record's or a place's photo bigger than this (bytes) is made smaller: a scanned PNG of 18 MB had to be
 /// read whole each time its record was seen, even for its small picture in the list.
 pub(super) const BIG_PHOTO: usize = 1536 * 1024;
@@ -473,13 +528,22 @@ pub fn join_person_texts(conn: &mut Connection, only: Option<i64>, order: &[i64]
         let has_photo: bool =
             tx.query_row("SELECT EXISTS(SELECT 1 FROM person_photos WHERE person_id = ?1)", [pid], |r| r.get(0)).map_err(e)?;
         if !has_photo {
-            tx.execute(
-                "INSERT OR IGNORE INTO person_photos(person_id, mime, data)
-                 SELECT ?1, f.mime, f.data FROM files f JOIN docs d ON d.id = f.doc_id
-                 WHERE d.person_id = ?1 AND d.deleted IS NULL AND f.role = 'cover' ORDER BY d.title LIMIT 1",
-                [pid],
+            let covers = ids_of(
+                &tx,
+                "SELECT f.id FROM files f JOIN docs d ON d.id = f.doc_id
+                 WHERE d.person_id = ?1 AND d.deleted IS NULL AND f.role = 'cover' ORDER BY d.title",
+                *pid,
             )
             .map_err(e)?;
+            for cover in covers {
+                let (mime, data): (String, Vec<u8>) =
+                    tx.query_row("SELECT mime, data FROM files WHERE id = ?1", [cover], |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?;
+                if !looks_like_page(&data) {
+                    tx.execute("INSERT OR IGNORE INTO person_photos(person_id, mime, data) VALUES(?1, ?2, ?3)", params![pid, mime, data])
+                        .map_err(e)?;
+                    break;
+                }
+            }
         }
         for (did, start) in starts {
             tx.execute("UPDATE bookmarks SET doc_id = ?1, ordinal = ?2 WHERE doc_id = ?3", params![new_id, start, did])

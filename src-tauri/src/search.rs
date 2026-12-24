@@ -553,11 +553,13 @@ pub fn get_doc(conn: &Connection, id: i64) -> rusqlite::Result<DocInfo> {
 pub struct TocEntry {
     pub ordinal: i64,
     pub heading: Option<String>,
+    /// bytes of its text: how much of the book it is
+    pub size: i64,
 }
 
 pub fn get_toc(conn: &Connection, doc_id: i64) -> rusqlite::Result<Vec<TocEntry>> {
-    let mut st = conn.prepare("SELECT ordinal, heading FROM sections WHERE doc_id = ?1 ORDER BY ordinal")?;
-    let rows = st.query_map([doc_id], |r| Ok(TocEntry { ordinal: r.get(0)?, heading: r.get(1)? }))?;
+    let mut st = conn.prepare("SELECT ordinal, heading, octet_length(text) FROM sections WHERE doc_id = ?1 ORDER BY ordinal")?;
+    let rows = st.query_map([doc_id], |r| Ok(TocEntry { ordinal: r.get(0)?, heading: r.get(1)?, size: r.get(2)? }))?;
     rows.collect()
 }
 
@@ -842,11 +844,39 @@ pub struct Bookmark {
     pub heading: Option<String>,
     pub note: String,
     pub created: String,
+    /// the words underlined, their colour and which time they come in the part ('' = only a bookmark)
+    pub quote: String,
+    pub colour: String,
+    pub nth: i64,
+}
+
+/// What is underlined when a bookmark is made (nothing: only the place).
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Underline {
+    pub quote: String,
+    pub colour: String,
+    pub nth: i64,
+}
+
+/// The chapters found for a text, if it has not been written again since.
+pub fn get_chapters(conn: &Connection, doc_id: i64) -> rusqlite::Result<Option<String>> {
+    conn.query_row(
+        "SELECT c.list FROM doc_chapters c JOIN docs d ON d.id = c.doc_id AND d.modified = c.modified WHERE c.doc_id = ?1",
+        [doc_id],
+        |r| r.get(0),
+    )
+    .optional()
+}
+
+pub fn set_chapters(conn: &Connection, doc_id: i64, list: &str) -> rusqlite::Result<()> {
+    conn.execute("INSERT OR REPLACE INTO doc_chapters(doc_id, modified, list) SELECT id, modified, ?2 FROM docs WHERE id = ?1", params![doc_id, list])?;
+    Ok(())
 }
 
 pub fn list_bookmarks(conn: &Connection) -> rusqlite::Result<Vec<Bookmark>> {
     let mut st = conn.prepare(
-        "SELECT b.id, d.id, b.ordinal, COALESCE(d.title, b.title), b.heading, b.note, b.created
+        "SELECT b.id, d.id, b.ordinal, COALESCE(d.title, b.title), b.heading, b.note, b.created, b.quote, b.colour, b.nth
          FROM bookmarks b LEFT JOIN docs d ON d.id = b.doc_id AND d.deleted IS NULL
          ORDER BY b.created DESC, b.id DESC",
     )?;
@@ -859,12 +889,15 @@ pub fn list_bookmarks(conn: &Connection) -> rusqlite::Result<Vec<Bookmark>> {
             heading: r.get(4)?,
             note: r.get(5)?,
             created: r.get(6)?,
+            quote: r.get(7)?,
+            colour: r.get(8)?,
+            nth: r.get(9)?,
         })
     })?;
     rows.collect()
 }
 
-pub fn add_bookmark(conn: &Connection, doc_id: i64, ordinal: i64, note: &str) -> rusqlite::Result<i64> {
+pub fn add_bookmark(conn: &Connection, doc_id: i64, ordinal: i64, note: &str, line: &Underline) -> rusqlite::Result<i64> {
     let title: String = conn.query_row("SELECT title FROM docs WHERE id = ?1", [doc_id], |r| r.get(0))?;
     let heading: Option<String> = conn
         .query_row(
@@ -875,8 +908,8 @@ pub fn add_bookmark(conn: &Connection, doc_id: i64, ordinal: i64, note: &str) ->
         .optional()?
         .flatten();
     conn.execute(
-        "INSERT INTO bookmarks(doc_id, ordinal, title, heading, note) VALUES(?1, ?2, ?3, ?4, ?5)",
-        params![doc_id, ordinal, title, heading, note],
+        "INSERT INTO bookmarks(doc_id, ordinal, title, heading, note, quote, colour, nth) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![doc_id, ordinal, title, heading, note, line.quote, line.colour, line.nth],
     )?;
     Ok(conn.last_insert_rowid())
 }

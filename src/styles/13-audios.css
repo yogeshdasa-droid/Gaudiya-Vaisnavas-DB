@@ -57,10 +57,9 @@
   margin: 0 0 3px;
   padding: 9px 12px;
   border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-family: var(--font-serif);
-  font-size: 16px;
+  background: var(--sunken);
+  color: var(--text);
+  font-size: 14px;
   text-align: center;
 }
 .au-facet {
@@ -202,17 +201,17 @@
   color: var(--text-2);
 }
 .au-lang-chip.l-en {
-  color: #2f6db5;
+  color: color-mix(in srgb, #2f6db5 62%, var(--text));
 }
 .au-lang-chip.l-hi {
-  color: #b5562f;
+  color: color-mix(in srgb, #b5562f 62%, var(--text));
 }
 .au-lang-chip.l-bn {
-  color: #2f8a5b;
+  color: color-mix(in srgb, #2f8a5b 62%, var(--text));
 }
 .au-lang-chip.l-mixEn,
 .au-lang-chip.l-mixInd {
-  color: #8a5bb5;
+  color: color-mix(in srgb, #8a5bb5 62%, var(--text));
 }
 .au-more {
   align-self: center;
@@ -258,8 +257,8 @@
   padding: 3px 11px;
   border: 0;
   border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: var(--sunken);
+  color: var(--text-2);
   font: inherit;
   font-size: 13.5px;
   cursor: pointer;
@@ -268,8 +267,8 @@ button.au-chip:hover {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .au-chip.on {
-  background: var(--accent);
-  color: var(--on-accent, #fff);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .au-file {
   font-size: 12px;
@@ -521,10 +520,6 @@ button.au-chip:hover {
   background: var(--accent-soft);
   color: var(--accent-text);
   font-weight: 600;
-}
-.au-written .reader-body.au-text.serif {
-  font-family: var(--font-serif);
-  line-height: 1.75;
 }
 .au-written .reader-body.au-text.au-temple {
   position: relative;
@@ -821,8 +816,8 @@ button.au-chip:hover {
 }
 .au-eye.on {
   border-color: transparent;
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: var(--sunken);
+  color: var(--text);
   font-weight: 600;
 }
 .au-eye.on span {

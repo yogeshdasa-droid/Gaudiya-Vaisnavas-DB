@@ -321,21 +321,20 @@
   transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s;
 }
 .zone-door:hover {
-  transform: translateY(-2px);
-  border-color: var(--accent);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  border-color: var(--border-strong);
+  background: var(--selected);
 }
 .zone-door svg {
-  color: var(--accent-text);
+  color: var(--muted);
 }
 .zone-door-name {
   font-weight: 700;
   font-size: 14px;
 }
 .zone-door-n {
-  color: var(--accent-text);
-  font-weight: 700;
-  font-size: 15px;
+  color: var(--text-2);
+  font-weight: 600;
+  font-size: 14px;
 }
 .zone-door-hint {
   color: var(--muted);

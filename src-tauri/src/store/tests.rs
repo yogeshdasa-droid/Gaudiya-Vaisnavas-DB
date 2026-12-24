@@ -693,7 +693,7 @@ fn bookmarks_follow_their_part() {
     let doc = create_doc(&mut conn, None, "Libro", "Mis textos").unwrap();
     put_parts(&conn, doc, &[("Uno", "primero"), ("Dos", "segundo"), ("Tres", "tercero"), ("Cuatro", "cuarto")]);
     for n in 0..4 {
-        crate::search::add_bookmark(&conn, doc, n, &n.to_string()).unwrap();
+        crate::search::add_bookmark(&conn, doc, n, &n.to_string(), &Default::default()).unwrap();
     }
     let on = |c: &Connection| -> Vec<String> {
         c.prepare("SELECT s.heading FROM bookmarks b JOIN sections s ON s.doc_id = b.doc_id AND s.ordinal = b.ordinal ORDER BY b.note")
@@ -717,4 +717,75 @@ fn bookmarks_follow_their_part() {
     // all in one
     put_parts(&conn, doc, &[("Todo", "todo")]);
     assert_eq!(on(&conn), ["Todo"; 4]);
+}
+
+/// A picture as JPEG, painted point by point.
+fn painted(w: u32, h: u32, f: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {
+    let img = image::RgbImage::from_fn(w, h, |x, y| image::Rgb(f(x, y)));
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90).encode_image(&img).unwrap();
+    out
+}
+
+#[test]
+fn a_page_of_writing_is_not_a_portrait() {
+    // lines of dark marks on white paper
+    let page = painted(600, 850, |x, y| if y > 60 && y % 30 < 12 && x > 60 && x < 540 && x % 9 < 4 { [20; 3] } else { [250; 3] });
+    // a drawing on white, a photo
+    let drawing = painted(600, 850, |x, y| if (x as i32 - 300).pow(2) + (y as i32 - 420).pow(2) < 180 * 180 { [90, 60, 40] } else { [250; 3] });
+    let photo = painted(600, 850, |x, y| [(x / 3) as u8, (y / 4) as u8, 120]);
+    assert!(looks_like_page(&page));
+    assert!(!looks_like_page(&drawing) && !looks_like_page(&photo) && !looks_like_page(b"not a picture"));
+
+    let mut conn = Connection::open_in_memory().unwrap();
+    crate::db::init(&conn).unwrap();
+    let (a, b) = (create_person(&conn, "Uno").unwrap(), create_person(&conn, "Dos").unwrap());
+    set_person_photo(&conn, a, ("image/jpeg".into(), page)).unwrap();
+    set_person_photo(&conn, b, ("image/jpeg".into(), photo)).unwrap();
+    assert_eq!(pages_to_gallery(&mut conn).unwrap(), 1);
+    // nothing is lost: it is with its other pictures
+    let (one, two) = (crate::search::get_person(&conn, a).unwrap(), crate::search::get_person(&conn, b).unwrap());
+    assert!(!one.has_photo && one.images.len() == 1);
+    assert!(two.has_photo && two.images.is_empty());
+    assert_eq!(pages_to_gallery(&mut conn).unwrap(), 0);
+}
+
+#[test]
+fn chapters_are_kept_until_the_text_changes() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    crate::db::init(&conn).unwrap();
+    let doc = create_doc(&mut conn, None, "Libro", "Mis textos").unwrap();
+    assert_eq!(crate::search::get_chapters(&conn, doc).unwrap(), None);
+    crate::search::set_chapters(&conn, doc, "[1]").unwrap();
+    crate::search::set_chapters(&conn, doc, "[1,2]").unwrap();
+    assert_eq!(crate::search::get_chapters(&conn, doc).unwrap().as_deref(), Some("[1,2]"));
+    conn.execute("UPDATE docs SET modified = '2030-01-01' WHERE id = ?1", [doc]).unwrap();
+    assert_eq!(crate::search::get_chapters(&conn, doc).unwrap(), None);
+}
+
+/// Which photos of a real library are taken for pages (cargo test pages_real -- --ignored --nocapture, BIO_DB=<copy>):
+/// they are written in the folder «pages» next to it, to look at them. The copy is not changed.
+#[test]
+#[ignore]
+fn pages_real() {
+    let path = std::path::PathBuf::from(std::env::var("BIO_DB").unwrap());
+    let conn = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let out = path.with_file_name("pages");
+    std::fs::create_dir_all(&out).unwrap();
+    let t = std::time::Instant::now();
+    let mut st = conn.prepare("SELECT ph.person_id, p.name, ph.data FROM person_photos ph JOIN persons p ON p.id = ph.person_id").unwrap();
+    let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Vec<u8>>(2)?))).unwrap();
+    let (mut n, mut pages) = (0, 0);
+    for (id, name, data) in rows.map(|r| r.unwrap()) {
+        n += 1;
+        let page = looks_like_page(&data);
+        pages += usize::from(page);
+        if page {
+            println!("{id} {name}");
+        }
+        if let Ok(img) = image::load_from_memory(&data) {
+            img.thumbnail(110, 150).to_rgb8().save(out.join(format!("{}-{id}.jpg", if page { "page" } else { "photo" }))).unwrap();
+        }
+    }
+    println!("{pages} of {n} in {:?}", t.elapsed());
 }

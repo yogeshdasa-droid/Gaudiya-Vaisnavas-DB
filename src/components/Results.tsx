@@ -281,7 +281,6 @@ export function Results(p: Props) {
               <strong>
                 <AnimatedNumber value={result.total} format={(n) => (hasQuery ? t.results(Math.round(n)) : t.documents(Math.round(n)))} />
               </strong>
-              <span className="pill">{t.inMs(result.millis)}</span>
             </>
           )}
           {hasQuery && (

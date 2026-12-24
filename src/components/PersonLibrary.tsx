@@ -9,7 +9,9 @@ import { api, EMPTY_PERSON, fileUrl, LibEntry, LibHit, libUrl, LibraryView, Pers
 import { T } from "../i18n";
 import { joinNotes, linkKind, linkLabel, linkOpenTarget, NoteLink, splitNotes } from "../notesLinks";
 import { ask } from "./ui";
-import { ReaderStyle, SectionView } from "./Reader";
+import type { ReaderStyle } from "./Reader";
+import { SectionView } from "./reader/SectionView";
+import { letterSize } from "../reading";
 import { PdfThumb } from "./PdfThumb";
 import { VideoThumb } from "./VideoThumb";
 
@@ -106,7 +108,7 @@ function TextFile({ id, rel, url, readerStyle, fontSize }: { id: number; rel: st
   if (text === null) return <p className="muted web-note">…</p>;
   return (
     <div className="reader-scroll lib-text">
-      <div ref={box} className={`reader-body ${readerStyle === "editor" ? "src-view" : readerStyle}`} style={{ fontSize }}>
+      <div ref={box} className={`reader-body ${readerStyle === "editor" ? "src-view" : readerStyle}`} style={{ fontSize: letterSize(fontSize) }}>
         <SectionView s={section!} terms={NO_TERMS} multi={false} source={readerStyle === "editor"} names={null} self={null} />
       </div>
     </div>

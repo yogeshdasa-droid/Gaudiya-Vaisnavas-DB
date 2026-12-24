@@ -1364,6 +1364,7 @@ interface Props {
   onDoc: (id: number, ordinal?: number) => void;
   onImport: () => void;
   bookmarks: Bookmark[];
+  onBookmark: (b: Bookmark) => void;
   onBookmarkNote: (id: number, note: string) => void;
   onBookmarkDelete: (id: number) => void;
   history: string[];
@@ -1588,8 +1589,12 @@ export function Sidebar(p: Props) {
             <div className="fade-in">
               {p.bookmarks.map((b) => (
                 <div key={b.id} data-ctx="bookmark" data-id={b.id} className={`bookmark ${b.docId ? "" : "stale"}`}>
-                  <div className="bm-head" onClick={() => b.docId && p.onDoc(b.docId, b.ordinal)}>
-                    <div className="bm-title">{b.title}</div>
+                  <div className="bm-head" onClick={() => p.onBookmark(b)}>
+                    {b.quote && <p className={`bm-quote ${b.colour}`}>{b.quote.replace(/\s+/g, " ")}</p>}
+                    <div className="bm-title">
+                      {!b.colour && <Star size={12} />}
+                      {b.title}
+                    </div>
                     {b.heading && b.heading.toLowerCase() !== b.title.toLowerCase() && <div className="bm-sub">§ {b.heading}</div>}
                   </div>
                   {editing === b.id ? (

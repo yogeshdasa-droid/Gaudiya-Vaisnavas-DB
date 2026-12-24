@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **24-12-2026** (versión **0.21.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **24-12-2026** (versión **0.22.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -62,7 +62,8 @@ Si no se restaura nada, la primera vez intenta importar las carpetas de `DEFAULT
 1. **Nunca borrar datos del usuario.** Tablas de datos: `persons`, `docs`, `sections`, `files`,
    `bookmarks`, `meta`, `person_photos`, `person_tree` y (formato 4) `history`, `person_tags`,
    `person_images`, `person_distinct`, `calendar_events`, (formato 6) `person_links`, (formato 7) `places`,
-   `place_persons`, (formato 8) `place_photos`, (formato 10) `place_images`, `place_texts`. Si cambia su estructura → subir `DATA_VERSION` en
+   `place_persons`, (formato 8) `place_photos`, (formato 10) `place_images`, `place_texts`, (formato 11) `quote`, `colour` y `nth` en
+   `bookmarks` (lo subrayado) y `doc_chapters` (capítulos encontrados: si se borra, se buscan otra vez). Si cambia su estructura → subir `DATA_VERSION` en
    `src-tauri/src/db.rs` y escribir una migración que conserve todo. Un programa viejo se niega
    a abrir una base de datos de formato más nuevo (para no estropearla).
 2. Tablas **derivadas** (se pueden reconstruir): `sections_fts`, `docs_fts`, `persons_fts`,
@@ -91,10 +92,11 @@ npm run app:dev        # abrir la app en modo pruebas (puerto 1421)
 npm run typecheck      # errores de TypeScript
 npm run lint           # fallos que TypeScript no ve (ESLint: hooks mal puestos, promesas sueltas…)
 npm test               # pruebas de la interfaz (Vitest, sin ventana: src/**/*.test.ts)
-cd src-tauri; cargo test   # pruebas automáticas de Rust (90, y 9 «ignored» que se piden aparte)
+cd src-tauri; cargo test   # pruebas automáticas de Rust (93, y 10 «ignored» que se piden aparte)
 npm run app:build      # generar el instalador
 ```
 
+- `npm test` y `vite` desde PowerShell y con «O:» en mayúscula (`Set-Location O:\Whispers\Bio-DataBase`): desde Git Bash fallan todas.
 - El equipo es lento (Kaspersky): la primera compilación completa tarda ~6–10 min;
   después, tras cambiar solo nuestro código, entre segundos y 2 min.
 - `npm run app:dev` usa **la misma base de datos real** que la app instalada: no tener las
@@ -190,6 +192,10 @@ src/                                 (React: la interfaz)
   enter.ts          qué abre Enter en el buscador
   prefs.ts          órdenes hechos a mano, en la base de datos (metas `pref:…`); persisted.ts, los ajustes de esta ventana
   edit.ts           guardar sin pisar lo que cambió mientras tanto
+  reading.ts        cómo se leen los textos («Aa»: letra, papel, márgenes…) y dónde se dejó cada uno (pref `reading`)
+  pages.ts, textpos.ts, quotes.ts, langOf.ts   cuentas del lector por páginas; la letra que está a la vista; encontrar
+                    una frase subrayada aunque el texto haya cambiado; idioma de un trozo (para partir palabras)
+  chapters.ts, pdfjs.ts   capítulos de los libros guardados por páginas («pp. 73–78»)
   api.ts            tipos y llamadas al backend; fileUrl() para bio://
   i18n.ts           todos los textos en español e inglés
   markdown.ts       renderMarkdown (estilos Literata/Inter) y renderSource (estilo «Editor»)
@@ -199,7 +205,9 @@ src/                                 (React: la interfaz)
   components/
     Sidebar.tsx     pestañas Fichas / Tīrthas / Deidades / Charlas / Biblioteca / Marcadores
     PersonView.tsx  la ficha: imagen, datos, textos (uno → se muestra dentro), parecidas
-    Reader.tsx      lector de un texto (por secciones) y visor del PDF original; SectionView
+    Reader.tsx      lector de un texto (barra, capítulos, pie, F11) y visor del PDF original
+    reader/         ReaderText (el texto por páginas o deslizando), SectionView (una parte dibujada), SelectBar (subrayar),
+                    AaMenu («Aa»), useChapters
     Topbar.tsx, StatusBar.tsx, Rescue.tsx   barra de arriba, línea de abajo, y la pantalla si la base de datos no se abre
     dialogs/        los diálogos: textos, fichas, tīrthas, versiones (Dialogs.tsx solo los reúne)
     Settings.tsx    Ajustes: General (+ calendario, exportar), Copias de seguridad, Revisar,
@@ -240,8 +248,9 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Etiquetas fijas** que cambian cómo se comporta algo (constantes en `api.ts`): «Homónimos», «Poetas», «Deidades»,
   «Bhāgavata-maṇḍala» y «Favoritas» en las fichas, y `original` en los textos (uno que
   se abre siempre en su PDF).
-- **Lector**: «Kindle» por defecto; el ojo cambia entre el texto y el PDF (también los de Calibre, que están en el PC y no
-  en la base de datos: `bio://…/src/<id>`); «¿Dónde está este libro?». Bloque de verso: `::: verse REF … :::`.
+- **Lector**: por páginas, con el marco «Kindle» por defecto (ver abajo); el ojo cambia entre el texto y el PDF (también los de
+  Calibre, que están en el PC y no en la base de datos: `bio://…/src/<id>`); «¿Dónde está este libro?». Bloque de verso:
+  `::: verse REF … :::`.
 - **Buscador**: «#1139» o el nombre exacto y Enter abren la ficha; si no, el primer texto. Fichas, luego textos, y al final «También en
   Tīrthas y Hari-kathā». Texto / Títulos / Significado y el orden, encima de los resultados; los demás filtros, en «Más».
 - **Búsqueda**: por palabras (FTS5, sin diacríticos), por significado (Ollama) y de versos (índice de toda la biblioteca,
@@ -250,6 +259,20 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   escrita, listas) va en las metas `audio_texts` y `audio_lists`.
 - **Ajustes**: apariencia, botones de la barra, calendario (.ics), base de datos y carpeta de Calibre, copias, papelera,
   Reemplazar y diacríticos, Significado, Convertor PDF (Balaram → IAST).
+
+### El lector (24-12-2026)
+- **Todos los textos en la letra de máquina** (Cascadia Code; lo pidió Whisper): la letra es la variable `--font-text`, que escribe
+  `reading.ts` en `<html>`. Un texto nuevo en otra pantalla: `font-family: var(--font-text)`, nunca una letra fija.
+- **Páginas**: el texto va en columnas CSS del ancho de la pantalla y se mueve con `translate3d`; dos páginas si caben (1040 px). Las
+  partes se leen según hacen falta. Las charlas en pergamino siempre se deslizan.
+- **El sitio es una letra** (`anchor`: parte + letra), no una página: por eso no se pierde al cambiar el tamaño, el estilo o la ventana.
+  Se guarda la letra donde se dejó, no la primera de la página (retrocedería un poco cada vez). Abrir un texto entero vuelve ahí;
+  mirar un resultado o un marcador no mueve el sitio hasta la tercera página.
+- **Qué empieza página**: los capítulos de verdad. Ni «(2)», ni el mismo título repetido, ni una frase cortada (`pages.beginsPage`).
+- **Capítulos** de los libros por páginas: el índice del PDF → el índice impreso → las líneas «Chapter…»; se guardan en `doc_chapters`.
+  188 de 308 libros los tienen; en los demás no hay de dónde sacarlos y se ven las páginas.
+- **Subrayar** guarda la frase y cuál de sus repeticiones es (`quote`, `nth`), no su posición.
+- Dorado solo para lo importante; botones y etiquetas, neutros. El loto, solo en Inicio.
 
 ### Si algo va mal (24-12-2026)
 - **La base de datos no se abre**: la app se abre igual con la pantalla de rescate (`main::open_library` dice qué pasa: dañada, de una
@@ -322,8 +345,15 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
-### Lo último: 0.21.0 (24-12-2026), auditoría y mejoras
-Sin cambios en las tablas de datos (`DATA_VERSION` sigue en 10). Lo de cada pieza, en §5.
+### Lo último: 0.22.0 (24-12-2026), lector nuevo y aspecto
+Formato **11**: la app 0.21.0 ya no abrirá la base de datos después de esto (hace antes su copia). Cómo funciona, en §5 «El lector».
+- **Lector**: por páginas, sigue donde se dejó, «Aa», lectura completa (F11), capítulos, subrayar en cuatro colores con nota, y pie
+  con la página, el tanto por ciento y el tiempo que queda.
+- **Inicio**: hoy y «Seguir leyendo» arriba; las cinco puertas, abajo. **Aspecto**: colores neutros, sin «MB» ni «ms».
+- Las 112 «fotos» que eran páginas escaneadas pasan una vez a «Imágenes» (`tidy::pages_to_gallery`).
+
+### 0.21.0 (24-12-2026), auditoría y mejoras
+Sin cambios en las tablas de datos. Lo de cada pieza, en §5.
 - **Linaje** no se dibujaba: quien era guru de alguien de su misma fila acababa en una lista sin sitio propio
   (`lineageGraph.ts`, con su prueba). El dibujo ocupa ahora casi toda la ventana.
 - **No perder nada**: papelera de fichas con «Deshacer», aviso si algo cambió mientras se editaba, copia antes de cambiar el

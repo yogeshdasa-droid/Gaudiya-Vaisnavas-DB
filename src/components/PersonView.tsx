@@ -3,10 +3,12 @@ import { PersonAudios } from "./PersonAudios";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { ArrowUp, Trees, BookOpen, Library, MapPin, ChevronDown, ChevronLeft, ChevronRight, Star, Combine, FileDown, FilePlus2, Printer, FileText, Folder, GitFork, GitMerge, Flower2, Globe, History, ImagePlus, Images, ListTree, LocateFixed, MoreHorizontal, Network, Pencil, Route, Search, Sparkles, StickyNote, TextSearch, Trash2, Undo2, UserPlus, UserRound, Users, X } from "lucide-react";
 import { api, FAVORITES, fileUrl, GANODDESA, VRAJA_LILA, imageCaption, isNamesake, LifeSpan, MAIN_TEXT, NAMESAKES, Place, Person, PersonDoc, PersonListItem, SectionText, TocEntry, TREE_KINDS, TreeKind, DocListItem } from "../api";
-import { formatSize, Lang, T } from "../i18n";
+import type { Lang, T } from "../i18n";
+import { minutesFor } from "../pages";
 import { ask, CollectionChip } from "./ui";
 import { isStale } from "../edit";
-import { ReaderStyle, SectionView } from "./Reader";
+import type { ReaderStyle } from "./Reader";
+import { SectionView } from "./reader/SectionView";
 import { boldPerson, type NameIndex } from "../personLinks";
 import { coverHidden, NoPhoto } from "./Logo";
 import { vamsaKeysOf } from "./Vamsa";
@@ -1166,7 +1168,7 @@ export function PersonView(p: Props) {
                   </span>
                   <CollectionChip name={single.collection} />
                   <span className="kind">{single.kind === "new" ? "" : single.kind.toUpperCase()}</span>
-                  <span className="muted small">{formatSize(single.size, lang)}</span>
+                  <span className="muted small">{t.rd.readTime(minutesFor(single.size))}</span>
                   <span className="inline-actions">
                     <button className="btn ghost" onClick={() => p.onOpenDoc(single.id)}>
                       <BookOpen size={15} /> {t.openInReader}
@@ -1322,7 +1324,7 @@ export function PersonView(p: Props) {
                         <span className="tc-meta">
                           <CollectionChip name={d.collection} />
                           <span className="kind">{d.kind === "new" ? "" : d.kind.toUpperCase()}</span>
-                          <span>{formatSize(d.size, lang)}</span>
+                          <span>{t.rd.readTime(minutesFor(d.size))}</span>
                         </span>
                       </button>
                     ))}
@@ -1367,7 +1369,7 @@ export function PersonView(p: Props) {
                   <span className="tc-meta">
                     <CollectionChip name={d.collection} />
                     <span className="kind">{d.kind === "new" ? "" : d.kind.toUpperCase()}</span>
-                    <span>{formatSize(d.size, lang)}</span>
+                    <span>{t.rd.readTime(minutesFor(d.size))}</span>
                   </span>
                 </button>
               ))}

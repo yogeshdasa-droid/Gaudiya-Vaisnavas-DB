@@ -1,4 +1,6 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+// The reader: a text of the library, with what can be done with it. The text itself is drawn in reader/ReaderText.tsx.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowLeft,
   FileImage,
@@ -13,30 +15,48 @@ import {
   FolderOpen,
   LibraryBig,
   LocateFixed,
+  Maximize2,
+  Minimize2,
   FileDown,
   History,
   MoreHorizontal,
   Pencil,
+  Search,
   Star,
   TextSearch,
   Trash2,
   UserRound,
+  X,
 } from "lucide-react";
-import { ALWAYS_ORIGINAL, api, DocInfo, GANODDESA, VRAJA_LILA, fileUrl, srcPdfUrl, SectionText, TocEntry } from "../api";
-import { highlightDom, Term } from "../fold";
+import { ALWAYS_ORIGINAL, api, Bookmark, DocInfo, GANODDESA, VRAJA_LILA, fileUrl, srcPdfUrl, SectionText, TocEntry, Underline } from "../api";
+import { chapterAt } from "../chapters";
+import type { Term } from "../fold";
 import { formatDate, Lang, T } from "../i18n";
-import { renderMarkdown, renderSource } from "../markdown";
-import { linkNames, NameIndex } from "../personLinks";
+import { flows, goesOn, minutesFor, paperPage, readUpTo } from "../pages";
+import type { NameIndex } from "../personLinks";
+import { keepPlace, placeLeft, useReading } from "../reading";
 import { CollectionChip } from "./ui";
 import { Mandala } from "./Mandala";
+import { AaMenu } from "./reader/AaMenu";
+import { around, Here, ReaderText, Spot, TextHandle } from "./reader/ReaderText";
+import { Colour, Piece, SelectBar } from "./reader/SelectBar";
+import type { Line } from "./reader/SectionView";
+import { useChapters } from "./reader/useChapters";
 
-/** "editor" shows the markdown as written (monospace, coloured signs). */
-export type ReaderStyle = "editor" | "serif" | "sans" | "kindle";
+/** "editor" shows the markdown as written (coloured signs); "kindle", the frame of the device. The letter is apart (reading.ts). */
+export type ReaderStyle = "editor" | "plain" | "kindle";
+/** (until 24-12-2026 there were «serif» and «sans») */
+export const tidyStyle = (s: string): ReaderStyle => (s === "editor" || s === "kindle" ? s : "plain");
 
 export interface ReaderTarget {
   docId: number;
   ordinal: number;
   terms: Term[];
+  /** the letter of the part to go to (back to where one was), or the words that are there (a bookmark) */
+  c?: number;
+  line?: { quote: string; nth: number };
+  /** opened as a whole: it goes on where it was left */
+  resume?: boolean;
   /** changes on every open so re-opening the same place scrolls again */
   nonce: number;
 }
@@ -49,15 +69,22 @@ interface Props {
   readerStyle: ReaderStyle;
   names: NameIndex | null;
   onFontSize: (n: number) => void;
-  onOpenDoc: (docId: number, ordinal: number) => void;
+  onReaderStyle: (s: ReaderStyle) => void;
+  onOpenDoc: (docId: number, ordinal?: number) => void;
   onPerson: (id: number) => void;
   /** back to where the text was opened from (the record, the results…) */
   onBack?: () => void;
   onLoaded: (doc: DocInfo) => void;
-  /** the section being read (to come back to it with "Back") */
-  onSection: (docId: number, ordinal: number) => void;
+  /** where one is (to come back to it with "Back") */
+  onPlace: (docId: number, at: { ordinal: number; c: number }) => void;
   onSearchInDoc: (doc: DocInfo) => void;
-  onBookmark: (docId: number, ordinal: number) => void;
+  onBookmark: (docId: number, ordinal: number, line?: Underline) => void;
+  /** the bookmarks and what is underlined, of all the texts */
+  bookmarks: Bookmark[];
+  onUnderline: (docId: number, pieces: Piece[], colour: Colour) => Promise<number | null>;
+  onLineChange: (id: number, note: string, colour?: Colour) => void;
+  onLineDelete: (id: number) => void;
+  onCopy: (text: string) => void;
   onEdit: (doc: DocInfo, section: SectionText) => void;
   onTrash: (doc: DocInfo) => void;
   onVersions: (doc: DocInfo) => void;
@@ -71,95 +98,58 @@ interface Props {
   onReveal?: (doc: DocInfo) => void;
 }
 
-const WINDOW_BEFORE = 1;
-const WINDOW_AFTER = 2;
-const LOAD_STEP = 3;
+const NO_LINES: Map<number, Line[]> = new Map();
 
-/** One section of a text. (memo: the reader draws itself again often — the section being read, the menus — and the text must not.) */
-export const SectionView = memo(function SectionView({
-  s,
-  terms,
-  multi,
-  source,
-  names,
-  self,
-  book,
-}: {
-  s: SectionText;
-  terms: Term[];
-  multi: boolean;
-  source: boolean;
-  /** book look (the record's text): a paragraph that is all a quotation is set as one */
-  book?: boolean;
-  /** names of the records, to link them in the text */
-  names: NameIndex | null;
-  /** the text's own record (not linked) */
-  self: number | null;
-}) {
-  const ref = useRef<HTMLElement>(null);
-  const html = useMemo(() => (source ? renderSource(s.text) : renderMarkdown(s.text)), [s.text, source]);
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    el.innerHTML = html;
-    linkNames(el, names, self);
-    highlightDom(el, terms);
-    // Obsidian image embeds point at files that are not in the database.
-    el.querySelectorAll("img[data-attach]").forEach((i) => i.classList.add("missing"));
-    // Kindle drop cap: only when the first paragraph starts with a letter (not «(», «"», «—», a digit…).
-    const firstP = el.querySelector(":scope > p");
-    if (firstP && !/^\p{L}/u.test((firstP.textContent ?? "").trimStart())) firstP.classList.add("no-cap");
-    if (book)
-      el.querySelectorAll(":scope > p").forEach((p) => {
-        const x = (p.textContent ?? "").trim();
-        if (x.length < 900 && /^[“"«]/.test(x) && /[”"»][.)]?$/.test(x)) p.classList.add("quote");
-      });
-  }, [html, terms, names, self, book]);
-  return <section ref={ref} className={multi ? "sec multi" : "sec"} data-ord={s.ordinal} />;
-});
-
-/** the sections around one, to start reading there */
-const around = (docId: number, ordinal: number) => api.getSections(docId, Math.max(0, ordinal - WINDOW_BEFORE), ordinal + WINDOW_AFTER);
+/** what is underlined in this text, by part: the same lists while they do not change (or the text would be drawn again) */
+function useLines(bookmarks: Bookmark[], docId: number | null): Map<number, Line[]> {
+  const kept = useRef(NO_LINES);
+  return useMemo(() => {
+    const now = new Map<number, Line[]>();
+    for (const b of bookmarks)
+      if (b.docId === docId && b.colour && b.quote) {
+        const l = { id: b.id, quote: b.quote, colour: b.colour, nth: b.nth, note: b.note };
+        now.get(b.ordinal)?.push(l) ?? now.set(b.ordinal, [l]);
+      }
+    for (const [ord, l] of now) {
+      const was = kept.current.get(ord);
+      if (was && JSON.stringify(was) === JSON.stringify(l)) now.set(ord, was);
+    }
+    return (kept.current = now);
+  }, [bookmarks, docId]);
+}
 
 export function Reader(p: Props) {
-  const { target, t, lang, fontSize, readerStyle, onFontSize, onOpenDoc, onLoaded, onToast } = p;
+  const { target, t, lang, fontSize, onFontSize, onOpenDoc, onLoaded, onToast } = p;
+  const reading = useReading();
   const [doc, setDoc] = useState<DocInfo | null>(null);
   const [toc, setToc] = useState<TocEntry[]>([]);
-  const [sections, setSections] = useState<SectionText[]>([]);
-  const [markIdx, setMarkIdx] = useState<{ cur: number; total: number }>({ cur: 0, total: 0 });
-  const [currentOrd, setCurrentOrd] = useState(0);
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const [here, setHere] = useState<Here | null>(null);
+  const [hits, setHits] = useState({ cur: 0, total: 0 });
+  // opened where it was left: how much of it was read (until the page is turned a few times)
+  const [resumed, setResumed] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
+  const [aa, setAa] = useState(false);
   const [view, setView] = useState<"text" | "original">("text");
-  // «¿Dónde está este libro?» (07-12-2026) and the PDF on the PC a book of Calibre came from
+  // all the screen for the text (F11), and the bar on top shown when the mouse goes there
+  const [full, setFull] = useState(false);
+  const [peek, setPeek] = useState(false);
+  // «¿Dónde está este libro?» (07-12-2026) and the PDF on the PC a book of Calibre came from (undefined: being looked for)
   const [where, setWhere] = useState(false);
-  const [pcPdf, setPcPdf] = useState<string | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const barRef = useRef<HTMLDivElement>(null);
-  const pendingScroll = useRef<{ ordinal: number } | null>(null);
-  const prependAnchor = useRef<number | null>(null);
-  const loading = useRef(false);
-  // goes up each time the reader goes to another place: what was asked for before and comes late is not wanted
-  const place = useRef(0);
+  const [pcPdf, setPcPdf] = useState<string | null | undefined>(undefined);
+  const text = useRef<TextHandle>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const terms = target.terms;
-
-  const lo = sections[0]?.ordinal ?? 0;
-  const hi = sections[sections.length - 1]?.ordinal ?? -1;
   const count = doc?.sections ?? 0;
-
-  const jump = async (docId: number, ordinal: number) => {
-    const mine = ++place.current;
-    const secs = await around(docId, ordinal);
-    if (mine !== place.current) return;
-    pendingScroll.current = { ordinal };
-    setSections(secs);
-  };
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [r, there] = await Promise.all([api.getDoc(target.docId), around(target.docId, target.ordinal)]);
-      const ordinal = Math.min(target.ordinal, Math.max(0, r.doc.sections - 1));
-      const secs = ordinal === target.ordinal ? there : await around(target.docId, ordinal);
+      const left = target.resume ? await placeLeft(target.docId) : null;
+      const ask = left ? left.o : target.ordinal;
+      const [r, there] = await Promise.all([api.getDoc(target.docId), around(target.docId, ask)]);
+      const ordinal = Math.min(ask, Math.max(0, r.doc.sections - 1));
+      const secs = ordinal === ask ? there : await around(target.docId, ordinal);
       // a PDF without text (scanned), or marked «always as original», opens on its original — also a Calibre book
       // whose PDF stays on the PC (09-12-2026: the «rotos» whose letters could not be read open on their PDF).
       // Only for those is it looked for before showing the text; for the rest, after.
@@ -171,11 +161,14 @@ export function Reader(p: Props) {
       const original = pdf && (marked || (r.doc.size < 50 && !target.terms.length));
       setDoc(r.doc);
       setToc(r.toc);
-      setPcPdf(srcPdf);
+      setPcPdf(first || r.doc.original ? srcPdf : undefined);
       setView(original ? "original" : "text");
-      place.current++;
-      pendingScroll.current = { ordinal };
-      setSections(secs);
+      setResumed(left ? left.p : null);
+      setSpot(
+        left
+          ? { ordinal, c: left.c, secs }
+          : { ordinal, c: target.c, line: target.line, hit: target.terms.length > 0 && target.c === undefined && !target.line, secs },
+      );
       onLoaded(r.doc);
       if (first || r.doc.original) return;
       const later = await api.docSourcePdf(r.doc.id).catch(() => null);
@@ -187,121 +180,111 @@ export function Reader(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
-  // One entry per match (a phrase split over several <mark>s counts once).
-  const allMarks = () => Array.from(bodyRef.current?.querySelectorAll<HTMLElement>("mark.hl.start") ?? []);
+  const isPdf = !!doc?.original?.toLowerCase().endsWith(".pdf");
+  // a PDF to look at: kept in the database, or its Calibre book on the PC (Whisper, 07-12-2026: «un ojo que me haga el switch»)
+  const pdfUrl = !doc ? null : isPdf ? fileUrl("original", doc.id) : pcPdf ? srcPdfUrl(doc.id) : null;
 
-  const focusMark = useCallback((i: number, smooth = true) => {
-    const marks = allMarks();
-    if (!marks.length) return;
-    const idx = ((i % marks.length) + marks.length) % marks.length;
-    bodyRef.current?.querySelectorAll("mark.hl.current").forEach((m) => m.classList.remove("current"));
-    bodyRef.current?.querySelectorAll(`mark.hl[data-m="${marks[idx].dataset.m}"]`).forEach((m) => m.classList.add("current"));
-    marks[idx].scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });
-    setMarkIdx({ cur: idx + 1, total: marks.length });
-  }, []);
-
-  useLayoutEffect(() => {
-    const scroller = scrollRef.current;
-    const body = bodyRef.current;
-    if (!scroller || !body) return;
-    if (prependAnchor.current !== null) {
-      scroller.scrollTop += scroller.scrollHeight - prependAnchor.current;
-      prependAnchor.current = null;
-    }
-    const marks = allMarks();
-    setMarkIdx((m) => ({ cur: Math.min(m.cur, marks.length), total: marks.length }));
-    const ps = pendingScroll.current;
-    if (!ps) return;
-    pendingScroll.current = null;
-    const secEl = body.querySelector<HTMLElement>(`section[data-ord="${ps.ordinal}"]`);
-    const firstMark = secEl?.querySelector<HTMLElement>("mark.hl.start");
-    if (firstMark) focusMark(marks.indexOf(firstMark), false);
-    else if (secEl && ps.ordinal > 0) {
-      scroller.scrollTop = secEl.offsetTop - 16;
-      setMarkIdx({ cur: 0, total: marks.length });
-    } else scroller.scrollTop = 0;
-    setCurrentOrd(ps.ordinal);
-    body.classList.remove("enter");
-    void body.offsetWidth;
-    body.classList.add("enter");
-  }, [sections, focusMark, view]);
-
-  useEffect(() => {
-    if (doc && sections.length) p.onSection(doc.id, currentOrd);
-  }, [currentOrd, doc, sections.length]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const loadMore = useCallback(
-    async (dir: "up" | "down") => {
-      if (!doc || loading.current) return;
-      if (dir === "down" && hi >= count - 1) return;
-      if (dir === "up" && lo <= 0) return;
-      loading.current = true;
-      const mine = place.current;
-      try {
-        if (dir === "down") {
-          const more = await api.getSections(doc.id, hi + 1, hi + LOAD_STEP);
-          if (mine !== place.current) return;
-          setSections((s) => [...s, ...more]);
-        } else {
-          const more = await api.getSections(doc.id, Math.max(0, lo - LOAD_STEP), lo - 1);
-          if (mine !== place.current) return;
-          prependAnchor.current = scrollRef.current?.scrollHeight ?? 0;
-          setSections((s) => [...more, ...s]);
-        }
-      } finally {
-        loading.current = false;
-      }
-    },
-    [doc, lo, hi, count],
-  );
-
-  const onScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    if (el.scrollTop + el.clientHeight > el.scrollHeight - 600) loadMore("down");
-    else if (el.scrollTop < 300) loadMore("up");
-    const secs = bodyRef.current?.querySelectorAll<HTMLElement>("section[data-ord]") ?? [];
-    let ord = currentOrd;
-    for (const s of Array.from(secs)) {
-      if (s.offsetTop - el.scrollTop <= 90) ord = Number(s.dataset.ord);
-      else break;
-    }
-    if (ord !== currentOrd) setCurrentOrd(ord);
-    // Reading progress: position within the whole document (written straight on the bar: it changes at every step).
-    const within = el.scrollHeight > el.clientHeight ? el.scrollTop / (el.scrollHeight - el.clientHeight) : 1;
-    if (barRef.current) barRef.current.style.transform = `scaleX(${count > 1 ? (lo + within * (hi - lo + 1)) / count : within})`;
+  // the chapters: the text's own parts, or those found in a book that is kept by pages
+  const found = useChapters(doc, toc, doc && !isPdf && pcPdf === undefined ? undefined : pdfUrl);
+  const chapters = useMemo(() => {
+    if (!found.length)
+      return toc
+        .filter((e, i) => !i || !goesOn(e.heading, toc[i - 1].heading))
+        .map((e, i) => ({ title: `${i + 1}. ${e.heading ?? doc?.title ?? ""}`, ord: e.ordinal, at: 0, level: 0 }));
+    // (what there is before the first one)
+    const first = found[0].ord === 0 && found[0].at < 0.01;
+    return first ? found : [{ title: t.rd.beginning, ord: 0, at: 0, level: 0 }, ...found];
+  }, [found, toc, doc?.title, t]);
+  const flowing = useMemo(() => flows(toc), [toc]);
+  const chapter = here ? chapterAt(chapters, here.aim.ord, here.aim.frac) : 0;
+  const goChapter = (i: number) => {
+    const c = chapters[Math.max(0, Math.min(i, chapters.length - 1))];
+    if (c) setSpot({ ordinal: c.ord, frac: c.at || undefined });
   };
-
   // hundreds of chapters in some books: written once
   const contents = useMemo(
     () =>
-      toc.map((e) => (
-        <option key={e.ordinal} value={e.ordinal}>
-          {e.ordinal + 1}. {e.heading ?? doc?.title}
+      chapters.map((c, i) => (
+        <option key={i} value={i}>
+          {"\u2003".repeat(c.level) + c.title}
         </option>
       )),
-    [toc, doc?.title],
+    [chapters],
   );
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "F3") {
-        e.preventDefault();
-        focusMark(markIdx.cur - 1 + (e.shiftKey ? -1 : 1));
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [focusMark, markIdx.cur]);
+  const lines = useLines(p.bookmarks, doc?.id ?? null);
+  const allLines = useMemo(() => [...lines.values()].flat(), [lines]);
 
+  const read = here && doc ? (here.end ? 1 : readUpTo(toc, here.ord, here.frac)) : 0;
+  // how many times it has moved since it was opened
+  const moved = useRef({ target, at: "", n: 0 });
+  const onHere = useCallback(
+    (h: Here) => {
+      setHere(h);
+      if (!doc) return;
+      // (the place is the letter one was left at, not the first of its page: or it would go back a little each time)
+      const { ord, c } = h.aim;
+      const m = moved.current;
+      if (m.target !== target) moved.current = { target, at: `${ord}:${c}`, n: 0 };
+      else if (m.at !== `${ord}:${c}`) (m.at = `${ord}:${c}`), m.n++;
+      const n = moved.current.n;
+      if (n > 3) setResumed(null);
+      p.onPlace(doc.id, { ordinal: ord, c });
+      // a word found or a bookmark, only looked at, does not take the place of where one is reading
+      const glance = target.terms.length > 0 || !!target.line || target.c !== undefined;
+      if (n > (glance ? 2 : 0)) keepPlace(doc.id, { o: ord, c, p: h.end ? 1 : readUpTo(toc, ord, h.aim.frac), t: Date.now() });
+    },
+    [doc, toc, target], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  // ---- all the screen
   useEffect(() => {
-    if (!menu && !where) return;
-    const close = () => (setMenu(false), setWhere(false));
+    document.documentElement.classList.toggle("reading-full", full);
+    // (the box to search, now hidden, does not keep the keys)
+    if (full) (document.activeElement as HTMLElement | null)?.blur();
+    getCurrentWindow().setFullscreen(full).catch(() => {});
+    if (!full) return;
+    return () => {
+      document.documentElement.classList.remove("reading-full");
+      getCurrentWindow().setFullscreen(false).catch(() => {});
+    };
+  }, [full]);
+  const shut = () => (setMenu(false), setWhere(false), setAa(false));
+
+  const goStart = () => (setResumed(null), setSpot({ ordinal: 0 }));
+  const onKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.altKey || e.metaKey) return;
+    if (e.key === "F11") return e.preventDefault(), shut(), setFull((f) => !f);
+    if (document.querySelector(".modal-backdrop, .ctx-menu")) return;
+    const on = document.activeElement as HTMLElement | null;
+    const typing = !!on && (/^(INPUT|TEXTAREA|SELECT)$/.test(on.tagName) || on.isContentEditable);
+    if (e.key === "F3") return e.preventDefault(), text.current?.hit(e.shiftKey ? -1 : 1);
+    if (e.key === "Escape") return menu || where || aa ? shut() : typing ? undefined : setFull(false);
+    if (typing || e.ctrlKey || view !== "text") return;
+    const turn = (d: 1 | -1) => (e.preventDefault(), text.current?.turn(d));
+    if (e.key === "PageDown" || (reading.pages && (e.key === "ArrowRight" || e.key === "ArrowDown"))) turn(1);
+    else if (e.key === "PageUp" || (reading.pages && (e.key === "ArrowLeft" || e.key === "ArrowUp"))) turn(-1);
+    else if (e.key === " " && !on?.closest("button, a, summary")) turn(e.shiftKey ? -1 : 1);
+    else if (e.key === "Home") (e.preventDefault(), goStart());
+    else if (e.key === "End" && count) (e.preventDefault(), setSpot({ ordinal: count - 1, frac: 1 }));
+  };
+  const onKeyNow = useRef(onKey);
+  onKeyNow.current = onKey;
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => onKeyNow.current(e);
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  }, []);
+
+  const someMenu = menu || where || aa;
+  useEffect(() => {
+    if (!someMenu) return;
+    const close = () => (setMenu(false), setWhere(false), setAa(false));
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
-  }, [menu, where]);
+  }, [someMenu]);
 
-  const onBodyClick = async (e: React.MouseEvent) => {
+  const onLink = async (e: React.MouseEvent) => {
     const a = (e.target as HTMLElement).closest("a");
     if (!a) return;
     e.preventDefault();
@@ -310,7 +293,7 @@ export function Reader(p: Props) {
       if (a.dataset.person) p.onPerson(Number(a.dataset.person));
       else if (wl) {
         const r = await api.resolveLink(wl);
-        if (r.kind === "doc") onOpenDoc(r.id, 0);
+        if (r.kind === "doc") onOpenDoc(r.id);
         else if (r.kind === "person") p.onPerson(r.id);
         else onToast(`? ${wl}`);
       } else {
@@ -322,7 +305,7 @@ export function Reader(p: Props) {
     }
   };
 
-  if (!doc) return <div className="reader" />;
+  if (!doc || !spot) return <div className="reader" />;
 
   const multi = count > 1;
   // the «Gaṇoddeśa» texts are always read with the markdown drawn (no #, **), with an ornament and calligraphy
@@ -334,22 +317,27 @@ export function Reader(p: Props) {
   const scroll = ["Lectures Gurudeva", "Anthology"].includes(doc.dir.split("/")[0]);
   // a book kept as text whose big PDF stayed in its folder (the Anthology): open that PDF
   const outsidePdf = !doc.original && /\.pdf$/i.test(doc.source ?? "") ? doc.source : null;
-  const style: ReaderStyle = gano || scroll ? "serif" : readerStyle;
+  const style: ReaderStyle = gano || scroll ? "plain" : p.readerStyle;
   // «Kindle» style (Whisper, 23-11-2026): the text on an e-reader screen, the book's title where the brand goes
   const kindle = style === "kindle";
-  const isPdf = !!doc.original?.toLowerCase().endsWith(".pdf");
-  // a PDF to look at: kept in the database, or its Calibre book on the PC (Whisper, 07-12-2026: «un ojo que me haga el switch»)
-  const pdfUrl = isPdf ? fileUrl("original", doc.id) : pcPdf ? srcPdfUrl(doc.id) : null;
+  // (a scroll is not read by pages)
+  const paged = reading.pages && !scroll;
   const home = p.libraryOf?.(doc) ?? null;
-  // the PDF opens on the page being read: the books are kept in pieces «pp. 397–400»
-  const atPage = /\bpp?\.\s*(\d+)/.exec(toc.find((e) => e.ordinal === currentOrd)?.heading ?? "")?.[1];
-  const pdfPage = atPage ? `#page=${atPage}` : "";
+  // the page of the paper book, for the books that are kept in pieces «pp. 397–400»; the PDF opens on it
+  const paper = here ? paperPage(toc, here.ord, here.frac) : null;
+  const pdfPage = paper ? `#page=${paper.page}` : "";
   const editSection = () => {
-    const s = sections.find((x) => x.ordinal === currentOrd) ?? sections[0];
-    if (s) p.onEdit(doc, s);
+    const ord = here?.aim.ord ?? spot.ordinal;
+    api.getSections(doc.id, ord, ord).then(([s]) => s && p.onEdit(doc, s), (e) => onToast(String(e)));
   };
+  /** the text and its PDF: back to the text, where it was */
+  const toggleOriginal = () => {
+    if (here) setSpot({ ordinal: here.aim.ord, c: here.aim.c });
+    setView(view === "original" ? "text" : "original");
+  };
+  const minutes = minutesFor(toc.reduce((n, e) => n + e.size, 0) * (1 - read));
   const guard = (f: () => Promise<unknown>) => () => {
-    setMenu(false);
+    shut();
     f().catch((e) => onToast(String(e)));
   };
   // «Abrir siempre como original»: for a PDF kept in the database or a Calibre book's PDF on the PC
@@ -360,31 +348,83 @@ export function Reader(p: Props) {
         await api.setDocTag(doc.id, ALWAYS_ORIGINAL, on);
         setDoc({ ...doc, tags: on ? [...doc.tags, ALWAYS_ORIGINAL] : doc.tags.filter((x) => x !== ALWAYS_ORIGINAL) });
         if (on) setView("original");
-        setMenu(false);
       })}
     >
       <FileImage size={15} /> {doc.tags.includes(ALWAYS_ORIGINAL) ? t.alwaysOriginalOff : t.alwaysOriginal}
     </button>
   );
 
-  return (
-    <div className={vraja ? "reader gano-view vraja-view" : gano ? "reader gano-view" : scroll ? "reader scroll-view" : kindle && view === "text" ? "reader kindle-view" : "reader"}>
-      {gano && view === "text" && <Mandala className="gano-mandala" />}
-      {view === "text" && <div className="read-progress" ref={barRef} style={{ transform: "scaleX(0)" }} />}
-      {/* the same «Back», always in sight at the bottom (Whisper, 16-11-2026: back to «Vaṁśa» after reading a verse) */}
-      {p.onBack && (
-        <button className="btn reader-back-float" onClick={p.onBack} title={t.goBack}>
-          <ArrowLeft size={16} /> {t.backToRecord}
-        </button>
+  const cls = [
+    "reader",
+    gano && "gano-view",
+    vraja && "vraja-view",
+    scroll && "scroll-view",
+    kindle && view === "text" && "kindle-view",
+    peek || someMenu ? "peek" : "",
+  ];
+  const pageText = (
+    <ReaderText
+      ref={text}
+      docId={doc.id}
+      count={count}
+      spot={spot}
+      terms={terms}
+      lines={lines}
+      names={p.names}
+      self={doc.personId}
+      paged={paged}
+      wide={!kindle || full}
+      source={style === "editor"}
+      look={`${style === "editor" ? "src-view" : style}${scroll ? " parchment" : ""}`}
+      fontSize={fontSize}
+      flowing={flowing}
+      before={scroll && <div className="parchment-roll top" aria-hidden />}
+      after={scroll && <div className="parchment-roll bottom" aria-hidden />}
+      empty={doc.size < 50 && <p className="muted no-text">{doc.original ? t.noTextHint : ""}</p>}
+      onHere={onHere}
+      onHits={setHits}
+      onLink={onLink}
+      onError={(e) => onToast(String(e))}
+    />
+  );
+  const foot = here && doc.size >= 50 && (
+    <div className="page-foot">
+      <i className="pf-line" style={{ transform: `scaleX(${read})` }} />
+      <span className="pf-chapter">{found.length > 0 ? (chapters[chapter]?.title ?? "") : multi && !flowing ? (toc[here.ord]?.heading ?? "") : ""}</span>
+      {resumed !== null && !here.start && (
+        <span className="resumed">
+          {t.rd.resumed(Math.round(resumed * 100))}
+          <button className="link-btn" onClick={goStart}>
+            {t.rd.toStart}
+          </button>
+          <button className="icon-btn" title={t.close} onClick={() => setResumed(null)}>
+            <X size={12} />
+          </button>
+        </span>
       )}
+      <span className="pf-where">
+        {[
+          paper ? t.rd.pageOf(paper.page, paper.of) : here.screen && here.screen.of > 1 ? t.rd.pageOf(here.screen.page + 1, here.screen.of) : "",
+          `${Math.round(read * 100)} %`,
+          here.end ? "" : t.rd.left(minutes),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </span>
+    </div>
+  );
+
+  return (
+    <div className={cls.filter(Boolean).join(" ")} onMouseMove={full ? (e) => setPeek((was) => e.clientY < (was ? 150 : 6)) : undefined}>
+      {gano && view === "text" && <Mandala className="gano-mandala" />}
       <header className="reader-head">
         <div className="reader-title">
-          {p.onBack && (
-            <button className="btn reader-back" onClick={p.onBack} title={t.goBack}>
-              <ArrowLeft size={15} /> {t.backToRecord}
-            </button>
-          )}
           <div className="meta">
+            {p.onBack && (
+              <button className="btn ghost small reader-back" onClick={p.onBack} title={t.goBack}>
+                <ArrowLeft size={14} /> {t.backToRecord}
+              </button>
+            )}
             <CollectionChip name={doc.collection} />
             {doc.person && doc.personId && (
               <button className="person-chip" onClick={() => p.onPerson(doc.personId!)} title={t.openPerson}>
@@ -407,12 +447,13 @@ export function Reader(p: Props) {
             </div>
           )}
         </div>
-        <div className="reader-tools">
+        {/* (a button that has been clicked does not keep the space bar, which turns the page) */}
+        <div className="reader-tools" onClick={(e) => e.detail > 0 && (document.activeElement as HTMLElement | null)?.blur()}>
           {pdfUrl && (
             <button
               className={`icon-btn ${view === "original" ? "on" : ""}`}
               title={view === "original" ? t.eyeText : t.eyePdf}
-              onClick={() => setView(view === "original" ? "text" : "original")}
+              onClick={toggleOriginal}
             >
               {view === "original" ? <BookOpenText size={18} /> : <Eye size={18} />}
             </button>
@@ -423,8 +464,8 @@ export function Reader(p: Props) {
               title={t.whereBook}
               onClick={(e) => {
                 e.stopPropagation();
-                setMenu(false);
-                setWhere((w) => !w);
+                shut();
+                setWhere(!where);
               }}
             >
               <LibraryBig size={18} />
@@ -459,16 +500,34 @@ export function Reader(p: Props) {
             )}
           </div>
           {view === "text" && (
-            <div className="tool-group">
-              <button className="icon-btn" title={t.fontSmaller} onClick={() => onFontSize(Math.max(13, fontSize - 1))}>
-                <span className="aa small">A</span>
+            <div className="menu-wrap">
+              <button
+                className={`icon-btn ${aa ? "on" : ""}`}
+                title={t.rd.aaHint}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  shut();
+                  setAa(!aa);
+                }}
+              >
+                <span className="aa-mark">Aa</span>
               </button>
-              <button className="icon-btn" title={t.fontLarger} onClick={() => onFontSize(Math.min(28, fontSize + 1))}>
-                <span className="aa">A</span>
-              </button>
+              {aa && <AaMenu t={t} fontSize={fontSize} onFontSize={onFontSize} style={style} onStyle={p.onReaderStyle} fixed={gano || scroll} />}
             </div>
           )}
-          <button className="icon-btn" title={t.addBookmark} onClick={() => p.onBookmark(doc.id, currentOrd)}>
+          {view === "text" && (
+            <button className={`icon-btn ${full ? "on" : ""}`} title={full ? t.rd.fullOff : t.rd.full} onClick={() => setFull(!full)}>
+              {full ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+            </button>
+          )}
+          <button
+            className="icon-btn"
+            title={t.addBookmark}
+            onClick={() => {
+              const w = text.current?.words();
+              p.onBookmark(doc.id, w?.ordinal ?? here?.ord ?? 0, w ? { quote: w.quote, nth: w.nth, colour: "" } : undefined);
+            }}
+          >
             <Star size={18} />
           </button>
           <button className="icon-btn" title={t.searchInDoc} onClick={() => p.onSearchInDoc(doc)}>
@@ -483,8 +542,8 @@ export function Reader(p: Props) {
               title={t.more}
               onClick={(e) => {
                 e.stopPropagation();
-                setWhere(false);
-                setMenu((m) => !m);
+                shut();
+                setMenu(!menu);
               }}
             >
               <MoreHorizontal size={18} />
@@ -525,20 +584,43 @@ export function Reader(p: Props) {
             )}
           </div>
         </div>
-        {multi && view === "text" && (
+        {view === "text" && (chapters.length > 1 || hits.total > 0) && (
           <div className="toc-row">
-            <button className="icon-btn" disabled={currentOrd <= 0} title={t.previous} onClick={() => jump(doc.id, currentOrd - 1)}>
-              <ChevronLeft size={18} />
-            </button>
-            <select value={currentOrd} onChange={(e) => jump(doc.id, Number(e.target.value))} title={t.contents}>
-              {contents}
-            </select>
-            <button className="icon-btn" disabled={currentOrd >= count - 1} title={t.next} onClick={() => jump(doc.id, currentOrd + 1)}>
-              <ChevronRight size={18} />
-            </button>
-            <span className="pill mono">
-              {currentOrd + 1} / {count}
-            </span>
+            {chapters.length > 1 && (
+              <>
+                <button className="icon-btn" disabled={chapter <= 0} title={t.rd.prevChapter} onClick={() => goChapter(chapter - 1)}>
+                  <ChevronLeft size={18} />
+                </button>
+                <select
+                  value={Math.max(0, chapter)}
+                  onChange={(e) => {
+                    goChapter(Number(e.target.value));
+                    // (the arrows turn the pages again)
+                    e.target.blur();
+                  }}
+                  title={t.contents}
+                >
+                  {contents}
+                </select>
+                <button className="icon-btn" disabled={chapter >= chapters.length - 1} title={t.rd.nextChapter} onClick={() => goChapter(chapter + 1)}>
+                  <ChevronRight size={18} />
+                </button>
+              </>
+            )}
+            {hits.total > 0 && (
+              <div className="hit-count">
+                <Search size={14} />
+                <button title={t.prevHit} onClick={() => text.current?.hit(-1)}>
+                  <ChevronUp size={16} />
+                </button>
+                <span>
+                  {hits.cur} / {hits.total}
+                </span>
+                <button title={t.nextHit} onClick={() => text.current?.hit(1)}>
+                  <ChevronDown size={16} />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </header>
@@ -546,38 +628,39 @@ export function Reader(p: Props) {
       {view === "original" ? (
         <iframe className="pdf-frame" src={(pdfUrl ?? fileUrl("original", doc.id)) + pdfPage} title={doc.original ?? doc.title} />
       ) : (
-        <div className={kindle ? "kindle-device" : "kindle-off"}>
-        <div className="reader-scroll" data-ctx="reader" ref={scrollRef} onScroll={onScroll}>
-          {scroll && <div className="parchment-roll top" aria-hidden />}
-          <div className={`reader-body ${style === "editor" ? "src-view" : style}${scroll ? " parchment" : ""}`} style={{ fontSize }} ref={bodyRef} onClick={onBodyClick}>
-            {doc.size < 50 && <p className="muted no-text">{doc.original ? t.noTextHint : ""}</p>}
-            {lo > 0 && <div className="more-hint">• • •</div>}
-            {sections.map((s) => (
-              <SectionView key={s.id} s={s} terms={terms} multi={multi} source={style === "editor"} names={p.names} self={doc.personId} />
-            ))}
-            {hi < count - 1 && <div className="more-hint">• • •</div>}
+        <div className={`reader-stage${paged ? " paged" : ""}`} ref={stage}>
+          {paged && (
+            <button className="page-arrow back" disabled={!!here?.start} title={t.rd.back} onClick={() => text.current?.turn(-1)}>
+              <ChevronLeft size={30} strokeWidth={1.5} />
+            </button>
+          )}
+          {/* (the same boxes in every style: the text stays where it is when the style changes) */}
+          <div className={kindle ? "kindle-device" : "no-device"}>
+            <div className="reader-screen">
+              {pageText}
+              {foot}
+            </div>
+            {kindle && (
+              <div className="kindle-brand" title={doc.title}>
+                {doc.title}
+              </div>
+            )}
           </div>
-          {scroll && <div className="parchment-roll bottom" aria-hidden />}
-        </div>
-        {kindle && (
-          <div className="kindle-brand" title={doc.title}>
-            {doc.title}
-          </div>
-        )}
-        </div>
-      )}
-
-      {view === "text" && markIdx.total > 0 && (
-        <div className="hit-pill">
-          <button title={t.prevHit} onClick={() => focusMark(markIdx.cur - 2)}>
-            <ChevronUp size={17} />
-          </button>
-          <span className="mono">
-            {markIdx.cur} / {markIdx.total}
-          </span>
-          <button title={t.nextHit} onClick={() => focusMark(markIdx.cur)}>
-            <ChevronDown size={17} />
-          </button>
+          {paged && (
+            <button className="page-arrow on" disabled={!!here?.end} title={t.rd.on} onClick={() => text.current?.turn(1)}>
+              <ChevronRight size={30} strokeWidth={1.5} />
+            </button>
+          )}
+          <SelectBar
+            t={t}
+            root={stage}
+            lines={allLines}
+            at={`${here?.ord}:${here?.c}`}
+            onAdd={(pieces, colour) => p.onUnderline(doc.id, pieces, colour)}
+            onChange={p.onLineChange}
+            onDelete={p.onLineDelete}
+            onCopy={p.onCopy}
+          />
         </div>
       )}
     </div>

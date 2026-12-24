@@ -171,7 +171,7 @@ export function Verses({ t, docs, onOpenDoc }: { t: T; docs: DocListItem[]; onOp
       {found && !found.length && !wide.length && !cards.length && !busy && <p className="muted">{t.versesNothing}</p>}
       {cards.map((c) => (
         <article key={`i${c.id}`} className="verse-card">
-          <div className="reader-body serif" dangerouslySetInnerHTML={{ __html: verseHtml(c.reference ?? "", c.best) }} />
+          <div className="reader-body" dangerouslySetInnerHTML={{ __html: verseHtml(c.reference ?? "", c.best) }} />
           <details className="verse-where">
             <summary className="small muted">{t.versesIn(c.docs)}</summary>
             {c.places.map((p) => (
@@ -185,7 +185,7 @@ export function Verses({ t, docs, onOpenDoc }: { t: T; docs: DocListItem[]; onOp
       ))}
       {found?.filter((f) => !cards.some((c) => c.places.some((p) => p.doc_id === f.docId && p.ordinal === f.ordinal))).map((f) => (
         <article key={`${f.docId}:${f.ordinal}`} className="verse-card">
-          <div className="reader-body serif" dangerouslySetInnerHTML={{ __html: renderMarkdown(f.text) }} />
+          <div className="reader-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(f.text) }} />
           <button className="link-btn small" onClick={() => onOpenDoc(f.docId, f.ordinal)}>
             <BookOpen size={13} /> {t.versesOpen}
           </button>

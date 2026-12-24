@@ -1,18 +1,11 @@
 /* ================================================================ Reader style «Kindle» (23-11-2026)
    The text on an e-reader: a dark bezel, a screen that follows the theme (light paper / black screen with soft white text,
-   like the dark mode of the device), justified Literata, a letter-spaced chapter heading with an ornament, a drop cap,
+   like the dark mode of the device), a letter-spaced chapter heading with an ornament, a drop cap,
    and the book's title, engraved, where the brand goes. */
-.kindle-off {
-  display: contents;
-}
 .reader.kindle-view {
   background: var(--bg);
 }
 .kindle-device {
-  --k-paper: #e6e5e0;
-  --k-ink: #1c1c1a;
-  --k-dim: rgba(28, 28, 26, 0.55);
-  flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -22,26 +15,6 @@
   border-radius: 30px;
   background: linear-gradient(160deg, #3a3e43, #25282c 60%, #1f2226);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 2px 0 rgba(255, 255, 255, 0.06);
-}
-:root[data-theme="dark"] .kindle-device {
-  --k-paper: #121315;
-  --k-ink: #d9d8d3;
-  --k-dim: rgba(217, 216, 211, 0.5);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .kindle-device {
-    --k-paper: #121315;
-    --k-ink: #d9d8d3;
-    --k-dim: rgba(217, 216, 211, 0.5);
-  }
-}
-.kindle-device .reader-scroll {
-  flex: 1;
-  min-height: 0;
-  border-radius: 5px;
-  background: var(--k-paper);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5), inset 0 3px 12px rgba(0, 0, 0, 0.22);
-  scrollbar-width: thin;
 }
 .kindle-brand {
   flex: none;
@@ -63,16 +36,13 @@
 :root .reader.kindle-view .reader-scroll > .reader-body.kindle {
   max-width: none;
   margin: 0;
-  padding: 36px 46px 70px;
+  padding: 36px var(--read-margin, 46px) 70px;
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+.reader-body.kindle {
   color: var(--k-ink);
-  font-family: var(--font-serif);
-  line-height: 1.7;
-  text-align: justify;
-  hyphens: auto;
-  -webkit-hyphens: auto;
 }
 .reader-body.kindle p {
   margin: 0;
@@ -86,20 +56,19 @@
 .reader-body.kindle h1,
 .reader-body.kindle h2,
 .reader-body.kindle h3 {
-  font-family: var(--font-serif);
   font-weight: 400;
   text-align: center;
   text-transform: uppercase;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.08em;
   color: var(--k-ink);
   margin: 1.6em 0 1.1em;
   border: 0;
 }
 .reader-body.kindle h1 {
-  font-size: 1.45em;
+  font-size: 1.3em;
 }
 .reader-body.kindle h2 {
-  font-size: 1.2em;
+  font-size: 1.12em;
 }
 .reader-body.kindle h3 {
   font-size: 1em;
@@ -118,7 +87,10 @@
 .reader-body.kindle h3 + p {
   text-indent: 0;
 }
-.reader-body.kindle .sec:first-child > p:first-of-type:not(.no-cap)::first-letter {
+.reader-body.kindle .sec.cap > p:first-of-type:not(.no-cap) {
+  text-indent: 0;
+}
+.reader-body.kindle .sec.cap > p:first-of-type:not(.no-cap)::first-letter {
   float: left;
   font-size: 3.7em;
   line-height: 0.82;
@@ -147,7 +119,7 @@
   color: var(--k-dim);
   letter-spacing: 0.5em;
 }
-.reader-body.kindle mark {
+.reader-body.kindle mark.hl:not(.current) {
   background: rgba(255, 200, 0, 0.35);
   color: inherit;
 }
@@ -168,16 +140,6 @@
     padding: 22px 20px 50px;
   }
 }
-/* the counter of found words goes to the side of the device, not over its engraved title */
-.reader.kindle-view .hit-pill {
-  left: auto;
-  right: 18px;
-  bottom: auto;
-  top: 50%;
-  transform: translateY(-50%);
-  flex-direction: column;
-}
-
 /* a book of the app without a cover: a generic one (the title on a book-like card), and a button to set the real picture */
 .lib-book-cover {
   position: relative;

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { CalendarDays, Clock, Database, Headphones, Library, MapPin, FileText, HardDrive, Sparkles, Star, Upload, UserRound, Users } from "lucide-react";
+import { BookOpenText, CalendarDays, Clock, Database, Headphones, Library, MapPin, FileText, HardDrive, Sparkles, Star, Upload, UserRound, Users, X } from "lucide-react";
 import { Bookmark, DocListItem, fileUrl, hueOf, isFavorite, PersonListItem, Place, SearchResult, Status } from "../api";
 import { Lang, T } from "../i18n";
 import { AnimatedNumber } from "./ui";
@@ -9,6 +9,7 @@ import { TodayYears } from "./TodayYears";
 import type { RailZone } from "./Rail";
 import { moveId, useReorder } from "./reorder";
 import { usePref } from "../prefs";
+import { NO_PLACES, Places, READING_PREF } from "../reading";
 
 const NO_ORDER: number[] = [];
 
@@ -87,6 +88,54 @@ function ofTheDay<X>(list: X[]): X | null {
   return list[(day * 7919) % list.length];
 }
 
+/** «Seguir leyendo»: the texts that were left half read, the last ones first; each opens where it was left */
+function GoOn({ t, docs, persons, onOpen }: { t: T; docs: DocListItem[]; persons: PersonListItem[]; onOpen: (docId: number) => void }) {
+  const [places, setPlaces] = usePref<Places>(READING_PREF, NO_PLACES);
+  const list = useMemo(() => {
+    const byId = new Map(docs.map((d) => [d.id, d]));
+    return Object.entries(places)
+      .flatMap(([id, at]) => (byId.has(+id) ? [{ d: byId.get(+id)!, at }] : []))
+      .sort((a, b) => b.at.t - a.at.t)
+      .slice(0, 4);
+  }, [places, docs]);
+  if (!list.length) return null;
+  const whose = (d: DocListItem) => persons.find((p) => p.id === d.personId)?.name ?? d.dir.split("/").pop() ?? "";
+  return (
+    <section>
+      <h2>
+        <BookOpenText size={14} /> {t.rd.goOn}
+      </h2>
+      <div className="go-on">
+        {list.map(({ d, at }) => (
+          <div key={d.id} className="go-on-card">
+            <button className="go-on-open" data-ctx="doc" data-id={d.id} onClick={() => onOpen(d.id)} title={d.title}>
+              <strong>{d.title}</strong>
+              {whose(d) !== d.title && <span className="muted small">{whose(d)}</span>}
+              <span className="go-on-read">
+                <i>
+                  <b style={{ width: `${Math.max(2, at.p * 100)}%` }} />
+                </i>
+                {Math.round(at.p * 100)} %
+              </span>
+            </button>
+            <button
+              className="icon-btn"
+              title={t.rd.goOnForget}
+              onClick={() => {
+                const rest = { ...places };
+                delete rest[d.id];
+                setPlaces(rest);
+              }}
+            >
+              <X size={13} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, onRecent, onBookmark, onImportDefaults, reload, places, onPlace, onCalendar, onClearRecent, docs, onOpenDoc, onAudio, onZone }: Props) {
   const empty = status !== null && status.docs === 0 && !status.busy;
   // something to discover each day: a record of the Guru Paramparā and a holy place
@@ -113,6 +162,9 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
   const favDrag = useReorder("fav", (from, onto) => {
     setFavOrder(moveId(favorites.map((f) => f.id), from, onto));
   });
+  // (what is half read is in «Seguir leyendo»)
+  const [halfRead] = usePref<Places>(READING_PREF, NO_PLACES);
+  const lately = recent.filter((r) => !r.docId || !halfRead[r.docId]).slice(0, 6);
   const firstLine = (s: string) => {
     const one = s.split("\n")[0].trim();
     return one.length > 220 ? one.slice(0, 220).replace(/\s+\S*$/, "") + "…" : one;
@@ -130,30 +182,10 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
             {/* the Paramparā Tree, Timeline and Panorama buttons went to the bar (Whisper, 17-11-2026) */}
           </div>
         </header>
-        {/* the five zones of the bar as doors (21-11-2026), each with what it holds */}
-        {!empty && (
-          <div className="zone-doors">
-            {(
-              [
-                ["people", Users, persons.length.toLocaleString(lang), t.zoneDoorPeople],
-                ["dhama", MapPin, places.length.toLocaleString(lang), t.zoneDoorDhama],
-                ["time", CalendarDays, new Date().toLocaleDateString(lang, { day: "numeric", month: "long" }), t.zoneDoorTime],
-                ["katha", Headphones, "", t.zoneDoorKatha],
-                ["library", Library, (status?.docs ?? docs.length).toLocaleString(lang), t.zoneDoorLibrary],
-              ] as [RailZone, typeof Users, string, string][]
-            ).map(([z, I, n, hint]) => (
-              <button key={z} className="zone-door" onClick={() => onZone(z)} title={hint}>
-                <I size={20} />
-                <span className="zone-door-name">{t.railZone[z]}</span>
-                {n && <span className="zone-door-n">{n}</span>}
-                <span className="zone-door-hint">{hint}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* going on where it was left: first of all (24-12-2026), records too */}
-        {recent.length > 0 && (
+        {/* today, and going on with what was being read: first of all (24-12-2026) */}
+        {!empty && <Calendar t={t} lang={lang} reload={reload} onPerson={onPerson} onOpen={onCalendar} />}
+        <GoOn t={t} docs={docs} persons={persons} onOpen={(id) => onOpenDoc(id)} />
+        {lately.length > 0 && (
           <section className="home-recent">
             <h2>
               <Clock size={14} /> {t.recent}
@@ -162,7 +194,7 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
               </button>
             </h2>
             <div className="mini-list">
-              {recent.slice(0, 6).map((r) =>
+              {lately.map((r) =>
                 r.personId ? (
                   <button key={`p${r.personId}`} data-ctx="person" data-id={r.personId} onClick={() => onRecent(r)} title={r.title}>
                     <UserRound size={13} />
@@ -179,8 +211,6 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
             </div>
           </section>
         )}
-
-        <LotusDivider />
 
         {empty && (
           <div className="empty-state">
@@ -271,9 +301,6 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
 
 
         <LotusDivider />
-        {!empty && <Calendar t={t} lang={lang} reload={reload} onPerson={onPerson} onOpen={onCalendar} />}
-
-        <LotusDivider />
         <div className="home-cols">
           {bookmarks.length > 0 && (
             <section>
@@ -284,8 +311,8 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
                 {bookmarks.slice(0, 8).map((b) => (
                   <button key={b.id} onClick={() => onBookmark(b)} disabled={!b.docId}>
                     <Star size={12} />
-                    <span>{b.title}</span>
-                    {b.note && <em>{b.note}</em>}
+                    <span>{b.colour ? `«${b.quote.replace(/\s+/g, " ")}»` : b.title}</span>
+                    <em>{b.note || (b.colour ? b.title : "")}</em>
                   </button>
                 ))}
               </div>
@@ -293,8 +320,27 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
           )}
         </div>
 
-
-
+        {/* the five zones of the bar as doors (21-11-2026), each with what it holds */}
+        {!empty && (
+          <div className="zone-doors">
+            {(
+              [
+                ["people", Users, persons.length.toLocaleString(lang), t.zoneDoorPeople],
+                ["dhama", MapPin, places.length.toLocaleString(lang), t.zoneDoorDhama],
+                ["time", CalendarDays, new Date().toLocaleDateString(lang, { day: "numeric", month: "long" }), t.zoneDoorTime],
+                ["katha", Headphones, "", t.zoneDoorKatha],
+                ["library", Library, (status?.docs ?? docs.length).toLocaleString(lang), t.zoneDoorLibrary],
+              ] as [RailZone, typeof Users, string, string][]
+            ).map(([z, I, n, hint]) => (
+              <button key={z} className="zone-door" onClick={() => onZone(z)} title={hint}>
+                <I size={20} />
+                <span className="zone-door-name">{t.railZone[z]}</span>
+                {n && <span className="zone-door-n">{n}</span>}
+                <span className="zone-door-hint">{hint}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

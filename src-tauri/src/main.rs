@@ -182,6 +182,11 @@ fn open_library(db_path: &Path) -> Result<(Connection, bool, bool), StartupProbl
         store::refresh_person_keys(&mut conn).map_err(other)?;
         db::set_meta(&conn, "keys_v2", "1")?;
     }
+    if db::get_meta(&conn, "pages_to_gallery")?.is_none() {
+        // one-time: scanned pages of text that stood as the portrait of a record go to its pictures
+        store::pages_to_gallery(&mut conn).map_err(other)?;
+        db::set_meta(&conn, "pages_to_gallery", "1")?;
+    }
     let _ = seed_parampara_once(&mut conn);
     Ok((conn, stale, first_run))
 }
@@ -619,6 +624,17 @@ async fn get_doc(state: State<'_, AppState>, id: i64) -> CmdResult<DocWithToc> {
     state.read(|c| Ok(DocWithToc { doc: search::get_doc(c, id).map_err(err)?, toc: search::get_toc(c, id).map_err(err)? }))
 }
 
+/// The chapters found for a book kept by pages (JSON; None: not looked for yet, or the text has changed since).
+#[tauri::command]
+async fn get_chapters(state: State<'_, AppState>, id: i64) -> CmdResult<Option<String>> {
+    state.read(|c| search::get_chapters(c, id).map_err(err))
+}
+
+#[tauri::command]
+async fn set_chapters(state: State<'_, AppState>, id: i64, list: String) -> CmdResult<()> {
+    search::set_chapters(&state.db(), id, &list).map_err(err)
+}
+
 /// The PDF on the PC a text came from (its Calibre book, or the PDF its source names), if it is there.
 #[tauri::command]
 async fn doc_source_pdf(state: State<'_, AppState>, id: i64) -> CmdResult<Option<String>> {
@@ -1025,14 +1041,14 @@ async fn list_bookmarks(state: State<'_, AppState>) -> CmdResult<Vec<search::Boo
 }
 
 #[tauri::command]
-async fn add_bookmark(state: State<'_, AppState>, doc_id: i64, ordinal: i64, note: String) -> CmdResult<i64> {
-    search::add_bookmark(&state.db(), doc_id, ordinal, &note).map_err(err)
+async fn add_bookmark(state: State<'_, AppState>, doc_id: i64, ordinal: i64, note: String, line: Option<search::Underline>) -> CmdResult<i64> {
+    search::add_bookmark(&state.db(), doc_id, ordinal, &note, &line.unwrap_or_default()).map_err(err)
 }
 
 #[tauri::command]
-async fn update_bookmark(state: State<'_, AppState>, id: i64, note: String) -> CmdResult<()> {
+async fn update_bookmark(state: State<'_, AppState>, id: i64, note: String, colour: Option<String>) -> CmdResult<()> {
     let conn = state.db();
-    conn.execute("UPDATE bookmarks SET note = ?1 WHERE id = ?2", rusqlite::params![note, id])
+    conn.execute("UPDATE bookmarks SET note = ?1, colour = COALESCE(?3, colour) WHERE id = ?2", rusqlite::params![note, id, colour])
         .map(|_| ())
         .map_err(err)
 }
@@ -1872,6 +1888,8 @@ fn main() {
             restore_doc,
             list_trash,
             purge_docs,
+            get_chapters,
+            set_chapters,
             list_bookmarks,
             add_bookmark,
             update_bookmark,

@@ -2,6 +2,10 @@ import { marked } from "marked";
 import DOMPurify from "dompurify";
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|bmp|webp|svg|avif)$/i;
+// A `word` is not code in these books: it is a quotation mark that lost its pair, or a leftover of the OCR (24-12-2026: 179
+// texts showed whole lines in another letter). The fenced blocks (```) stay.
+marked.use({ tokenizer: { codespan: () => undefined } });
+
 /** "Name#ficha-12": a link to record 12 made by hand («Enlazar con una ficha»). */
 export const FICHA = /#ficha-(\d+)\s*$/;
 
@@ -57,6 +61,9 @@ export function renderMarkdown(src: string): string {
       if (id) return `<a class="person-link" data-person="${id}">${esc(label)}</a>`;
       return `<a data-wikilink="${esc(target.trim())}">${esc(label)}</a>`;
     })
+    // `so` → ‘so’; a lone one is an opening quote (not those of a fenced block)
+    .replace(/(^|[^`])`([^`\n]+)`(?!`)/g, "$1‘$2’")
+    .replace(/(^|[^`])`(?!`)/g, "$1‘")
     // #tags
     .replace(/(^|[\s(])#(\p{L}[\p{L}\p{N}_/-]*)/gmu, (_m, pre: string, tag: string) => `${pre}<span class="tag">#${tag}</span>`);
 

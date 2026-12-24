@@ -438,13 +438,14 @@ svg.satellite .map-dot {
 }
 /* ---- Home: today in one line, things of the day */
 .calendar.compact .cal-today {
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .calendar.compact .cal-events {
-  flex: 1;
+  grid-column: 1;
 }
 .calendar.compact .cal-open {
-  margin-left: auto;
+  grid-area: 1 / 2 / span 2;
 }
 .of-day {
   display: grid;

@@ -111,7 +111,6 @@ export function StatusBar({
         </button>
       </span>
     )}
-    <span className="muted">{status ? `${Math.round(status.dbSize / 1048576)} MB` : ""}</span>
   </footer>
   );
 }

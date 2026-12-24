@@ -25,7 +25,9 @@ use std::path::Path;
 ///    may be 'family' (the note says how: son, wife…). Empty for old files.
 /// 10: + place_images (more pictures of a place) and place_texts (texts
 ///    written for a place, besides its «about»); created empty on open.
-pub const DATA_VERSION: u32 = 10;
+/// 11: + bookmarks.quote / .colour / .nth (what is underlined in a text: the words, the colour, and which time they
+///     come in that part) and doc_chapters (the chapters found for a book kept by pages; it can be made again).
+pub const DATA_VERSION: u32 = 11;
 /// Bump when the folding rules or the FTS layout change: the search tables
 /// are rebuilt from `sections` / `docs` / `persons` (no data is lost).
 pub const FTS_VERSION: &str = "1";
@@ -102,7 +104,18 @@ CREATE TABLE IF NOT EXISTS bookmarks(
     title TEXT NOT NULL,
     heading TEXT,
     note TEXT NOT NULL DEFAULT '',
-    created TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    quote TEXT NOT NULL DEFAULT '', -- the words underlined ('' = only a bookmark) (format 11)
+    colour TEXT NOT NULL DEFAULT '',-- yellow, green, blue, pink (format 11)
+    nth INTEGER NOT NULL DEFAULT 0  -- which time those words come in the part, from 0 (format 11)
+);
+
+-- the chapters of a book that is kept by pages («pp. 73–78»), found in its PDF or in its text (format 11): JSON.
+-- `modified` is the text's own then: written again since, they are looked for again
+CREATE TABLE IF NOT EXISTS doc_chapters(
+    doc_id INTEGER PRIMARY KEY,
+    modified TEXT NOT NULL,
+    list TEXT NOT NULL
 );
 
 -- picture chosen by the user for a record (format 2)
@@ -304,13 +317,16 @@ fn init_schema(conn: &Connection) -> rusqlite::Result<bool> {
     if !has_kind {
         conn.execute_batch("ALTER TABLE person_tree ADD COLUMN kind TEXT NOT NULL DEFAULT 'diksa';")?;
     }
-    // format 9: group, note and «disputed» on the lines of the tree
+    // format 9: group, note and «disputed» on the lines of the tree; format 11: what is underlined
     for (table, col, def) in [
         ("person_tree", "grp", "TEXT NOT NULL DEFAULT ''"),
         ("person_tree", "note", "TEXT NOT NULL DEFAULT ''"),
         ("person_tree", "disputed", "INTEGER NOT NULL DEFAULT 0"),
         ("person_links", "note", "TEXT NOT NULL DEFAULT ''"),
         ("person_links", "disputed", "INTEGER NOT NULL DEFAULT 0"),
+        ("bookmarks", "quote", "TEXT NOT NULL DEFAULT ''"),
+        ("bookmarks", "colour", "TEXT NOT NULL DEFAULT ''"),
+        ("bookmarks", "nth", "INTEGER NOT NULL DEFAULT 0"),
     ] {
         let has: bool =
             conn.query_row(&format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = '{col}'"), [], |r| r.get(0))?;
@@ -435,7 +451,24 @@ mod tests {
             let n: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0)).unwrap();
             assert_eq!(n, 0);
         }
-        assert_eq!(get_meta(&conn, "data").unwrap().as_deref(), Some("10"));
+        assert_eq!(get_meta(&conn, "data").unwrap().as_deref(), Some(DATA_VERSION.to_string().as_str()));
+    }
+
+    #[test]
+    fn format_10_bookmarks_can_be_underlined() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO meta VALUES('data', '10');
+             CREATE TABLE bookmarks(id INTEGER PRIMARY KEY, doc_id INTEGER NOT NULL, ordinal INTEGER NOT NULL, title TEXT NOT NULL,
+                heading TEXT, note TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT (datetime('now', 'localtime')));
+             INSERT INTO bookmarks(doc_id, ordinal, title, note) VALUES(7, 2, 'Un libro', 'mi nota');",
+        )
+        .unwrap();
+        init(&conn).unwrap();
+        let (note, quote, nth): (String, String, i64) =
+            conn.query_row("SELECT note, quote, nth FROM bookmarks", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        assert_eq!((note.as_str(), quote.as_str(), nth), ("mi nota", "", 0));
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM doc_chapters", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
     }
 
     #[test]

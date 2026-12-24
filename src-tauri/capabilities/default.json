@@ -8,6 +8,7 @@
   "permissions": [
     "core:default",
     "core:window:allow-show",
+    "core:window:allow-set-fullscreen",
     "dialog:default",
     "updater:default",
     "process:allow-restart"

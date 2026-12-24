@@ -7,22 +7,11 @@
   min-width: 0;
   background: var(--surface);
 }
-.read-progress {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--accent-grad);
-  transform-origin: left;
-  z-index: 3;
-  transition: transform 0.15s linear;
-}
 .reader-head {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 8px 12px;
-  padding: 18px 24px 12px;
+  padding: 12px 24px 9px;
   border-bottom: 1px solid var(--border);
   animation: fade 0.3s;
 }
@@ -30,8 +19,8 @@
   min-width: 0;
 }
 .reader-title h1 {
-  margin: 6px 0 0;
-  font-size: 23px;
+  margin: 4px 0 0;
+  font-size: 21px;
   font-weight: 650;
   line-height: 1.22;
   letter-spacing: -0.015em;
@@ -152,19 +141,13 @@
 .reader-body {
   max-width: 760px;
   margin: 0 auto;
-  padding: 26px 40px 120px;
-  line-height: 1.75;
+  padding: 26px var(--read-margin, 40px) 120px;
+  font-family: var(--font-text);
+  /* (the typewriter letter joins «->», «!=»… in one sign) */
+  font-variant-ligatures: none;
+  line-height: var(--read-line, 1.7);
   overflow-wrap: break-word;
   color: var(--text);
-}
-.reader-body.enter {
-  animation: rise 0.35s var(--ease);
-}
-.reader-body.serif {
-  font-family: var(--font-serif);
-}
-.reader-body.sans {
-  font-family: var(--font-ui);
 }
 /* "Editor" style: markdown as written, like VS Code */
 .reader-body.src-view {
@@ -173,9 +156,6 @@
   --md-bullet: #0451a5;
   --md-dim: #8a8177;
   max-width: 980px;
-  font-family: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
-  font-size: 0.9em;
-  line-height: 1.6;
 }
 :root[data-theme="dark"] .reader-body.src-view {
   --md-head: #569cd6;
@@ -540,9 +520,6 @@
 .reader-body.src-view .tag {
   color: var(--md-head);
 }
-.font-editor {
-  font-family: "Cascadia Code", Consolas, monospace;
-}
 .reader-body .sec.multi {
   padding-bottom: 14px;
   margin-bottom: 22px;
@@ -626,48 +603,6 @@
   padding: 12px;
   opacity: 0.6;
 }
-.hit-pill {
-  position: absolute;
-  left: 50%;
-  bottom: 22px;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 99px;
-  background: var(--panel);
-  backdrop-filter: blur(16px) saturate(1.5);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-lg);
-  animation: pop 0.3s var(--ease);
-  z-index: 4;
-}
-.hit-pill span {
-  padding: 0 8px;
-  font-weight: 600;
-  font-size: 12.5px;
-  color: var(--accent-text);
-}
-.hit-pill button {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 0;
-  background: var(--accent-grad);
-  color: #fff;
-  cursor: pointer;
-  transition: transform 0.12s var(--ease), filter 0.15s;
-}
-.hit-pill button:hover {
-  filter: brightness(1.1);
-}
-.hit-pill button:active {
-  transform: scale(0.9);
-}
-
 /* ================================================================ status bar */
 .statusbar {
   display: flex;

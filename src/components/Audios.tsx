@@ -11,7 +11,9 @@ import { Lang, T } from "../i18n";
 import { LectureGrid } from "./LectureGrid";
 import { anthologyVolumes, ANTHOLOGY, formatLecDate } from "./Anthology";
 import { foldName } from "./Sidebar";
-import { ReaderStyle, SectionView } from "./Reader";
+import type { ReaderStyle } from "./Reader";
+import { SectionView } from "./reader/SectionView";
+import { letterSize } from "../reading";
 import { clock, player, savedPosition, Track, usePlayer } from "../audioPlayer";
 import { templeMandalaUrl } from "./TempleMandala";
 import { audioKey, setAudioData, updateAudio, updateLists, useAudioData, useAudioLists } from "../audioData";
@@ -1683,11 +1685,11 @@ function WrittenText({ doc, ord, reload, onTime, jumpLabel, bg, readerStyle, fon
     };
   }, [doc, ord, reload]);
   if (!secs) return null;
-  // with a background, always as a book (the markdown drawn, in the serif letter); without one, as the reader is set
+  // with a background, always with the markdown drawn; without one, as the reader is set
   const plain = bg === "none";
   const source = plain && readerStyle === "editor";
-  const cls = plain ? (source ? "src-view" : readerStyle) : bg === "parchment" ? "serif parchment" : "serif au-temple";
-  const style = { fontSize, ...(bg === "mandala" ? { "--au-mandala": templeMandalaUrl(0.2), "--au-mandala-dark": templeMandalaUrl(0.13) } : {}) } as CSSProperties;
+  const cls = plain ? (source ? "src-view" : readerStyle) : bg === "parchment" ? "plain parchment" : "plain au-temple";
+  const style = { fontSize: letterSize(fontSize), ...(bg === "mandala" ? { "--au-mandala": templeMandalaUrl(0.2), "--au-mandala-dark": templeMandalaUrl(0.13) } : {}) } as CSSProperties;
   return (
     <div
       ref={box}

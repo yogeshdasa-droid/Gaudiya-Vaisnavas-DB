@@ -74,6 +74,15 @@ export function setPref(name: string, value: unknown) {
   saving = saving.then(() => api.setPref(name, text)).catch((e) => failed(e));
 }
 
+/** A value as it is now (after `loadPrefs`). */
+export function prefNow<T>(name: string, fallback: T): T {
+  try {
+    return values[name] === undefined ? fallback : (JSON.parse(values[name]) as T);
+  } catch {
+    return fallback;
+  }
+}
+
 const subscribe = (f: () => void) => {
   subs.add(f);
   void loadPrefs();

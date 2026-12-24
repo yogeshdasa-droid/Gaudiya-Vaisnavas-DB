@@ -319,7 +319,7 @@
   box-shadow: none;
 }
 .person-view .ency .inline-doc .reader-body.book {
-  font-size: 17px;
+  font-size: calc(17px * var(--read-scale, 1));
 }
 /* «See all (124)» under the folded disciples; the notes opened above the text */
 .person-view .ency .disc-more {
@@ -744,18 +744,29 @@
 .lib-text audio[data-attach].missing {
   display: none;
 }
-/* the record's «Library» button, in orange so that it is seen (Whisper, 13-11-2026) */
-.btn.lib-btn,
+/* the four buttons above the record's photo («Gaṇoddeśa», «Vraja-Nitya-līlā», «Imágenes», «Biblioteca»): each had its own
+   full colour since 13-11-2026; since 24-12-2026 they are like the others, with that colour in the icon */
+:root[data-skin="fluent"] :is(.btn.lib-btn, .btn.gallery-btn, .btn.gano-btn, .btn.vraja-btn),
 .person-view .ency .person-actions .btn.lib-btn:not(.ghost) {
-  background: #e8731c;
-  border-color: #e8731c;
-  color: #fff;
+  background: var(--card-inner);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
 }
-.btn.lib-btn:hover,
-.person-view .ency .person-actions .btn.lib-btn:not(.ghost):hover {
-  background: #f08a35;
-  border-color: #f08a35;
-  color: #fff;
+:root[data-skin="fluent"] :is(.btn.lib-btn, .btn.gallery-btn, .btn.gano-btn, .btn.vraja-btn):hover {
+  background: var(--selected);
+  filter: none;
+}
+.btn.lib-btn svg {
+  color: #ee7d28;
+}
+.btn.gallery-btn svg {
+  color: #e25c92;
+}
+.btn.gano-btn svg {
+  color: #9a78e0;
+}
+.btn.vraja-btn svg {
+  color: #4f97de;
 }
 /* the filter by title, at the end of the tabs; «See all N» under a folder cut short */
 .lib-filter {
@@ -1090,9 +1101,8 @@
 
 /* «Volver» at the top of a text: back to the record (or wherever it was opened from) */
 .reader-back {
-  margin-bottom: 8px;
-  padding: 3px 10px;
-  font-size: 13px;
+  padding: 3px 11px 3px 8px;
+  font-size: 12.5px;
 }
 /* the texts of a record can be dragged into another order (the order used to join them) */
 .text-card.can-drag {
@@ -1160,21 +1170,6 @@
   flex-shrink: 0;
 }
 
-/* «Imágenes» above the record's photo: pink, as full as the orange «Biblioteca» */
-.btn.gallery-btn {
-  background: #d6457e;
-  border-color: #d6457e;
-  color: #fff;
-}
-.btn.gallery-btn:hover {
-  background: #e25c92;
-  border-color: #e25c92;
-  color: #fff;
-}
-.btn.gallery-btn .pill {
-  background: rgba(255, 255, 255, 0.25);
-  color: #fff;
-}
 
 /* the favourites on the home page can be dragged into another order */
 .fav-card[data-reorder] {
@@ -1236,19 +1231,6 @@
   font-size: 1.15em;
 }
 
-/* «Gaṇoddeśa» above the record's photo (15-11-2026): who the person is in Kṛṣṇa-līlā; violet, beside the pink
-   «Imágenes» and the orange «Biblioteca» */
-.btn.gano-btn {
-  background: #7b4fc9;
-  border-color: #7b4fc9;
-  color: #fff;
-}
-.btn.gano-btn:hover {
-  background: #8f66d8;
-  border-color: #8f66d8;
-  color: #fff;
-}
-
 /* ================================================================ the «Gaṇoddeśa» texts (15-11-2026)
    Always with the markdown drawn (no #, **), a faint rosette of our own (Mandala.tsx) coming in from the left — half
    of it outside — and the title and headings in calligraphy. */
@@ -1305,10 +1287,8 @@
 .gano-view .reader-body h1,
 .gano-view .reader-body h2,
 .gano-view .reader-body h3 {
-  font-family: "Cormorant Garamond", var(--font-serif), serif;
-  font-style: italic;
   font-weight: 600;
-  font-size: 1.55em;
+  font-size: 1.25em;
   letter-spacing: 0;
   text-align: center;
   color: #6a45b0;
@@ -1341,7 +1321,7 @@
   font-style: italic;
 }
 /* the text without its card, so the ornament shows through; its own «# title» is already the big one above */
-.reader.gano-view .reader-scroll > .reader-body.serif {
+.reader.gano-view .reader-scroll > .reader-body {
   background: transparent;
   border-color: transparent;
 }
@@ -1379,16 +1359,6 @@
 
 /* «Vraja-Nitya-līlā» (15-11-2026, Whisper): the pastimes of the person in Vraja from the Gopāla-campū and the
    Ujjvala-nīlamaṇi-kiraṇa — a blue button under the violet «Gaṇoddeśa», and its texts read like those, in blue */
-.btn.vraja-btn {
-  background: #2f6fb8;
-  border-color: #2f6fb8;
-  color: #fff;
-}
-.btn.vraja-btn:hover {
-  background: #4384cc;
-  border-color: #4384cc;
-  color: #fff;
-}
 .vraja-view .gano-mandala {
   color: #6f8fb5;
 }

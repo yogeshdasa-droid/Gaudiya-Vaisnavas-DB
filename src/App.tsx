@@ -72,6 +72,7 @@ import {
   Joined,
   Sort,
   Status,
+  Underline,
   TreePlace,
   TreeKind,
 } from "./api";
@@ -87,7 +88,8 @@ import { EditDialog, GuruDialog, LinkNameDialog, MoveTextDialog, NameSpot, Relat
 import { PlaceView } from "./components/PlaceView";
 import { Home, RecentDoc } from "./components/Home";
 import { EMPTY_FILTERS, Filters, hasFilter, Results } from "./components/Results";
-import { Reader, ReaderStyle, ReaderTarget } from "./components/Reader";
+import { Reader, ReaderStyle, ReaderTarget, tidyStyle } from "./components/Reader";
+import type { Colour, Piece } from "./components/reader/SelectBar";
 import type { TitleFont } from "./components/Settings";
 import { lotusMiniUrl, templeMandalaUrl } from "./components/TempleMandala";
 import { PersonView } from "./components/PersonView";
@@ -151,7 +153,8 @@ export default function App() {
   const [theme, setTheme] = usePersisted<Theme>("theme", "system");
   // 0.11.3: only the Windows 11 style is left (Whisper: "VS Code" and "Classic" out)
   const skin = "fluent";
-  const [readerStyle, setReaderStyle] = usePersisted<ReaderStyle>("readerStyle", "kindle");
+  const [savedStyle, setReaderStyle] = usePersisted<string>("readerStyle", "kindle");
+  const readerStyle: ReaderStyle = tidyStyle(savedStyle);
   const [fontSize, setFontSize] = usePersisted("fontSize", 18);
   // the lotus decorations in the corners (15-11-2026); Ajustes › General can turn them off
   const [lotus, setLotus] = usePersisted("lotus", true);
@@ -302,7 +305,7 @@ export default function App() {
   const fwdStack = useRef<Main[]>([]);
   const prevMain = useRef<Main>(main);
   const travelling = useRef(false);
-  const readingOrd = useRef(new Map<number, number>()); // docId → section being read
+  const readingAt = useRef(new Map<number, { ordinal: number; c: number }>()); // docId → the part and the letter being read
   const [, setNavTick] = useState(0);
   const samePlace = (a: Main, b: Main) =>
     a.kind === b.kind &&
@@ -314,7 +317,7 @@ export default function App() {
           ? a.url === (b as typeof a).url
           : true);
   const withPosition = (m: Main): Main =>
-    m.kind === "doc" ? { ...m, target: { ...m.target, ordinal: readingOrd.current.get(m.target.docId) ?? m.target.ordinal } } : m;
+    m.kind === "doc" ? { ...m, target: { ...m.target, ...readingAt.current.get(m.target.docId), line: undefined, resume: false } } : m;
   useEffect(() => {
     const prev = prevMain.current;
     prevMain.current = main;
@@ -602,9 +605,14 @@ export default function App() {
     [hits, query, result, remember],
   );
 
-  // `terms`: words to light and go to (a verse opened from «Vaṁśa»: «SB 1.9.13»)
-  const openDoc = useCallback((docId: number, ordinal = 0, terms: Term[] = []) => {
-    setMain({ kind: "doc", target: { docId, ordinal, terms, nonce: Date.now() } });
+  // `terms`: words to light and go to (a verse opened from «Vaṁśa»: «SB 1.9.13»). Without a part: where it was left.
+  const openDoc = useCallback((docId: number, ordinal?: number, terms: Term[] = []) => {
+    setMain({ kind: "doc", target: { docId, ordinal: ordinal ?? 0, terms, resume: ordinal === undefined && !terms.length, nonce: Date.now() } });
+  }, []);
+  // a bookmark: the very words it was put on
+  const openBookmark = useCallback((b: Bookmark) => {
+    if (b.docId === null) return;
+    setMain({ kind: "doc", target: { docId: b.docId, ordinal: b.ordinal, terms: [], line: b.quote ? { quote: b.quote, nth: b.nth } : undefined, nonce: Date.now() } });
   }, []);
   const { fold: foldSide, byHand: sideByHand } = useSidePanel({
     page: main.kind,
@@ -719,13 +727,26 @@ export default function App() {
   };
 
   // ---- actions
-  const onBookmark = async (docId: number, ordinal: number) => {
+  const readBookmarks = () => api.listBookmarks().then(setBookmarks);
+  const onBookmark = async (docId: number, ordinal: number, line?: Underline) => {
     try {
-      await api.addBookmark(docId, ordinal, "");
-      setBookmarks(await api.listBookmarks());
+      await api.addBookmark(docId, ordinal, "", line);
+      await readBookmarks();
       showToast(t.bookmarkAdded);
     } catch (e) {
       fail(e);
+    }
+  };
+  /** underlines what is selected in the reader (one line for each part of the text it is in); the number of the first */
+  const underline = async (docId: number, pieces: Piece[], colour: Colour): Promise<number | null> => {
+    try {
+      let first: number | null = null;
+      for (const x of pieces) first ??= await api.addBookmark(docId, x.ordinal, "", { quote: x.quote, nth: x.nth, colour });
+      await readBookmarks();
+      return first;
+    } catch (e) {
+      fail(e);
+      return null;
     }
   };
 
@@ -1124,7 +1145,8 @@ export default function App() {
           ...at,
           title: b.title,
           items: [
-            { label: t.open, icon: FolderOpen, disabled: !b.docId, onClick: () => b.docId && openDoc(b.docId, b.ordinal) },
+            { label: t.open, icon: FolderOpen, disabled: !b.docId, onClick: () => openBookmark(b) },
+            { label: t.copy, icon: Copy, disabled: !b.quote, onClick: () => copyText(b.quote) },
             "sep",
             { label: t.deleteBookmark, icon: Trash2, danger: true, onClick: () => api.deleteBookmark(b.id).then(() => api.listBookmarks().then(setBookmarks)) },
           ],
@@ -1229,13 +1251,11 @@ export default function App() {
         inputRef={searchRef}
       />
 
-      {lotus && (
-        <>
-          {/* only the top one since 16-11-2026 (Whisper: the lotus of adornment in one place) */}
-          <div className="lotus-deco tr" aria-hidden="true">
-            <LotusMandala />
-          </div>
-        </>
+      {/* one, at the top (16-11-2026), and only on Home (24-12-2026): elsewhere it was behind the buttons */}
+      {lotus && main.kind === "home" && (
+        <div className="lotus-deco tr" aria-hidden="true">
+          <LotusMandala />
+        </div>
       )}
       <main className="panes" style={panesStyle}>
         {sideOpen && (
@@ -1266,6 +1286,7 @@ export default function App() {
               onDoc={openDoc}
               onImport={() => pickImport()}
               bookmarks={bookmarks}
+              onBookmark={openBookmark}
               onBookmarkNote={(id, note) => api.updateBookmark(id, note).then(() => api.listBookmarks().then(setBookmarks))}
               onBookmarkDelete={(id) => api.deleteBookmark(id).then(() => api.listBookmarks().then(setBookmarks))}
               history={history}
@@ -1324,16 +1345,22 @@ export default function App() {
             readerStyle={readerStyle}
             names={nameIndex}
             onFontSize={setFontSize}
+            onReaderStyle={setReaderStyle}
             onOpenDoc={openDoc}
             onPerson={openPerson}
             onBack={backStack.current.length ? () => travel("back") : undefined}
             onLoaded={onDocLoaded}
-            onSection={(docId, ord) => readingOrd.current.set(docId, ord)}
+            onPlace={(docId, at) => readingAt.current.set(docId, at)}
             onSearchInDoc={(doc) => {
               setFilters((f) => ({ ...f, doc: { id: doc.id, title: doc.title } }));
               searchRef.current?.focus();
             }}
             onBookmark={onBookmark}
+            bookmarks={bookmarks}
+            onUnderline={underline}
+            onLineChange={(id, note, colour) => api.updateBookmark(id, note, colour).then(readBookmarks).catch(fail)}
+            onLineDelete={(id) => api.deleteBookmark(id).then(readBookmarks).catch(fail)}
+            onCopy={copyText}
             onEdit={(doc, section) => setDialog({ kind: "edit", doc, section })}
             onTrash={(doc) => setDialog({ kind: "trash", doc })}
             onVersions={(doc) => setDialog({ kind: "versions", what: "doc", target: doc.id, label: doc.title })}
@@ -1370,7 +1397,7 @@ export default function App() {
             onFindMentions={findMentions}
             docs={docs}
             onAudio={(rel) => setMain({ kind: "audios", focus: { rel, n: Date.now() } })}
-            onOpenLecture={(d, o) => openDoc(d, o ?? 0)}
+            onOpenLecture={openDoc}
             onSearchIn={searchInPerson}
             onEditDoc={(docId, ord) => editSectionOf(docId, ord ?? 0)}
             onNewFromText={(docId, fragment, notes, source) =>
@@ -1431,7 +1458,7 @@ export default function App() {
             onCollection={(name) => setFilters({ ...EMPTY_FILTERS, collections: [name] })}
             onPerson={openPerson}
             onRecent={(r) => (r.personId ? openPerson(r.personId) : r.docId && openDoc(r.docId))}
-            onBookmark={(b) => b.docId && openDoc(b.docId, b.ordinal)}
+            onBookmark={openBookmark}
             onImportDefaults={importDefaults}
             reload={dataTick}
             places={places}
@@ -1439,7 +1466,7 @@ export default function App() {
             onCalendar={() => setMain({ kind: "calendar" })}
             onClearRecent={() => setRecent([])}
             docs={docs}
-            onOpenDoc={(d, o) => openDoc(d, o ?? 0)}
+            onOpenDoc={openDoc}
             onAudio={(rel) => setMain({ kind: "audios", focus: { rel, n: Date.now() } })}
             onZone={(z) => {
               if (z === "time") return setMain({ kind: "calendar" });
@@ -1498,7 +1525,7 @@ export default function App() {
                     t={t}
                     lang={lang}
                     docs={docs}
-                    onOpenDoc={(d, o) => openDoc(d, o ?? 0)}
+                    onOpenDoc={openDoc}
                     onAudio={(rel) => setMain({ kind: "audios", focus: { rel, n: Date.now() } })}
                     onVideo={(rel) => setMain({ kind: "videos", focus: { rel, n: Date.now() } })}
                     onTab={openKatha}
@@ -1521,7 +1548,7 @@ export default function App() {
                       return id;
                     }}
                     onEditText={editSectionOf}
-                    focus={main.focus} onOpenDoc={(d, o) => openDoc(d, o ?? 0)} onToast={showToast}
+                    focus={main.focus} onOpenDoc={openDoc} onToast={showToast}
                     places={places}
                     onPlace={openPlace}
                   />
@@ -1529,7 +1556,7 @@ export default function App() {
                     </div>
             </div>
           )}
-          {main.kind === "verses" && <Verses t={t} docs={docs} onOpenDoc={(d, o) => openDoc(d, o)} />}
+          {main.kind === "verses" && <Verses t={t} docs={docs} onOpenDoc={openDoc} />}
           {main.kind === "calendar" && <Calendar t={t} lang={lang} reload={dataTick} onPerson={openPerson} page />}
           {main.kind === "tree" && <TreeView t={t} lang={lang} persons={persons} onPerson={openPerson} marks={marks} onMark={cycleMark} focus={main.focus} ppFocus={main.pp} />}
         </ViewGuard>
@@ -1694,7 +1721,10 @@ export default function App() {
             if (main.kind === "person") reloadPerson();
             // a transcription written from «Audios»: stay on the recording's page
             else if (main.kind === "audios" || main.kind === "videos") void 0;
-            else setMain({ kind: "doc", target: { docId, ordinal, terms: target?.terms ?? [], nonce: Date.now() } });
+            else {
+              const was = readingAt.current.get(docId);
+              setMain({ kind: "doc", target: { docId, ordinal, c: was?.ordinal === ordinal ? was.c : undefined, terms: target?.terms ?? [], nonce: Date.now() } });
+            }
             refreshAll();
           }}
         />

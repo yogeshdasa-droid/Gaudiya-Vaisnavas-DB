@@ -199,7 +199,7 @@ export function Anthology({ t, lang, docs, onOpenDoc }: Props) {
       {!filtering && (
         <div className="anth-grid">
           {(vols ?? []).map((v) => (
-            <button key={v.id} className="anth-book" onClick={() => onOpenDoc(v.id, 0)} title={v.title}>
+            <button key={v.id} className="anth-book" onClick={() => onOpenDoc(v.id)} title={v.title}>
               <img src={fileUrl("cover", v.id)} alt="" loading="lazy" />
               <span className="anth-vol">{t.anthVol(v.vol)}</span>
               <span className="anth-sub">{v.title.replace(/^Anthology Vol-\d+\s*·?\s*/, "")}</span>
