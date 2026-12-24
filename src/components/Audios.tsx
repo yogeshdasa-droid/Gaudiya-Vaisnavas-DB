@@ -17,7 +17,7 @@ import { SectionView } from "./reader/SectionView";
 import { letterSize, useReading } from "../reading";
 import { clock, player, savedPosition, Track, useNow, usePlayer } from "../audioPlayer";
 import { forgetLeft, useLefts } from "../positions";
-import { groupInfo, LANG_ORDER, MEDIA, MediaKind, partOf, Rec, toRec, withClearTitle, withoutPart, thumbKey } from "./audios/names";
+import { groupInfo, LANG_ORDER, MEDIA, MediaKind, lecturesOf, Rec, toRec, withClearTitle, withoutPart, thumbKey } from "./audios/names";
 import { Continue, halfWay, partDone, Progress } from "./audios/Continue";
 import { PlayButton } from "./audios/PlayButton";
 import { Transport, useMediaKeys, useMenu } from "./audios/Transport";
@@ -395,22 +395,7 @@ export function Audios({ kind = "audio", t: words0, lang, docs, readerStyle, onR
   };
   const all = useMemo(() => everything.filter((r) => seen(r.lang, eyes)), [everything, eyes]);
   // the parts of each lecture (in their order), for each recording that has them
-  const partsOf = useMemo(() => {
-    const by = new Map<string, { r: Rec; ord: number }[]>();
-    for (const r of everything) {
-      const x = partOf(r.name, r.origin);
-      if (!x) continue;
-      if (!by.has(x.key)) by.set(x.key, []);
-      by.get(x.key)!.push({ r, ord: x.ord });
-    }
-    const of = new Map<string, { key: string; parts: Rec[] }>();
-    for (const [key, v] of by) {
-      if (v.length < 2) continue;
-      const parts = v.sort((a, b) => a.ord - b.ord || a.r.name.localeCompare(b.r.name)).map((x) => x.r);
-      for (const r of parts) of.set(r.rel, { key, parts });
-    }
-    return of;
-  }, [everything]);
+  const partsOf = useMemo(() => lecturesOf(everything), [everything]);
   const words = foldName(f.words).split(" ").filter(Boolean);
   // the own lists; the one shown, and where each of its recordings goes
   const lists = useAudioLists();
@@ -675,7 +660,7 @@ export function Audios({ kind = "audio", t: words0, lang, docs, readerStyle, onR
           />
           <button className="au-row-main" onClick={() => setSel(next.rel)}>
             <span className="au-row-title">
-              {first.raw !== undefined ? first.title : withoutPart(first.title)}
+              {first.raw !== undefined || partsOf.get(first.rel)?.bare ? first.title : withoutPart(first.title)}
               {parts.some((r) => textOf(r)) && <LotusMark className="au-has-text" title={A.withText} />}
             </span>
             <span className="au-row-meta">

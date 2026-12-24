@@ -196,7 +196,7 @@ export function readName(name: string, origin: string): Pick<Rec, "date" | "year
     }
     if (/^(usa|uk)$/i.test(tw[0] ?? "") && tw.length > 1) tw.shift();
   }
-  t = tw.join(" ").replace(/^[\s\-–,.:;]+|[\s\-–,:;]+$/g, "");
+  t = tw.join(" ").replace(COPY, "").replace(/^[\s\-–,.:;]+|[\s\-–,:;]+$/g, "").replace(/(\d)\.$/, "$1");
   if (t && !/[a-z]/.test(t)) t = t.toLowerCase().replace(/(^|[\s(“"])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
   return { date, year, part, place, title: t || base };
 }
@@ -224,47 +224,97 @@ export function toRec(e: LibEntry, kind: MediaKind = "audio"): Rec {
 // ------------------------------------------------------------------ parts of one lecture
 
 /** «P1/P2», «Part 3a/3b», «pt01», «Tape 2», «T11A/T11B», «side_b2», «ISK67A/ISK67B», «Bhisma Stuti-1/-2» (Whisper,
- *  18-11-2026): the name without that mark, in the same folder it came from, is the lecture; `ord` orders its parts.
- *  Only a lecture with two parts or more counts (551 of them, 1.145 recordings, on 18-11-2026). */
-const MARK = /(?:^|[\s_\-.(])(?:part|pt|p|tape|t)[\s_\-.]*(\d{1,3})([a-d])?(?=$|[\s_\-.)])/gi;
+ *  18-11-2026) and, since 25-12-2026, a letter alone («CHAP 21 A/B», «Tape 6 A»), the side in the number of the cassette
+ *  («ISK10A Jaiva Dharma…») and «…CO/…CO2»: the name without that mark, in the same folder it came from, is the lecture;
+ *  `ord` orders its parts. Only a lecture with two parts or more counts (`lecturesOf`). */
+const MARK = /(?:^|[\s_\-.(])(?:part|pt|p|tape|t)[\s_\-.]*(\d{1,3})(?:([a-d])|[\s_]+([a-d])(?=$))?(?=$|[\s_\-.)])/gi;
 const SIDE = /(?:^|[\s_\-.])side[\s_\-]*([a-d])(\d)?(?=$|[\s_\-.])/i;
+/** the number of a cassette with its side, at the start: «ISK10A Sept 1990 Jaiva Dharma…» */
+const CASSETTE = /^([a-z]{2,8}[\s_-]?\d{1,3})([a-d])(?=[\s_]+\S)/i;
+/** what the copies made from the cassettes say at the end of their names */
+const COPY = /[\s_]*org digi$/i;
 const letterIx = (l?: string) => (l ? "abcd".indexOf(l.toLowerCase()) + 1 : 0);
-export function partOf(name: string, origin: string): { key: string; ord: number } | null {
-  const base = name.replace(/\.[^.]+$/, "").trim();
-  let key: string;
-  let ord: number;
-  let m: RegExpMatchArray | null;
+
+/** Where the mark of the part is in a name, and which part it says. */
+function markIn(s: string): { from: number; to: number; ord: number } | null {
+  const tape = s.match(CASSETTE);
+  if (tape) return { from: tape[1].length, to: tape[0].length, ord: letterIx(tape[2]) };
+  const side = s.match(SIDE);
+  if (side) return { from: side.index!, to: side.index! + side[0].length, ord: letterIx(side[1]) * 100 + +(side[2] || 0) };
   let last: RegExpExecArray | null = null;
   let x: RegExpExecArray | null;
   MARK.lastIndex = 0;
-  while ((x = MARK.exec(base))) last = x;
-  const side = base.match(SIDE);
-  if (side) {
-    key = base.slice(0, side.index) + "#" + base.slice(side.index! + side[0].length);
-    ord = letterIx(side[1]) * 100 + +(side[2] || 0);
-  } else if (last) {
-    key = base.slice(0, last.index) + "#" + base.slice(last.index + last[0].length);
-    ord = +last[1] * 10 + letterIx(last[2]);
-  } else if ((m = base.match(/^(.*?\d)([a-d])$/i))) {
-    key = m[1] + "#";
-    ord = letterIx(m[2]);
-  } else if ((m = base.match(/^(.*?\D)[\s_\-]+(\d{1,2})$/))) {
-    key = m[1] + "#";
-    ord = +m[2] * 10;
-  } else return null;
-  return { key: `${origin}|${key}`.toLowerCase().replace(/\s+/g, " "), ord };
+  while ((x = MARK.exec(s))) last = x;
+  if (last) return { from: last.index, to: last.index + last[0].length, ord: +last[1] * 10 + letterIx(last[2] ?? last[3]) };
+  let m = s.match(/^(.*?\d)([a-d])$/i) ?? s.match(/^(.*[^\s_.])[\s_.]+([a-d])$/i);
+  if (m) return { from: m[1].length, to: s.length, ord: letterIx(m[2]) };
+  if ((m = s.match(/^(.*?\D)[\s_\-]+(\d{1,2})$/))) return { from: m[1].length, to: s.length, ord: +m[2] * 10 };
+  return null;
+}
+const baseOf = (name: string) => name.replace(/\.[^.]+$/, "").trim();
+const keyFor = (origin: string, s: string) => `${origin}|${s}`.toLowerCase().replace(/\s+/g, " ");
+/** the two sides of a cassette ended up in different working folders («DUPLICATES», «remastertest») */
+const folderOf = (base: string, origin: string) => (COPY.test(base) ? "org digi" : origin);
+
+export function partOf(name: string, origin: string): { key: string; ord: number } | null {
+  const whole = baseOf(name);
+  const base = whole.replace(COPY, "");
+  const m = markIn(base);
+  if (!m) return null;
+  let rest = base.slice(m.to);
+  // (each side says its own chapter after the number of the cassette, or its letter again: «ISK3A … A»)
+  if (CASSETTE.test(base)) rest = rest.replace(/( _25\d{2,4}) .*$/, "$1").replace(/[\s_]+[a-d]$/i, "");
+  return { key: keyFor(folderOf(whole, origin), base.slice(0, m.from) + "#" + rest), ord: m.ord };
+}
+
+export interface Lecture<R> {
+  key: string;
+  parts: R[];
+  /** the name of the first part has no mark: its title is the lecture's as it is («Chap 40») */
+  bare: boolean;
+}
+/** The lectures in parts: for each recording that is one of them, all its parts in their order. A first part often says
+ *  nothing: «CHAP 40» goes with «CHAP 40 B», and «…33_CO» with «…33_CO2». */
+export function lecturesOf<R extends Pick<Rec, "rel" | "name" | "origin">>(recs: R[]): Map<string, Lecture<R>> {
+  const by = new Map<string, { r: R; ord: number }[]>();
+  const put = (key: string, r: R, ord: number) => {
+    if (!by.has(key)) by.set(key, []);
+    by.get(key)!.push({ r, ord });
+  };
+  const own = new Map<string, string>();
+  for (const r of recs) {
+    const x = partOf(r.name, r.origin);
+    const two = x ? null : baseOf(r.name).match(/^(.*[a-z])([2-9])$/i);
+    const key = x?.key ?? (two && keyFor(r.origin, two[1] + "#"));
+    if (!key) continue;
+    put(key, r, x ? x.ord : +two![2]);
+    own.set(r.rel, key);
+  }
+  // the first parts that do not say so
+  const first = new Set([...by].filter(([, v]) => v.every((x) => x.ord > 1 && x.ord < 10)).map(([k]) => k));
+  for (const r of recs) {
+    const mine = own.get(r.rel);
+    if (mine && by.get(mine)!.length > 1) continue;
+    const whole = baseOf(r.name);
+    const key = keyFor(folderOf(whole, r.origin), whole.replace(COPY, "").replace(/[\s_.]+$/, "") + "#");
+    if (first.has(key) && key !== mine) put(key, r, 1);
+  }
+  const of = new Map<string, Lecture<R>>();
+  for (const [key, v] of by) {
+    if (v.length < 2) continue;
+    const parts = v.sort((a, b) => a.ord - b.ord || a.r.name.length - b.r.name.length || a.r.name.localeCompare(b.r.name)).map((x) => x.r);
+    const lecture = { key, parts, bare: own.get(parts[0].rel) !== key };
+    for (const r of parts) of.set(r.rel, lecture);
+  }
+  return of;
 }
 
 /** The title of a lecture in parts: its first part's, without the mark of the part («Raya Ramananda Tape6 P1» → «Raya
  *  Ramananda Tape6»); as it is if nothing else is left. */
 export function withoutPart(title: string): string {
-  let last: RegExpExecArray | null = null;
-  let x: RegExpExecArray | null;
-  MARK.lastIndex = 0;
-  while ((x = MARK.exec(title))) last = x;
-  const side = title.match(SIDE);
-  const m = title.match(/^(.*?\d)[a-d]$/i) ?? title.match(/^(.*?\D)[\s_\-]+\d{1,2}$/);
-  const cut = side ? title.replace(SIDE, " ") : last ? title.slice(0, last.index) + " " + title.slice(last.index + last[0].length) : m ? m[1] : title;
+  const m = markIn(title);
+  let cut = m ? title.slice(0, m.from) + " " + title.slice(m.to) : title;
+  if (CASSETTE.test(title)) cut = cut.replace(/[\s_]+[a-d]$/i, "");
   return cut.replace(/\s+/g, " ").replace(/^[\s\-–,.:;]+|[\s\-–,:;(]+$/g, "") || title;
 }
 

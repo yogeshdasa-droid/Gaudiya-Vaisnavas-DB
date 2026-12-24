@@ -53,9 +53,6 @@
 .lin-none {
   padding: 6px 8px;
 }
-.lin-bar {
-  margin-top: 4px;
-}
 .lin-steps {
   display: inline-flex;
   align-items: center;
@@ -86,6 +83,11 @@
 .lin-body .tree-canvas {
   min-height: 420px;
   cursor: grab;
+  scrollbar-gutter: stable;
+}
+.lin-body .tree-canvas > svg {
+  display: block;
+  margin: 0 auto;
 }
 .lin-body .tree-canvas.panning {
   cursor: grabbing;
@@ -96,24 +98,113 @@
     grid-template-columns: 1fr;
   }
 }
+/* the boxes and lines are quiet: gold only for the person in the middle, the steps of a paramparā and what is under
+   the pointer (24-12-2026) */
+:where(.lin-body) .tree-link {
+  stroke: color-mix(in srgb, var(--text) 48%, var(--surface));
+}
+.lin-body .tree-link.strong {
+  stroke-width: 2.2;
+}
+.lin-node > rect,
+.lin-list > rect {
+  stroke: color-mix(in srgb, var(--text) 26%, var(--surface));
+}
+.lin-node:hover > rect {
+  stroke: var(--accent);
+}
+/* the Paramparā Tree with the same boxes */
+.lin-opts .tree-mix {
+  margin: 0;
+  font-size: 13px;
+}
+.lin-opts .tree-mix input[type="range"] {
+  width: 130px;
+}
+.lin-opts .tree-dir button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lin-body .tree-canvas > svg.from-left {
+  margin: 0;
+}
+.lin-list .tree-list-title {
+  fill: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.lin-body .tree-group rect {
+  fill: color-mix(in srgb, var(--text) 4%, transparent);
+  stroke: color-mix(in srgb, var(--text) 18%, transparent);
+}
+.lin-body .tree-group text {
+  fill: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.lin-node.lit > rect {
+  stroke: #f5c542;
+}
+/* the generations: a thin bar on the left, as long as their rows, with their number */
 .lin-gen {
   fill: var(--muted);
   font-size: 12px;
   font-weight: 600;
 }
+.lin-gen rect {
+  fill: var(--border-strong);
+}
 .lin-gen.self {
   fill: var(--accent-text);
 }
-.lin-node text.lin-sub {
+.lin-gen.self rect {
+  fill: var(--accent);
+}
+/* the boxes of the drawings of people: photo, and the «+12» / «−» that opens or folds a person */
+.box-photo circle {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.box-photo image {
+  clip-path: circle(50%);
+}
+.box-plus {
+  cursor: pointer;
+}
+.box-plus .plus-box.plus-box.plus-box {
+  fill: var(--panel-solid);
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-dasharray: none;
+  animation: none;
+}
+.box-plus .plus-n.plus-n.plus-n {
+  fill: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.box-plus:hover .plus-box.plus-box.plus-box {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.box-plus:hover .plus-n.plus-n.plus-n {
+  fill: #1a1a1a;
+}
+.lin-node.lin-node.tree-node text.lin-sub {
   fill: var(--muted);
   font-size: 11px;
 }
-.lin-node.lit-self rect {
+.lin-node.lit-self > rect {
+  stroke: var(--accent);
   fill: color-mix(in srgb, var(--accent) 22%, var(--surface));
   stroke-width: 2.4;
 }
 /* a person whose place under the guru drawn above is disputed */
-.lin-node.doubtful rect {
+.lin-node.doubtful > rect {
   stroke-dasharray: 7 4;
 }
 .lin-note {
@@ -186,9 +277,6 @@
 .lin-doubt {
   color: var(--saffron);
   font-weight: 600;
-}
-.lin-count {
-  margin-top: 10px;
 }
 
 /* a view that failed to draw (ViewGuard) */

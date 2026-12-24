@@ -1624,17 +1624,6 @@ h2 .h2-action {
   cursor: grabbing;
   user-select: none;
 }
-.tree-zoom {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin-top: 10px;
-}
-.tree-zoom .link-btn {
-  min-width: 58px;
-  font-variant-numeric: tabular-nums;
-}
 .tree-canvas {
   overflow: auto;
   padding: 10px;
@@ -1760,20 +1749,6 @@ h2 .h2-action {
   50% {
     stroke-width: 6;
   }
-}
-.tree-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.tree-bar .seg button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.tree-legend {
-  margin-top: 2px;
 }
 .tree-mix {
   display: flex;

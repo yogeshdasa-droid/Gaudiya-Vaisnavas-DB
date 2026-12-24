@@ -407,29 +407,11 @@
 }
 
 /* Paramparās in «Linaje» and lit in the Paramparā Tree (13-11-2026) */
-.lin-pp {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin: 8px 0 6px;
-}
-.lin-pp label,
-.tree-pp {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-}
-.lin-pp select,
-.tree-pp select {
-  max-width: 320px;
-}
 .lin-pp-about {
   max-width: 900px;
   margin: 0 0 8px;
 }
-.tree-node.lin-node.pp-step rect {
+.tree-node.lin-node.pp-step > rect {
   stroke: var(--accent);
   stroke-width: 1.8;
 }

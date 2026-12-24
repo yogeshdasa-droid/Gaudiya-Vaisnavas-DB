@@ -8,7 +8,7 @@ import { splitNotes } from "../notesLinks";
 import { foldName, foldWord } from "../fold";
 
 export { foldName };
-import { arrange, TreeLine } from "./TreeView";
+import { arrange, TreeLine } from "./treeBranches";
 import { possibleRepeats } from "./Review";
 import { Lang, T } from "../i18n";
 

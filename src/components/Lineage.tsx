@@ -1,17 +1,19 @@
 // «Linaje» (Whisper, 11-11-2026): the paramparā of one person as an interactive graph — up to 5 generations of
 // gurus above and up to 10 of disciples below, with the doubtful lines (disputed: long dashes and «?») and the
 // notes of each line numbered in a margin, as the hagiographies tell them. Click a box: the lineage of that person;
-// double click: its ficha. Laid out by dagre (top to bottom), like the Paramparā Tree.
+// double click: its ficha; «+»: the gurus or disciples of that person, there and then. It always fits in the width of
+// the window, in rows (lineageGraph.ts, rowLayout.ts; 24-12-2026).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleHelp, GitFork, Maximize, Network, Search, UserRound, X, ZoomIn, ZoomOut } from "lucide-react";
+import { GitFork, Network, UserRound } from "lucide-react";
 import { isSpouse, PersonListItem } from "../api";
-import { H, LineageLine, lineageGraph, relations, ROW, W } from "./lineageGraph";
+import { BoxName, BoxPhoto, BoxPlus, boxMeasure } from "./boxes";
+import { lineWords, LIST_PHOTO, PHOTO } from "./boxText";
+import { LineageLine, lineageGraph, NOTHING_OPENED, Opened, W } from "./lineageGraph";
 import { paramparaById, PARAMPARAS, RelKind } from "./paramparas";
 import { Lang, T } from "../i18n";
-import { foldName } from "./Sidebar";
-
-const ZOOM_MIN = 0.15;
-const ZOOM_MAX = 2.5;
+import { HelpDot } from "./HelpDot";
+import { PersonSearch } from "./PersonSearch";
+import { useDrawing, useSteady, ZoomBar } from "./useDrawing";
 
 function stored(key: string, def: number, min: number, max: number): number {
   try {
@@ -29,12 +31,21 @@ function store(key: string, v: string) {
   }
 }
 
+/** Who is being looked at: a person, or a whole paramparā. */
+export interface LineagePlace {
+  id: number | null;
+  pp: string | null;
+}
+// what was opened by hand in each lineage, while the app is open: going back finds it as it was
+const openedAt = new Map<string, Opened>();
+
 export function Lineage({
   t,
   lang,
   persons,
   onPerson,
   focus,
+  onPlace,
   onTreePp,
 }: {
   t: T;
@@ -43,8 +54,10 @@ export function Lineage({
   onPerson: (id: number) => void;
   /** «Resaltar en el árbol»: the Paramparā Tree with that paramparā lit */
   onTreePp: (id: string) => void;
-  /** «Ver linaje» from a ficha: that person; n: a new request */
-  focus?: { id: number; n: number };
+  /** «Ver linaje» from a ficha, or a step back: that person or paramparā; n: a new request */
+  focus?: LineagePlace & { n: number };
+  /** someone else is being looked at: the back arrow returns to the one before */
+  onPlace: (at: LineagePlace) => void;
 }) {
   const byId = useMemo(() => new Map(persons.map((p) => [p.id, p])), [persons]);
   const [center, setCenterState] = useState<number | null>(() => {
@@ -65,23 +78,31 @@ export function Lineage({
   });
   const pp = paramparaById(ppId);
   const ppSteps = pp ? pp.steps.filter((s) => byId.has(s.id)).length : 0;
-  const setPp = (id: string | null) => {
+  const showPp = (id: string | null) => {
+    if (id === ppId) return;
     setPpIdState(id);
     store("bio.lineagePp", id ?? "");
     const p = paramparaById(id);
     if (p) setDown(p.down);
   };
-  /** one person in the middle again (a click on a box, a search) */
-  const toPerson = (id: number) => {
-    if (ppId) setPp(null);
-    setCenter(id);
+  const setPp = (id: string | null) => {
+    showPp(id);
+    onPlace({ id: center, pp: id });
   };
-  const focusDone = useRef(0);
+  /** one person in the middle (a click on a box, a search) */
+  const toPerson = (id: number) => {
+    showPp(null);
+    setCenter(id);
+    onPlace({ id, pp: null });
+  };
+  const focusDone = useRef(-1);
   useEffect(() => {
-    if (focus && focusDone.current !== focus.n) {
-      focusDone.current = focus.n;
-      toPerson(focus.id);
-    }
+    // opened from the menu: the last one looked at
+    if (!focus) return onPlace({ id: center, pp: ppId });
+    if (focusDone.current === focus.n) return;
+    focusDone.current = focus.n;
+    showPp(focus.pp);
+    if (focus.id !== null) setCenter(focus.id);
   }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
   const [up, setUpState] = useState(() => stored("bio.lineageUp", 3, 0, 5));
   const [down, setDownState] = useState(() => stored("bio.lineageDown", 3, 0, 10));
@@ -109,123 +130,58 @@ export function Lineage({
     (centerP.family.length > 0 || persons.some((p) => p.family.some((f) => f.relative === centerP.id)));
   const withFamily = showFamily || autoFamily;
 
-  // ---- the search box: the records whose name or other names have all the words typed
-  const [query, setQuery] = useState("");
-  const [listOpen, setListOpen] = useState(false);
-  // how many gurus and disciples each record has: the best known first in the list
-  const degree = useMemo(() => {
-    const d = new Map<number, number>();
-    for (const r of relations(persons)) {
-      d.set(r.from, (d.get(r.from) ?? 0) + 1);
-      d.set(r.to, (d.get(r.to) ?? 0) + 1);
-    }
-    return d;
-  }, [persons]);
-  const matches = useMemo(() => {
-    const words = foldName(query).split(" ").filter(Boolean);
-    if (!words.length) return [];
-    const scored: { p: PersonListItem; s: number }[] = [];
-    for (const p of persons) {
-      const name = ` ${foldName(p.name)}`;
-      const all = `${name} ${foldName(p.aka)}`;
-      if (!words.every((w) => all.includes(` ${w}`))) continue;
-      // in the name first, in the tree first, then the ones with most relations, shorter names first
-      const rel = Math.min(degree.get(p.id) ?? 0, 99);
-      scored.push({ p, s: (words.every((w) => name.includes(` ${w}`)) ? 0 : 4) + (p.tree ? 0 : 2) + (99 - rel) / 100 + p.name.length / 10000 });
-    }
-    return scored.sort((a, b) => a.s - b.s).slice(0, 14).map((x) => x.p);
-  }, [query, persons, degree]);
-  const pick = (id: number) => {
-    toPerson(id);
-    setQuery("");
-    setListOpen(false);
+  // ---- the graph: gurus up to `up` generations, disciples down to `down`, and what has been opened with the «+»
+  const placeKey = ppId ?? String(center);
+  const [openedNow, setOpenedNow] = useState({ key: "", of: NOTHING_OPENED });
+  const opened = openedNow.key === placeKey ? openedNow.of : (openedAt.get(placeKey) ?? NOTHING_OPENED);
+  const setOpened = (of: Opened) => {
+    openedAt.set(placeKey, of);
+    setOpenedNow({ key: placeKey, of });
   };
-
-  // ---- the graph: gurus up to `up` generations, disciples down to `down`
+  // whether there is a drawing is known before it is made: the canvas gives the width to make it for
+  const [ready, setReady] = useState(false);
+  const { canvas, zoom, setZoom, pan, room, goTo, fit } = useDrawing("bio.lineageSize", ready);
   const graph = useMemo(
-    () => lineageGraph({ persons, byId, center, up, down, line, pp, ppSteps, withFamily }),
-    [center, persons, byId, up, down, line, pp, ppSteps, withFamily],
+    () => lineageGraph({ persons, byId, center, up, down, line, pp, ppSteps, withFamily, opened, width: room, measure: boxMeasure }),
+    [center, persons, byId, up, down, line, pp, ppSteps, withFamily, opened, room],
   );
 
-  // ---- zoom and moving around (as in the Paramparā Tree)
-  const canvas = useRef<HTMLDivElement>(null);
-  const [zoom, setZoomState] = useState(() => stored("bio.lineageZoom", 1, ZOOM_MIN, ZOOM_MAX));
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
-  const setZoom = (z: number, cx?: number, cy?: number) => {
-    const el = canvas.current;
-    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
-    const old = zoomRef.current;
-    if (!el || next === old) return;
-    const px = cx ?? el.clientWidth / 2;
-    const py = cy ?? el.clientHeight / 2;
-    const [x, y] = [(el.scrollLeft + px) / old, (el.scrollTop + py) / old];
-    zoomRef.current = next;
-    setZoomState(next);
-    store("bio.lineageZoom", String(next));
-    requestAnimationFrame(() => {
-      el.scrollLeft = x * next - px;
-      el.scrollTop = y * next - py;
-    });
+  const drawn = graph !== null && (graph.nodes.length > 1 || graph.lists.length > 0 || !!pp || graph.hiddenUp.size + graph.hiddenDown.size > 0);
+  useEffect(() => setReady(drawn), [drawn]);
+  const whereIs = (id: number) => {
+    const n = graph?.nodes.find((n) => n.id === id);
+    if (n) return { x: n.x, y: n.y };
+    const l = graph?.lists.find((l) => l.items.includes(id));
+    return l && { x: l.x, y: l.y + l.names.find((n) => n.id === id)!.y };
   };
-  useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
-      e.preventDefault();
-      const r = el.getBoundingClientRect();
-      setZoom(zoomRef.current * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top);
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  });
-  const pan = (e: React.MouseEvent) => {
-    const el = canvas.current;
-    if (!el || e.button !== 0 || (e.target as Element).closest(".tree-node, .lin-note")) return;
-    e.preventDefault();
-    const [sx, sy, l, t0] = [e.clientX, e.clientY, el.scrollLeft, el.scrollTop];
-    el.classList.add("panning");
-    const move = (m: MouseEvent) => {
-      el.scrollLeft = l - (m.clientX - sx);
-      el.scrollTop = t0 - (m.clientY - sy);
-    };
-    const stop = () => {
-      el.classList.remove("panning");
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", stop);
-    };
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", stop);
+  const hold = useSteady(canvas, zoom, whereIs, graph);
+  const toggle = (id: number, side: "up" | "down", open: boolean) => {
+    hold(id);
+    const [mine, shut] = [new Set(opened[side]), new Set(opened.shut)];
+    if (open) (mine.add(id), side === "down" && shut.delete(id));
+    else {
+      mine.delete(id);
+      if (side === "down") shut.add(id);
+    }
+    setOpened({ ...opened, [side]: mine, shut });
   };
-  // a new person: the person in the middle of the view
+  // a new person: in the middle of the view (a little above: there are more people below)
   useEffect(() => {
-    const el = canvas.current;
-    const me = pp ? graph?.nodes.find((n) => n.gen === 1) : graph?.nodes.find((n) => n.gen === 0);
-    if (!el || !me) return;
-    requestAnimationFrame(() => {
-      el.scrollLeft = (me.x + W / 2 + 10) * zoomRef.current - el.clientWidth / 2;
-      el.scrollTop = (me.y + H / 2 + 10) * zoomRef.current - el.clientHeight / 2;
-    });
+    const me = pp ? graph?.nodes.find((n) => n.gen === 1) : graph?.nodes.find((n) => n.id === center);
+    if (me) goTo({ ...me, w: W }, pp ? 0.12 : 0.4);
   }, [center, ppId, graph === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [hot, setHot] = useState<number | null>(null); // a note lit from the margin
-  // what the lines and clicks mean, behind «?»
-  const [help, setHelp] = useState(false);
-  const helpBox = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!help) return;
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !helpBox.current?.contains(e.target as Node)) setHelp(false);
-    };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", close);
-    };
-  }, [help]);
+  const [over, setOver] = useState<number | null>(null); // the person under the pointer: his lines are lit
+  const overBox = over === null ? null : (graph?.lists.find((l) => l.items.includes(over))?.key ?? `P${over}`);
   const short = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+  // the words beside the lines, whole: a narrow drawing is made wider for them
+  type Drawn = NonNullable<typeof graph>["lines"][number];
+  const numbered = (l: Drawn) => !!l.n && showNotes && (!!l.rel.note || l.rel.disputed);
+  const wordAt = (l: Drawn) => ({ x: l.mx + (l.n ? 12 : 5), text: l.rel.note ? short(l.rel.note, 24) : "?" });
+  const isFamilyWord = (l: Drawn) => !l.n && l.rel.kind === "family" && !!l.rel.note && !isSpouse(l.rel.note);
+  const words = lineWords((graph?.lines ?? []).filter((l) => numbered(l) || isFamilyWord(l)).map(wordAt), graph?.width ?? 0, room, boxMeasure);
+  const wordOf = (l: Drawn) => words.cut(wordAt(l).x, wordAt(l).text);
   const me = !pp && center !== null ? byId.get(center) : undefined;
   const genLabel = (g: number) =>
     pp ? (g <= ppSteps ? String(g) : t.lineageGenDown(g - ppSteps)) : g === 0 ? t.lineageGenSelf : g < 0 ? t.lineageGenUp(-g) : t.lineageGenDown(g);
@@ -253,43 +209,7 @@ export function Lineage({
               <h1>
                 <GitFork size={20} /> {t.lineage}
               </h1>
-              <div className="lin-search">
-                <Search size={15} />
-                <input
-                  value={query}
-                  placeholder={t.lineageSearch}
-                  spellCheck={false}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setListOpen(true);
-                  }}
-                  onFocus={() => setListOpen(true)}
-                  onBlur={() => setTimeout(() => setListOpen(false), 150)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && matches[0]) pick(matches[0].id);
-                    if (e.key === "Escape") setQuery("");
-                  }}
-                />
-                {query && (
-                  <button className="icon-btn" onClick={() => setQuery("")}>
-                    <X size={13} />
-                  </button>
-                )}
-                {listOpen && query && (
-                  <div className="lin-matches">
-                    {matches.length === 0 && <div className="muted small lin-none">{t.lineageNoMatch}</div>}
-                    {matches.map((p) => (
-                      <button key={p.id} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p.id)} title={p.aka || p.name}>
-                        <span className="name">{p.name}</span>
-                        <span className="muted small">
-                          #{p.id}
-                          {p.tree ? "" : ` · ${t.lineageNotInTree}`}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <PersonSearch t={t} persons={persons} onPick={toPerson} sub={(p) => (p.tree ? "" : ` · ${t.lineageNotInTree}`)} />
               <label className="lin-pick">
                 <span>{t.lineagePp}</span>
                 <select value={ppId ?? ""} onChange={(e) => setPp(e.target.value || null)}>
@@ -311,40 +231,8 @@ export function Lineage({
                 </button>
               )}
               <div className="lin-zoom">
-                <button className="icon-btn" title={t.treeZoomOut} onClick={() => setZoom(zoom / 1.25)}>
-                  <ZoomOut size={18} />
-                </button>
-                <button className="link-btn" title={t.treeZoomReset} onClick={() => setZoom(1)}>
-                  {Math.round(zoom * 100)} %
-                </button>
-                <button className="icon-btn" title={t.treeZoomIn} onClick={() => setZoom(zoom * 1.25)}>
-                  <ZoomIn size={18} />
-                </button>
-                <button
-                  className="icon-btn"
-                  title={t.treeFit}
-                  disabled={!graph}
-                  onClick={() => {
-                    const el = canvas.current;
-                    if (!el || !graph) return;
-                    setZoom(Math.min(1, (el.clientWidth - 20) / graph.width, (el.clientHeight - 20) / graph.height));
-                    requestAnimationFrame(() => el.scrollTo(0, 0));
-                  }}
-                >
-                  <Maximize size={17} />
-                </button>
-                <div className="lin-help" ref={helpBox}>
-                  <button className={`icon-btn ${help ? "on" : ""}`} title={t.lineageHelp} aria-expanded={help} onClick={() => setHelp(!help)}>
-                    <CircleHelp size={18} />
-                  </button>
-                  {help && (
-                    <div className="lin-help-box">
-                      <p>{t.lineageHint}</p>
-                      <p>{t.lineageClickHint}</p>
-                      <p>{t.lineageLegend}</p>
-                    </div>
-                  )}
-                </div>
+                <ZoomBar t={t} zoom={zoom} setZoom={setZoom} onFit={graph ? () => fit(words.width, graph.height) : undefined} />
+                <HelpDot title={t.lineageHelp} lines={[t.lineageHint, t.lineageClickHint, t.lineageLegend]} />
               </div>
             </div>
             <div className="lin-line lin-opts">
@@ -372,32 +260,41 @@ export function Lineage({
               )}
               {graph && <span className="muted small">{t.lineageCount(graph.count, lang)}</span>}
               {graph?.cut && <span className="small lin-warn">{t.lineageTooMany(graph.count)}</span>}
-              {graph && (graph.moreUp || graph.moreDown) && (
-                <span className="muted small">{[graph.moreUp && t.lineageMoreUp, graph.moreDown && t.lineageMoreDown].filter(Boolean).join(" · ")}</span>
+              {graph?.folded && (
+                <span className="muted small">
+                  {t.lineageFolded}{" "}
+                  <button className="link-btn" onClick={() => setOpened({ ...opened, all: true })}>
+                    {t.lineageOpenAll}
+                  </button>
+                </span>
               )}
             </div>
           </header>
           {!graph ? (
             <p className="muted">{t.lineageEmpty}</p>
-          ) : graph.nodes.length === 1 && !pp ? (
+          ) : !drawn ? (
             <p className="muted">{t.lineageAlone(me?.name ?? "", line)}</p>
           ) : (
             <div className={`lin-body${pp || graph.notes.length ? "" : " alone"}`}>
               <div className="tree-canvas" ref={canvas} onMouseDown={pan}>
-                <svg width={graph.width * zoom} height={graph.height * zoom} viewBox={`-10 -10 ${graph.width} ${graph.height}`}>
+                <svg width={words.width * zoom} height={graph.height * zoom} viewBox={`-10 -10 ${words.width} ${graph.height}`}>
                   {/* the generations, on the left */}
-                  {graph.rows.map(([g, y]) => (
-                    <text key={`r${g}`} className={`lin-gen${g === 0 ? " self" : ""}`} x={0} y={y + H / 2 + 4}>
-                      {genLabel(g)}
-                    </text>
+                  {graph.rows.map(({ gen: g, y, h }) => (
+                    <g key={`r${g}`} className={`lin-gen${g === 0 && !pp ? " self" : ""}`}>
+                      <title>{genLabel(g)}</title>
+                      <rect x={-6} y={y} width={3} height={h} rx={1.5} />
+                      <text x={2} y={y + 13}>
+                        {g === 0 && !pp ? "•" : genLabel(g)}
+                      </text>
+                    </g>
                   ))}
                   {graph.lines.map((l) => (
                     <path
                       key={l.key}
-                      className={`tree-link ${l.rel.kind}${l.rel.kind === "family" && isSpouse(l.rel.note) ? " wed" : ""}${l.rel.disputed ? " disputed" : ""}${l.rel.list ? " pp-list" : ""}${hot !== null && hot === l.n ? " strong" : ""}`}
+                      className={`tree-link ${l.rel.kind}${l.rel.kind === "family" && isSpouse(l.rel.note) ? " wed" : ""}${l.rel.disputed ? " disputed" : ""}${l.rel.list ? " pp-list" : ""}${(hot !== null && hot === l.n) || (over !== null && (l.rel.from === over || l.also === over || l.to === overBox)) ? " strong" : ""}`}
                       d={l.d}
                     >
-                      <title>{`${byId.get(l.rel.from)?.name} → ${byId.get(l.rel.to)?.name} · ${l.rel.list ? t.lineagePpListLine : kindName(l.rel.kind)}${l.rel.disputed ? ` · ${t.treeDisputed}` : ""}${l.rel.note ? `\n${l.rel.note}` : ""}`}</title>
+                      <title>{`${byId.get(l.rel.from)?.name}${l.also === undefined ? "" : ` ═ ${byId.get(l.also)?.name}`} → ${byId.get(l.rel.to)?.name} · ${l.rel.list ? t.lineagePpListLine : kindName(l.rel.kind)}${l.rel.disputed ? ` · ${t.treeDisputed}` : ""}${l.rel.note ? `\n${l.rel.note}` : ""}`}</title>
                     </path>
                   ))}
                   {/* the notes and doubts: their number (and, if wished, a short word) on the line */}
@@ -410,27 +307,30 @@ export function Lineage({
                         <text x={l.mx} y={l.my + 3.5} textAnchor="middle">
                           {l.n}
                         </text>
-                        {showNotes && (l.rel.note || l.rel.disputed) && (
-                          <text className={`tree-word ${l.rel.kind}${l.rel.disputed ? " disputed" : ""}`} x={l.mx + 12} y={l.my + 3.5}>
-                            {l.rel.note ? short(l.rel.note, 34) : "?"}
+                        {numbered(l) && (
+                          <text className={`tree-word ${l.rel.kind}${l.rel.disputed ? " disputed" : ""}`} x={wordAt(l).x} y={l.my + 3.5}>
+                            {wordOf(l)}
                           </text>
                         )}
                       </g>
                     ))}
                   {/* family lines: their word («son», «daughter»…) on the line, without a number */}
                   {graph.lines
-                    .filter((l) => !l.n && l.rel.kind === "family" && l.rel.note && !isSpouse(l.rel.note))
+                    .filter(isFamilyWord)
                     .map((l) => (
-                      <text key={`f${l.key}`} className="tree-word family" x={l.mx} y={l.my + 3.5} textAnchor="middle">
-                        {short(l.rel.note, 24)}
+                      <text key={`f${l.key}`} className="tree-word family" x={wordAt(l).x} y={l.my + 3.5}>
+                        {wordOf(l)}
                       </text>
                     ))}
                   {/* disciples with no disciples, one under the other in a box */}
                   {graph.lists.map((l) => (
                     <g key={l.key} className="tree-list lin-list" transform={`translate(${l.x},${l.y})`}>
                       <rect width={W} height={l.h} rx={7} />
-                      {l.items.map((id, i) => {
+                      {l.names.map(({ id, y, h, text, sub }) => {
                         const p = byId.get(id)!;
+                        const more = graph.hiddenDown.get(id);
+                        const left = p.hasPhoto ? 14 + LIST_PHOTO : 10;
+                        const top = y + h / 2 + 4 - (text.length - 1) * 7.25 - (sub ? 6 : 0);
                         const rel = graph.relOf.get(id);
                         const n = graph.noteOf.get(`${rel?.from}-${id}`);
                         const kind = rel ? (pp && rel.list ? t.lineagePpListShort : kindShort(rel.kind)) : "";
@@ -442,19 +342,20 @@ export function Lineage({
                             className={`tree-node lin-row${rel?.disputed ? " doubtful" : ""}${hot !== null && hot === n ? " hot" : ""}`}
                             onClick={(e) => e.detail === 1 && toPerson(id)}
                             onDoubleClick={() => onPerson(id)}
-                            onMouseEnter={() => n && setHot(n)}
-                            onMouseLeave={() => n && setHot(null)}
+                            onMouseEnter={() => (setOver(id), n && setHot(n))}
+                            onMouseLeave={() => (setOver(null), n && setHot(null))}
                           >
                             <title>{`${p.name}${p.aka ? `\n${p.aka}` : ""}${rel ? `\n${kindName(rel.kind)}${rel.disputed ? ` · ${t.treeDisputed}` : ""}${rel.note ? `\n${rel.note}` : ""}` : ""}\n${t.lineageClickHint}`}</title>
-                            <rect className="tree-list-row" x={3} y={6 + i * ROW} width={W - 6} height={ROW} rx={3} />
-                            <text x={10} y={6 + i * ROW + 12.5}>
-                              {short(p.name, n ? 21 : 24)}
-                            </text>
-                            <text className={`tree-kind ${rel?.kind ?? ""}`} x={W - 8} y={6 + i * ROW + 12.5} textAnchor="end">
-                              {n ? `${n} · ` : ""}
-                              {rel?.disputed ? "? " : ""}
-                              {kind}
-                            </text>
+                            <rect className="tree-list-row" x={3} y={y} width={W - 6} height={h} rx={3} />
+                            {p.hasPhoto && <BoxPhoto id={id} x={8} y={y + (h - LIST_PHOTO) / 2} size={LIST_PHOTO} />}
+                            <BoxName text={text} x={left} y={top} step={14.5} />
+                            {/* the number of his note, a doubt, and the kind when it is not that of the line that comes to the box */}
+                            {sub && (
+                              <text className={`tree-kind ${rel?.kind ?? ""}`} x={left} y={top + text.length * 14.5 - 1.5}>
+                                {[n && `(${n})`, (rel?.kind !== l.kind || rel.disputed) && `${kind}${rel?.disputed ? " ?" : ""}`].filter(Boolean).join(" ")}
+                              </text>
+                            )}
+                            {more && <BoxPlus n={more} open={false} x={W - 21} y={y + h / 2} title={t.lineagePlusDown(more)} onClick={() => toggle(id, "down", true)} />}
                           </g>
                         );
                       })}
@@ -462,32 +363,43 @@ export function Lineage({
                   ))}
                   {graph.nodes.map((n) => {
                     const rel = graph.relOf.get(n.id);
+                    const [above, below] = [graph.hiddenUp.get(n.id), graph.hiddenDown.get(n.id)];
+                    const left = n.p.hasPhoto ? 14 + PHOTO : 10;
+                    const sub = pp
+                      ? rel
+                        ? (rel.list ? t.lineagePpListShort : kindShort(rel.kind)) + (rel.disputed ? " · ?" : "")
+                        : ""
+                      : [rel && kindShort(rel.kind) + (rel.disputed ? " · ?" : ""), n.gen === 0 && n.id === center && genLabel(0)].filter(Boolean).join(" · ");
+                    // the name and what is under it, in the middle of the height
+                    const top = (n.h - (n.text.length * 16 + (sub ? 14 : 0))) / 2 + 12.5;
                     return (
                       <g
                         key={n.id}
                         data-ctx="person"
                         data-id={n.id}
-                        className={`tree-node lin-node${!pp && n.gen === 0 ? " lit-self" : ""}${pp && n.gen <= ppSteps ? " pp-step" : ""}${rel?.disputed ? " doubtful" : ""}`}
+                        className={`tree-node lin-node${!pp && n.id === center ? " lit-self" : ""}${pp && n.gen <= ppSteps ? " pp-step" : ""}${rel?.disputed ? " doubtful" : ""}`}
                         transform={`translate(${n.x},${n.y})`}
                         onClick={(e) => e.detail === 1 && (pp || n.id !== center) && toPerson(n.id)}
                         onDoubleClick={() => onPerson(n.id)}
+                        onMouseEnter={() => setOver(n.id)}
+                        onMouseLeave={() => setOver(null)}
                       >
                         <title>{`${n.p.name}${n.p.aka ? `\n${n.p.aka}` : ""}\n${t.lineageClickHint}`}</title>
-                        <rect width={W} height={H} rx={6} />
-                        <text x={10} y={17}>
-                          {short(n.p.name, 26)}
-                        </text>
-                        <text className="lin-sub" x={10} y={32}>
-                          {pp
-                            ? rel
-                              ? (rel.list ? t.lineagePpListShort : kindShort(rel.kind)) + (rel.disputed ? " · ?" : "")
-                              : ""
-                            : rel
-                              ? kindShort(rel.kind) + (rel.disputed ? " · ?" : "") + (n.gen === 0 ? ` · ${genLabel(0)}` : "")
-                              : n.gen === 0
-                                ? genLabel(0)
-                                : ""}
-                        </text>
+                        <rect width={W} height={n.h} rx={6} />
+                        {n.p.hasPhoto && <BoxPhoto id={n.id} x={8} y={(n.h - PHOTO) / 2} size={PHOTO} />}
+                        <BoxName text={n.text} x={left} y={top} step={16} />
+                        {sub && (
+                          <text className="lin-sub" x={left} y={top + n.text.length * 16 - 2}>
+                            {sub}
+                          </text>
+                        )}
+                        {/* «+»: his gurus or his disciples that are not drawn */}
+                        {(above || opened.up.has(n.id)) && (
+                          <BoxPlus n={above ?? 0} open={!above} x={W - 24} y={0} title={above ? t.lineagePlusUp(above) : t.lineageMinusUp} onClick={() => toggle(n.id, "up", !!above)} />
+                        )}
+                        {(below || graph.canShut.has(n.id)) && (
+                          <BoxPlus n={below ?? 0} open={!below} x={W / 2} y={n.h} title={below ? t.lineagePlusDown(below) : t.lineageMinusDown} onClick={() => toggle(n.id, "down", !!below)} />
+                        )}
                       </g>
                     );
                   })}

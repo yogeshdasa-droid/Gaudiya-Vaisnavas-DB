@@ -1,16 +1,20 @@
 // «Vaṁśa» (16-11-2026, Whisper: «otra sección… más de tener el árbol o diagramas; luego, con el Śrīmad-Bhāgavatam,
 // sacar quién es quién»): the genealogies of the Purāṇas from the appendix «Genealogy» of the Puranic Encyclopaedia
 // (pp. 901–922, Whisper's puranic_genealogy.json in src/data). They are names, not records: a name shows its line and the
-// records called the same, so later each one with a story can get its record. Two tabs: a list that folds (like
-// Whisper's explorer) and a drawing like «Linaje».
+// records called the same, so later each one with a story can get its record. A first page by dynasties; each tree as a
+// drawing or as a list that folds; and beside it the whole line of a name, from tree to tree up to Brahmā (24-12-2026).
 import { useEffect, useMemo, useRef, useState } from "react";
-import dagre from "@dagrejs/dagre";
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Maximize, Search, Trees, UserRound, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, LayoutGrid, Search, Trees, UserRound, X } from "lucide-react";
 import { api, type PersonListItem } from "../api";
 import type { Term } from "../fold";
 import { Lang, T } from "../i18n";
+import { BoxName, BoxPhoto, boxMeasure } from "./boxes";
+import { LIST_PHOTO, PHOTO } from "./boxText";
+import { HelpDot } from "./HelpDot";
 import { foldName } from "./Sidebar";
-import raw from "../data/vamsa.json";
+import { useDrawing, ZoomBar } from "./useDrawing";
+import { Chart, DYNASTIES, genealogies, keyOf, lineIn, lineRows, named, shown, Step, titleOf, twins, VNode, wholeLine } from "./vamsaData";
+import { drawVamsa } from "./vamsaDraw";
 // the verses of the Śrīmad-Bhāgavatam that name each one with a relative of the tree (scripts/datos/sb/match.mjs): only
 // the references; the text is read from the cantos in «Libros», not kept in the code
 import sbRefsRaw from "../data/vamsa-sb.json";
@@ -20,23 +24,14 @@ import recMapRaw from "../data/vamsa-records.json";
 const recMap = recMapRaw as Record<string, number>;
 /** The names of «Vaṁśa» of a record, for «See in Vaṁśa» in its page. */
 export const vamsaKeysOf = (id: number) => Object.keys(recMap).filter((k) => recMap[k] === id);
-/** Open «Vaṁśa» at this name (the next time it is shown). */
-export const showInVamsa = (key: string) => {
-  const chart = key.split("|")[0];
-  memo = { chart, key, back: [] };
-  try {
-    localStorage.setItem("bio.vamsaChart", chart);
-  } catch {
-    /* no storage */
-  }
-};
 
-/** The key of a name for vamsa-sb.json: «<chart>|<names from the root, «=» before a wife or husband>». */
-const keyOf = (chart: string, v: VNode) => {
-  const names: string[] = [];
-  for (let p: VNode | undefined = v; p; p = p.parent) names.unshift((p.spouse ? "=" : "") + p.name);
-  return chart + "|" + names.join(">");
-};
+/** What is on screen: a name of a tree («<chart>|<names>»), or the first page (null). */
+export interface VamsaPlace {
+  key: string | null;
+}
+export const vamsaChart = (at: VamsaPlace) => at.key?.split("|")[0] ?? null;
+// the last one looked at, while the app is open: «Vaṁśa» in the menu goes back to it (the first time, to the first page)
+let last: VamsaPlace = { key: null };
 
 // ---- the Bhāgavatam in «Libros»: each canto read once, its verses by «SB c.ch.v»
 type Verse = { text: string; docId: number; ordinal: number };
@@ -76,93 +71,33 @@ async function verseOf(ref: string): Promise<Verse | null | undefined> {
   return (await cantos.get(c)!).get(ref) ?? null;
 }
 
-// what «Vaṁśa» showed, kept while the app is open: coming back from a verse finds the same tree and name
-let memo: { chart: string; key: string; back: { chart: string; sel: VNode | null }[] } | null = null;
+// «Lord Kṛṣṇa», «Śrī Rādhā», «Vasudeva (father of…)» → the bare name, to find the records called the same
+const TITLES = new Set(["lord", "sri", "srila", "srimati", "maharaja", "thakura", "prabhu"]);
+// (with its accents: Kṛṣṇā is Draupadī, and Bali is not Bāli)
+const bare = (s: string) =>
+  s
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/^\d+\.\s*/, "")
+    .split(/[^\p{L}\p{M}]+/u)
+    .filter((w) => w && !TITLES.has(foldName(w)))
+    .join(" ")
+    .normalize("NFC")
+    .toLowerCase();
 
-// ---- the data, made even: a marriage is a node («═ spouse») between a person and the children of that marriage
-export interface VNode {
-  key: string;
-  name: string;
-  note?: string;
-  /** the chart this name goes on in (a «code» of the book: K, A6, E…) */
-  ref?: string;
-  spouse?: boolean;
-  children: VNode[];
-  parent?: VNode;
-}
-export interface Chart {
-  key: string;
-  title: string;
-  page: string;
-  root: VNode;
-  count: number;
-}
-
-type RawNode = { name?: string; spouse?: string; note?: string; ref?: string; code?: string; children?: RawNode[]; daughters?: RawNode[]; marriages?: RawNode[] };
-type RawChart = { id?: string; code?: string; name: string; page?: number; pages?: number[]; root?: RawNode; charts?: RawChart[]; [k: string]: unknown };
-
-const cleanCode = (c?: string) => (c ? c.replace(/-/g, "") : undefined);
-
-function build(): { charts: Chart[]; byRef: Map<string, string> } {
-  const charts: Chart[] = [];
-  const byRef = new Map<string, string>(); // a code of the book → the chart that draws it
-  let n = 0;
-  const node = (r: RawNode, parent: VNode | undefined, spouse = false): VNode => {
-    const v: VNode = { key: `n${n++}`, name: (spouse ? r.spouse : r.name) ?? "?", note: r.note, ref: cleanCode(r.ref), spouse, children: [], parent };
-    for (const c of [...(r.children ?? []), ...(r.daughters ?? [])]) v.children.push(node(c, v));
-    for (const m of r.marriages ?? []) v.children.push(node(m, v, true));
-    return v;
-  };
-  const count = (v: VNode): number => (v.spouse ? 0 : 1) + v.children.reduce((s, c) => s + count(c), 0);
-  const page = (c: RawChart, up?: RawChart) => String(c.page ?? (c.pages ?? up?.pages ?? []).join("–") ?? "");
-  const add = (c: RawChart, root: RawNode, key: string, title: string, up?: RawChart) => {
-    const r = node(root, undefined);
-    charts.push({ key, title, page: page(c, up), root: r, count: count(r) });
-    const code = cleanCode(c.code);
-    if (code && !byRef.has(code)) byRef.set(code, key);
-    if (c.id && !byRef.has(c.id)) byRef.set(c.id, key);
-  };
-  for (const c of (raw as { charts: RawChart[] }).charts) {
-    if (c.root) add(c, c.root, c.id ?? c.name, c.name);
-    (c.charts ?? []).forEach((s, i) => {
-      if (!s.root) return;
-      const key = cleanCode(s.code) ?? `${c.id}-${i + 1}`;
-      add(s, s.root, key, s.code || !c.code ? s.name : `(${c.code}) ${s.name}`, c);
-      // a group («X», «A5») points to its first chart
-      if (i === 0 && c.id && !byRef.has(c.id)) byRef.set(c.id, key);
-    });
-    // a second line printed beside the first (Kukūra, p. 915)
-    for (const [k, v] of Object.entries(c))
-      if (k.startsWith("parallel_line") && v && typeof v === "object") add(c, v as RawNode, `${c.id}-${k}`, `${c.name} — ${(v as RawNode).name} (${k.replace(/\D+/g, " p. ").trim()})`);
-  }
-  return { charts, byRef };
-}
-
-const W = 168;
-const H = 34;
-const ZOOM_MIN = 0.15;
-const ZOOM_MAX = 2.5;
-const get = (k: string) => {
+const stored = (k: string) => {
   try {
     return localStorage.getItem(k);
   } catch {
     return null;
   }
 };
-const put = (k: string, v: string) => {
+const store = (k: string, v: string) => {
   try {
     localStorage.setItem(k, v);
   } catch {
     /* no storage */
   }
 };
-// «Lord Kṛṣṇa», «Śrī Rādhā», «Vasudeva (father of…)» → the bare name, to find the records called the same
-const TITLES = new Set(["lord", "sri", "srila", "srimati", "maharaja", "thakura", "prabhu"]);
-const bare = (s: string) =>
-  foldName(s.replace(/\([^)]*\)/g, " ").replace(/^\d+\.\s*/, ""))
-    .split(" ")
-    .filter((w) => w && !TITLES.has(w))
-    .join(" ");
 
 interface Props {
   t: T;
@@ -170,47 +105,46 @@ interface Props {
   persons: PersonListItem[];
   onPerson: (id: number) => void;
   onOpenDoc: (docId: number, ordinal: number, terms?: Term[]) => void;
+  /** what to show; without it, the last one looked at */
+  focus?: VamsaPlace;
+  /** another name, another tree or the first page: for the back arrow of the app */
+  onPlace: (at: VamsaPlace) => void;
 }
 
-export function Vamsa({ t, persons, onPerson, onOpenDoc }: Props) {
-  const { charts, byRef } = useMemo(build, []);
-  const [chartKey, setChartKeyState] = useState(() => {
-    const k = get("bio.vamsaChart");
-    return charts.some((c) => c.key === k) ? k! : charts[0].key;
-  });
-  const setChartKey = (k: string) => (setChartKeyState(k), put("bio.vamsaChart", k));
-  const [tab, setTabState] = useState<"list" | "draw">(() => (get("bio.vamsaTab") === "draw" ? "draw" : "list"));
-  const setTab = (v: "list" | "draw") => (setTabState(v), put("bio.vamsaTab", v));
-  const chart = charts.find((c) => c.key === chartKey) ?? charts[0];
-  const [sel, setSel] = useState<VNode | null>(() => {
-    if (!memo || memo.chart !== chart.key) return null;
-    let found: VNode | null = null;
-    const walk = (v: VNode) => {
-      if (!found && keyOf(chart.key, v) === memo!.key) found = v;
-      v.children.forEach(walk);
-    };
-    walk(chart.root);
-    return found;
-  });
-  const [query, setQuery] = useState("");
+export function Vamsa({ t, persons, onPerson, onOpenDoc, focus, onPlace }: Props) {
+  const data = genealogies();
+  const at = focus ?? last;
+  useEffect(() => {
+    last = at;
+    if (!focus) onPlace(at);
+  }, [at.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chart = data.byKey.get(vamsaChart(at) ?? "") ?? null;
+  const sel = useMemo(() => {
+    if (!chart) return null;
+    const find = (v: VNode): VNode | undefined => (keyOf(chart.key, v) === at.key ? v : v.children.map(find).find(Boolean));
+    return find(chart.root) ?? chart.root;
+  }, [chart, at.key]);
+  const title = (c: Chart) => t.vamsaTitles[c.key] ?? titleOf(c);
+  const [tab, setTabState] = useState<"list" | "draw">(() => (stored("bio.vamsaTab") === "list" ? "list" : "draw"));
+  // a name clicked where it is does not move the view; one that comes from elsewhere is brought to the middle
+  const still = useRef("");
+  const setTab = (v: "list" | "draw") => {
+    still.current = "";
+    setTabState(v);
+    store("bio.vamsaTab", v);
+  };
+  const pick = (s: Step, here = false) => {
+    const key = keyOf(s.chart.key, s.v);
+    still.current = here ? key : "";
+    onPlace({ key });
+  };
+  const goOn = (v: VNode) => {
+    const c = data.next(v);
+    if (c) pick({ v: c.root, chart: c });
+  };
 
-  // every name of every chart, for the search
-  const all = useMemo(() => {
-    const out: { v: VNode; chart: Chart; f: string }[] = [];
-    const walk = (v: VNode, c: Chart) => {
-      out.push({ v, chart: c, f: foldName(v.name) });
-      v.children.forEach((x) => walk(x, c));
-    };
-    charts.forEach((c) => walk(c.root, c));
-    return out;
-  }, [charts]);
-  const hits = useMemo(() => {
-    const q = foldName(query.trim());
-    if (q.length < 2) return [];
-    return all.filter((a) => a.f.includes(q)).sort((a, b) => Number(!a.f.startsWith(q)) - Number(!b.f.startsWith(q)) || a.f.length - b.f.length).slice(0, 40);
-  }, [query, all]);
-
-  // the records called the same (name, name without titles or «(…)», or one of its other names)
+  // ---- the records: its own one (vamsa-records.json) and those called the same (name, name without titles or «(…)», or
+  // one of its other names)
   const recordIndex = useMemo(() => {
     const m = new Map<string, PersonListItem[]>();
     for (const p of persons) {
@@ -219,222 +153,415 @@ export function Vamsa({ t, persons, onPerson, onOpenDoc }: Props) {
     }
     return m;
   }, [persons]);
-  // its own record first (vamsa-records.json), then the others called the same
-  const recordsOf = (v: VNode) => {
-    const own = persons.find((p) => p.id === recMap[keyOf(chart.key, v)]);
-    const same = recordIndex.get(bare(v.name)) ?? [];
-    return own ? [own, ...same.filter((p) => p.id !== own.id)] : same;
+  const byId = useMemo(() => new Map(persons.map((p) => [p.id, p])), [persons]);
+  const ownOf = (s: Step) => twins(s, data).map((x) => byId.get(recMap[keyOf(x.chart.key, x.v)])).find(Boolean);
+  const recordsOf = (s: Step) => {
+    const own = ownOf(s);
+    return { own, same: (recordIndex.get(bare(s.v.name)) ?? []).filter((p) => p !== own) };
+  };
+  /** those of the tree on screen; a wife or husband only with a record of its own: their names are often repeated */
+  const here = useMemo(() => {
+    const m = new Map<VNode, { own?: PersonListItem; recs: PersonListItem[] }>();
+    const walk = (v: VNode) => {
+      const { own, same } = recordsOf({ v, chart: chart! });
+      m.set(v, { own, recs: [...(own ? [own] : []), ...(v.spouse ? [] : same)] });
+      v.children.forEach(walk);
+    };
+    if (chart) walk(chart.root);
+    return m;
+  }, [chart, recordIndex, byId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- the drawing
+  const drawn = tab === "draw" && !!chart;
+  const { canvas, zoom, setZoom, pan, room, goTo, fit } = useDrawing("bio.vamsaSize", drawn);
+  const drawing = useMemo(() => (chart && tab === "draw" ? drawVamsa(chart.root, { width: room, measure: boxMeasure, photo: (v) => !!here.get(v)?.own?.hasPhoto }) : null), [chart, tab, room, here]);
+  useEffect(() => {
+    if (!drawing || !sel || still.current === at.key) return;
+    const b = drawing.boxes.find((x) => x.names.some((n) => n.v === sel))!;
+    const n = b.names.find((x) => x.v === sel)!;
+    goTo({ x: b.x, y: b.y + n.y, w: b.w, h: n.h });
+  }, [drawing, sel]); // eslint-disable-line react-hooks/exhaustive-deps
+  const way = useMemo(() => new Set(sel ? lineIn(sel) : []), [sel]);
+  const nodeTitle = (v: VNode) => {
+    const to = data.next(v);
+    const recs = here.get(v)?.recs ?? [];
+    return [shown(v), v.note, to && `→ ${title(to)}`, recs.length > 0 && `${t.vamsaRecords}: ${recs.map((p) => p.name).join(", ")}`].filter(Boolean).join("\n");
+  };
+  const nodeClass = (v: VNode) =>
+    `tree-node${v.spouse || v.wife ? " vamsa-spouse" : ""}${v === sel ? " lit-self" : way.has(v) ? " vamsa-way" : ""}${data.next(v) ? " vamsa-ref" : ""}${here.get(v)?.recs.length ? " vamsa-rec" : ""}`;
+  const onBox = (v: VNode) => {
+    const own = here.get(v)?.own;
+    return {
+      ...(own ? { "data-ctx": "person", "data-id": own.id } : {}),
+      onClick: (e: React.MouseEvent) => e.detail === 1 && pick({ v, chart: chart! }, true),
+      onDoubleClick: () => goOn(v),
+    };
+  };
+  /** «→ Ikṣvāku»: the tree it goes on in; one click goes there */
+  const goesOn = (v: VNode, x: number, y: number, w: number) => {
+    const to = data.next(v);
+    if (!to) return null;
+    let s = `→ ${title(to)}`;
+    while (s.length > 4 && boxMeasure(s, 11) > w) s = s.slice(0, -2).trimEnd() + "…";
+    return (
+      <text className="vamsa-ref-sub" x={x} y={y} onClick={(e) => (e.stopPropagation(), goOn(v))}>
+        {s}
+      </text>
+    );
   };
 
-  const [jump, setJump] = useState(0); // a name picked from the search or a link: show it
-  // where one came from, to go back (Whisper, 16-11-2026: «a way to go back one level»)
-  const [back, setBack] = useState<{ chart: string; sel: VNode | null }[]>(() => memo?.back ?? []);
-  useEffect(() => {
-    memo = { chart: chart.key, key: sel ? keyOf(chart.key, sel) : "", back };
-  }, [chart.key, sel, back]);
-  const pick = (v: VNode, c: Chart, remember = true, from: VNode | null = sel) => {
-    if (remember && c.key !== chart.key) setBack((b) => [...b.slice(-30), { chart: chart.key, sel: from }]);
-    setChartKey(c.key);
-    setSel(v);
-    setJump((n) => n + 1);
-  };
-  const goRef = (ref: string, from?: VNode) => {
-    const k = byRef.get(ref);
-    const c = charts.find((x) => x.key === k);
-    if (c) pick(c.root, c, true, from ?? sel);
-  };
-  const goBack = () => {
-    const last = back[back.length - 1];
-    if (!last) return;
-    setBack((b) => b.slice(0, -1));
-    const c = charts.find((x) => x.key === last.chart);
-    if (c) pick(last.sel ?? c.root, c, false);
-  };
-  // the trees this one hangs from: the names elsewhere whose arrow leads here («Aṅgiras» in Mahāviṣṇu & Brahmā)
-  const cameFrom = useMemo(() => {
-    const m = new Map<string, { chart: Chart; v: VNode }[]>();
-    const walk = (v: VNode, c: Chart) => {
-      const to = v.ref ? byRef.get(v.ref) : undefined;
-      if (to && to !== c.key) m.set(to, [...(m.get(to) ?? []), { chart: c, v }]);
-      v.children.forEach((x) => walk(x, c));
-    };
-    charts.forEach((c) => walk(c.root, c));
-    return m;
-  }, [charts, byRef]);
-  const from = cameFrom.get(chart.key) ?? [];
-  const refLabel = (ref: string) => charts.find((c) => c.key === byRef.get(ref))?.title.replace(/^\([^)]*\)\s*/, "") ?? ref;
-  const line = (v: VNode) => {
-    const out: VNode[] = [];
-    for (let p: VNode | undefined = v; p; p = p.parent) out.unshift(p);
-    return out;
+  // ---- the search: in all the trees
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const folded = useMemo(() => data.names.map((s) => ({ s, f: foldName(s.v.name) })), [data]);
+  const hits = useMemo(() => {
+    const q = foldName(query.trim());
+    if (q.length < 2) return [];
+    return folded
+      .filter((a) => a.f.includes(q))
+      .sort((a, b) => Number(!a.f.startsWith(q)) - Number(!b.f.startsWith(q)) || a.f.length - b.f.length)
+      .slice(0, 40)
+      .map((a) => a.s);
+  }, [query, folded]);
+  const take = (s: Step) => {
+    pick(s);
+    setQuery("");
+    setOpen(false);
   };
 
   return (
     <div className="reader">
       <div className="reader-scroll">
         <div className="tree-view tree-page lineage vamsa">
-          <header className="view-head">
-            <h1>
-              <Trees size={22} /> {t.vamsa}
-            </h1>
-            <p className="muted small">{t.vamsaHint}</p>
-            <div className="lin-pp">
-              <label>
-                <span>{t.vamsaChart}</span>
-                <select value={chart.key} onChange={(e) => (setBack((b) => [...b.slice(-30), { chart: chart.key, sel }]), setChartKey(e.target.value), setSel(null))}>
-                  {charts.map((c) => (
-                    <option key={c.key} value={c.key}>
-                      {c.title} · {t.vamsaPeople(c.count)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="seg">
-                <button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>
-                  {t.vamsaList}
-                </button>
-                <button className={tab === "draw" ? "on" : ""} onClick={() => setTab("draw")}>
-                  {t.vamsaDraw}
-                </button>
-              </div>
-              <span className="muted small">{t.vamsaPage(chart.page)}</span>
-            </div>
-            {(back.length > 0 || from.length > 0) && (
-              <div className="vamsa-from small">
-                {back.length > 0 && (
-                  <button className="btn ghost small" onClick={goBack} title={charts.find((c) => c.key === back[back.length - 1].chart)?.title}>
-                    <ArrowLeft size={14} /> {t.vamsaBack}
+          <header className="lin-head">
+            <div className="lin-line">
+              <h1>
+                <Trees size={20} /> {t.vamsa}
+              </h1>
+              <div className="lin-search">
+                <Search size={15} />
+                <input
+                  value={query}
+                  placeholder={t.vamsaSearch}
+                  spellCheck={false}
+                  onChange={(e) => (setQuery(e.target.value), setOpen(true))}
+                  onFocus={() => setOpen(true)}
+                  onBlur={() => setTimeout(() => setOpen(false), 150)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && hits[0]) take(hits[0]);
+                    if (e.key === "Escape") setQuery("");
+                  }}
+                />
+                {query && (
+                  <button className="icon-btn" onClick={() => setQuery("")}>
+                    <X size={13} />
                   </button>
                 )}
-                {from.map(({ chart: c, v }) => (
-                  <span key={c.key + v.key} className="vamsa-crumbs">
+                {open && query.trim().length >= 2 && (
+                  <div className="lin-matches">
+                    {hits.length === 0 && <div className="muted small lin-none">{t.vamsaNoMatch}</div>}
+                    {hits.map((s) => (
+                      <button key={s.v.key} onMouseDown={(e) => e.preventDefault()} onClick={() => take(s)}>
+                        <span className="name">{shown(s.v)}</span>
+                        <span className="muted small">
+                          {s.v.parent ? `${s.v.parent.name} · ` : ""}
+                          {title(s.chart)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="lin-zoom">
+                {chart && (
+                  <div className="seg small">
+                    <button className={tab === "draw" ? "on" : ""} onClick={() => setTab("draw")}>
+                      {t.vamsaDraw}
+                    </button>
+                    <button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>
+                      {t.vamsaList}
+                    </button>
+                  </div>
+                )}
+                {drawing && <ZoomBar t={t} zoom={zoom} setZoom={setZoom} onFit={() => fit(drawing.width, drawing.height)} />}
+                <HelpDot title={t.lineageHelp} lines={[t.vamsaHint, t.vamsaClickHint, t.vamsaDrawHint, t.vamsaSbHint, t.vamsaSource]} />
+              </div>
+            </div>
+            {chart && (
+              <div className="lin-line lin-opts">
+                <button className="btn ghost small" title={t.vamsaFrontHint} onClick={() => onPlace({ key: null })}>
+                  <LayoutGrid size={14} /> {t.vamsaFront}
+                </button>
+                <b>{title(chart)}</b>
+                <span className="muted small">
+                  {t.vamsaPeople(chart.count)}
+                  {chart.page && ` · ${t.vamsaPage(chart.page)}`}
+                </span>
+                {data.from.has(chart.key) && (
+                  <span className="small vamsa-from">
                     <span className="muted">{t.vamsaFrom}</span>{" "}
-                    {line(v).map((p, i) => (
-                      <span key={p.key}>
-                        {i > 0 && <span className="muted"> › </span>}
-                        <button className="link-btn" onClick={() => pick(p, c)}>
-                          {p.spouse ? `═ ${p.name}` : p.name}
+                    {data.from.get(chart.key)!.map((s, i) => (
+                      <span key={s.v.key}>
+                        {i > 0 && <span className="muted"> · </span>}
+                        <button className="link-btn" title={lineIn(s.v).map(shown).join(" › ")} onClick={() => pick(s)}>
+                          {title(s.chart)}
                         </button>
                       </span>
                     ))}
-                    <span className="muted"> ({c.title})</span>
                   </span>
-                ))}
+                )}
+                <span className="small vamsa-legend">
+                  <span className="vamsa-legend-rec">●</span> {t.vamsaLegendRec} · <span className="vamsa-legend-ref">→</span> {t.vamsaLegendRef}
+                </span>
               </div>
             )}
-            <div className="vamsa-search">
-              <Search size={15} />
-              <input value={query} placeholder={t.vamsaSearch} onChange={(e) => setQuery(e.target.value)} />
-              {query && (
-                <button className="icon-btn" onClick={() => setQuery("")}>
-                  <X size={14} />
-                </button>
-              )}
-              {query.trim().length >= 2 && (
-                <div className="vamsa-hits">
-                  {hits.length === 0 && <div className="muted small">{t.vamsaNoMatch}</div>}
-                  {hits.map((h) => (
-                    <button key={h.v.key} onClick={() => (pick(h.v, h.chart), setQuery(""))}>
-                      <b>{h.v.spouse ? `═ ${h.v.name}` : h.v.name}</b>
-                      <span className="muted small">
-                        {h.v.parent ? `${h.v.parent.name} · ` : ""}
-                        {h.chart.title}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
           </header>
-          <div className="lin-body">
-            {tab === "list" ? (
-              <VList key={chart.key} t={t} root={chart.root} sel={sel} jump={jump} onSel={setSel} onRef={goRef} recordsOf={recordsOf} refLabel={refLabel} />
-            ) : (
-              <VDraw key={chart.key} t={t} root={chart.root} sel={sel} jump={jump} onSel={setSel} onRef={goRef} recordsOf={recordsOf} refLabel={refLabel} />
-            )}
-            <aside className="lin-margin">
-              {!sel ? (
-                <p className="muted small">{t.vamsaPick}</p>
+          {!chart || !sel ? (
+            <Front t={t} title={title} onPick={pick} />
+          ) : (
+            <div className="lin-body">
+              {drawing ? (
+                <div className="tree-canvas" ref={canvas} onMouseDown={pan}>
+                  <svg width={drawing.width * zoom} height={drawing.height * zoom} viewBox={`-10 -10 ${drawing.width} ${drawing.height}`}>
+                    {/* the line of the name chosen, over the others: brothers share a stretch */}
+                    {drawing.lines
+                      .map((l) => ({ l, on: way.has(l.from) && l.names.some((v) => way.has(v)) }))
+                      .sort((a, b) => Number(a.on) - Number(b.on))
+                      .map(({ l, on }) => (
+                        <path key={l.key} className={`tree-link${l.spouse ? " vamsa-marriage" : ""}${on ? " vamsa-way" : ""}`} d={l.d} />
+                      ))}
+                    {drawing.boxes.map((b) => {
+                      if (b.sort === "one") {
+                        const { v, text, h, sub } = b.names[0];
+                        const own = here.get(v)?.own;
+                        const left = own?.hasPhoto ? 14 + PHOTO : 10;
+                        const top = (h - (text.length * 16 + (sub ? 14 : 0))) / 2 + 12.5;
+                        return (
+                          <g key={b.key} {...onBox(v)} className={`${nodeClass(v)} lin-node`} transform={`translate(${b.x},${b.y})`}>
+                            <title>{nodeTitle(v)}</title>
+                            <rect width={b.w} height={h} rx={6} />
+                            {own?.hasPhoto && <BoxPhoto id={own.id} x={8} y={(h - PHOTO) / 2} size={PHOTO} />}
+                            <BoxName text={text} x={left} y={top} step={16} />
+                            {goesOn(v, left, top + text.length * 16 - 2, b.w - left - 8)}
+                          </g>
+                        );
+                      }
+                      return (
+                        <g key={b.key} className={`tree-list lin-list${b.sort === "chain" ? " chain" : ""}`} transform={`translate(${b.x},${b.y})`}>
+                          <rect width={b.w} height={b.h} rx={7} />
+                          {b.names.map(({ v, y, h, text, sub }) => {
+                            const own = here.get(v)?.own;
+                            const left = own?.hasPhoto ? 14 + LIST_PHOTO : 10;
+                            const top = y + h / 2 + 4 - (text.length - 1) * 7.25 - (sub ? 6 : 0);
+                            return (
+                              <g key={v.key} {...onBox(v)} className={`${nodeClass(v)} lin-row`}>
+                                <title>{nodeTitle(v)}</title>
+                                <rect className="tree-list-row" x={3} y={y} width={b.w - 6} height={h} rx={3} />
+                                {own?.hasPhoto && <BoxPhoto id={own.id} x={8} y={y + (h - LIST_PHOTO) / 2} size={LIST_PHOTO} />}
+                                <BoxName text={text} x={left} y={top} step={14.5} />
+                                {goesOn(v, left, top + text.length * 14.5 - 1.5, b.w - left - 8)}
+                              </g>
+                            );
+                          })}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
               ) : (
-                <>
-                  <div className="lin-margin-title">{sel.spouse ? `═ ${sel.name}` : sel.name}</div>
-                  {sel.spouse && <p className="muted small">{t.vamsaSpouse}</p>}
-                  {sel.note && <p className="small">{sel.note}</p>}
-                  {sel.ref && byRef.has(sel.ref) && (
-                    <button className="btn ghost" onClick={() => goRef(sel.ref!, sel)}>
-                      <ArrowRight size={14} /> {t.vamsaGoTo(charts.find((c) => c.key === byRef.get(sel.ref!))?.title ?? sel.ref)}
-                    </button>
-                  )}
-                  <div className="vamsa-sub">{t.vamsaLine}</div>
-                  <ol className="vamsa-line small">
-                    {line(sel).map((v) => (
-                      <li key={v.key} className={v === sel ? "on" : ""}>
-                        <button className="link-btn" onClick={() => setSel(v)}>
-                          {v.spouse ? `═ ${v.name}` : v.name}
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                  {sel.children.length > 0 && <p className="muted small">{t.vamsaChildren(sel.children.filter((c) => !c.spouse).length + sel.children.filter((c) => c.spouse).reduce((s, m) => s + m.children.length, 0))}</p>}
-                  <SbVerses key={sel.key} t={t} refs={sel.spouse ? sbRefs[keyOf(chart.key, sel)] ?? [] : sbRefs[keyOf(chart.key, sel)] ?? []} onOpenDoc={onOpenDoc} />
-                  <div className="vamsa-sub">{t.vamsaRecords}</div>
-                  {recordsOf(sel).length === 0 ? (
-                    <p className="muted small">{t.vamsaNoRecords}</p>
-                  ) : (
-                    recordsOf(sel).map((p) => (
-                      <button key={p.id} className="btn ghost vamsa-rec" onClick={() => onPerson(p.id)}>
-                        <UserRound size={14} /> {p.name} <span className="muted small">#{p.id}</span>
-                      </button>
-                    ))
-                  )}
-                </>
+                <VList
+                  key={chart.key}
+                  t={t}
+                  root={chart.root}
+                  sel={sel}
+                  way={way}
+                  still={() => still.current === at.key}
+                  onSel={(v) => pick({ v, chart }, true)}
+                  onNext={goOn}
+                  recsOf={(v) => here.get(v)?.recs ?? []}
+                  nextOf={(v) => {
+                    const to = data.next(v);
+                    return to ? title(to) : "";
+                  }}
+                />
               )}
-              <p className="muted small vamsa-src">{t.vamsaSource}</p>
-            </aside>
-          </div>
+              <Margin key={keyOf(chart.key, sel)} t={t} of={{ v: sel, chart }} title={title} records={recordsOf({ v: sel, chart })} onPick={pick} onNext={goOn} onPerson={onPerson} onOpenDoc={onOpenDoc} />
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-interface ViewProps {
+// ---- the first page: the trees by dynasties, with the names people look for
+function Front({ t, title, onPick }: { t: T; title: (c: Chart) => string; onPick: (s: Step) => void }) {
+  const { byKey } = genealogies();
+  return (
+    <div className="vamsa-front">
+      <p className="muted small">{t.vamsaFrontHint}</p>
+      <div className="vamsa-cards">
+        {DYNASTIES.map((d) => (
+          <section key={d.id} className="vamsa-card">
+            <h2>{t.vamsaDynasty[d.id][0]}</h2>
+            <p className="muted small">{t.vamsaDynasty[d.id][1]}</p>
+            {d.charts.map(([key, ...names]) => {
+              const chart = byKey.get(key)!;
+              return (
+                <div key={key} className="vamsa-tree">
+                  <button className="vamsa-open" title={`${t.vamsaPeople(chart.count)}${chart.page && ` · ${t.vamsaPage(chart.page)}`}`} onClick={() => onPick({ v: chart.root, chart })}>
+                    <span>{title(chart)}</span>
+                    <span className="muted small">{chart.count}</span>
+                  </button>
+                  <div className="vamsa-names">
+                    {names.map((n) => {
+                      const v = named(chart, n)!;
+                      return (
+                        v !== chart.root && (
+                          <button key={n} className="link-btn small" onClick={() => onPick({ v, chart })}>
+                            {n.replace(/ \(.*$/, "")}
+                          </button>
+                        )
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        ))}
+      </div>
+      <p className="muted small">{t.vamsaSource}</p>
+    </div>
+  );
+}
+
+// ---- the margin: who it is, its records, its whole line up to Brahmā, its children and the verses that name it
+const HEAD = 4;
+const TAIL = 8;
+let wholeOpen = false; // the long lines, whole: kept from one name to the next
+interface MarginProps {
+  t: T;
+  of: Step;
+  title: (c: Chart) => string;
+  records: { own?: PersonListItem; same: PersonListItem[] };
+  onPick: (s: Step) => void;
+  onNext: (v: VNode) => void;
+  onPerson: (id: number) => void;
+  onOpenDoc: Props["onOpenDoc"];
+}
+function Margin({ t, of, title, records, onPick, onNext, onPerson, onOpenDoc }: MarginProps) {
+  const data = genealogies();
+  const { v, chart } = of;
+  const next = data.next(v);
+  const rows = useMemo(() => lineRows(wholeLine(v, chart, data.from)), [v, chart, data]);
+  const [whole, setWhole] = useState(wholeOpen);
+  const cut = !whole && rows.length > HEAD + TAIL + 2 ? rows.length - HEAD - TAIL : 0;
+  const children = v.children.flatMap((c) => (c.spouse ? c.children : [c]));
+  const refs = [...new Set(twins(of, data).flatMap((s) => sbRefs[keyOf(s.chart.key, s.v)] ?? []))];
+  const record = (p: PersonListItem) => (
+    <button key={p.id} className="btn ghost vamsa-person" onClick={() => onPerson(p.id)}>
+      <UserRound size={14} /> <span>{p.name}</span> <span className="muted small">#{p.id}</span>
+    </button>
+  );
+  const name = (s: Step) => (
+    <button key={s.v.key} className={`link-btn${s.v === v ? " on" : ""}`} onClick={() => onPick(s)}>
+      {shown(s.v)}
+    </button>
+  );
+  return (
+    <aside className="lin-margin">
+      <div className="vamsa-name">{shown(v)}</div>
+      {v.note && <p className="small">{v.note}</p>}
+      {records.own && record(records.own)}
+      {next && (
+        <button className="btn ghost vamsa-person" onClick={() => onNext(v)}>
+          <ArrowRight size={14} /> <span>{t.vamsaGoTo(title(next))}</span>
+        </button>
+      )}
+      {records.same.length > 0 && (
+        <>
+          <div className="vamsa-sub">{records.own ? t.vamsaRecordsMore : t.vamsaRecords}</div>
+          {records.same.map(record)}
+        </>
+      )}
+      <div className="vamsa-sub">
+        {t.vamsaWhole} {rows[rows.length - 1].gen > 0 && <span className="muted">· {t.vamsaGen(rows[rows.length - 1].gen)}</span>}
+      </div>
+      <div className="vamsa-line small">
+        {rows.map((r, i) => {
+          if (cut && i > HEAD && i < HEAD + cut) return null;
+          if (cut && i === HEAD)
+            return (
+              <button key="more" className="link-btn vamsa-more" onClick={() => setWhole((wholeOpen = true))}>
+                {t.vamsaMore(cut)}
+              </button>
+            );
+          return (
+            <div key={r.who.v.key}>
+              {(i === 0 || (cut && i === HEAD + cut) || rows[i - 1].who.chart !== r.who.chart) && <div className="vamsa-line-tree muted">{title(r.who.chart)}</div>}
+              <div className="vamsa-step">
+                <span className="muted">{r.gen || ""}</span>
+                <span>
+                  {name(r.who)} {r.by.map(name)}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {children.length > 0 && (
+        <>
+          <div className="vamsa-sub">{t.vamsaChildren(children.length)}</div>
+          <div className="vamsa-names small">{children.map((c) => name({ v: c, chart }))}</div>
+        </>
+      )}
+      <SbVerses t={t} refs={refs} onOpenDoc={onOpenDoc} />
+    </aside>
+  );
+}
+
+interface ListProps {
   t: T;
   root: VNode;
-  sel: VNode | null;
-  jump: number;
+  sel: VNode;
+  /** the names of its line in this tree */
+  way: Set<VNode>;
+  still: () => boolean;
   onSel: (v: VNode) => void;
-  onRef: (ref: string, from?: VNode) => void;
-  recordsOf: (v: VNode) => PersonListItem[];
-  refLabel: (ref: string) => string;
+  onNext: (v: VNode) => void;
+  recsOf: (v: VNode) => PersonListItem[];
+  nextOf: (v: VNode) => string;
 }
 
 // ---- the list that folds
-function VList({ t, root, sel, jump, onSel, onRef, recordsOf, refLabel }: ViewProps) {
+function VList({ t, root, sel, way, still, onSel, onNext, recsOf, nextOf }: ListProps) {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const box = useRef<HTMLDivElement>(null);
   // a name picked elsewhere: open its line and show it
   useEffect(() => {
-    if (!sel) return;
+    if (still()) return;
     setClosed((c) => {
       const n = new Set(c);
       for (let p = sel.parent; p; p = p.parent) n.delete(p.key);
       return n;
     });
     requestAnimationFrame(() => box.current?.querySelector(`[data-k="${sel.key}"]`)?.scrollIntoView({ block: "center" }));
-  }, [jump]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps
   const keys = useMemo(() => {
     const out: string[] = [];
     const walk = (v: VNode) => (v.children.length && out.push(v.key), v.children.forEach(walk));
     walk(root);
     return out;
   }, [root]);
-  const row = (v: VNode, depth: number): JSX.Element => {
+  // `left`: an only child moves a little to the right, brothers a whole step (forty generations fit in the window)
+  const row = (v: VNode, left: number): JSX.Element => {
     const open = !closed.has(v.key);
-    const recs = v.spouse ? [] : recordsOf(v);
+    const recs = recsOf(v);
+    const next = nextOf(v);
     return (
       <div key={v.key} className="vl-item">
-        <div className={`vl-row${v.spouse ? " spouse" : ""}${sel === v ? " on" : ""}${recs.length ? " rec" : ""}${v.ref ? " ref" : ""}`} data-k={v.key} style={{ paddingLeft: depth * 18 }}>
+        <div className={`vl-row${v.spouse || v.wife ? " spouse" : ""}${sel === v ? " on" : way.has(v) ? " way" : ""}${recs.length ? " rec" : ""}${next ? " ref" : ""}`} data-k={v.key} style={{ paddingLeft: left }}>
           {v.children.length ? (
             <button
               className="icon-btn vl-fold"
@@ -453,7 +580,7 @@ function VList({ t, root, sel, jump, onSel, onRef, recordsOf, refLabel }: ViewPr
             <span className="vl-fold" />
           )}
           <button className="vl-name" onClick={() => onSel(v)}>
-            {v.spouse ? `═ ${v.name}` : v.name}
+            {shown(v)}
           </button>
           {v.note && <span className="muted small">— {v.note}</span>}
           {recs.length > 0 && (
@@ -461,186 +588,27 @@ function VList({ t, root, sel, jump, onSel, onRef, recordsOf, refLabel }: ViewPr
               <UserRound size={12} /> {recs.length}
             </span>
           )}
-          {v.ref && (
-            <button className="link-btn small" onClick={() => onRef(v.ref!, v)}>
-              <ArrowRight size={12} /> {refLabel(v.ref)}
+          {next && (
+            <button className="link-btn small" onClick={() => onNext(v)}>
+              <ArrowRight size={12} /> {next}
             </button>
           )}
         </div>
-        {open && v.children.map((c) => row(c, depth + 1))}
+        {open && v.children.map((c) => row(c, left + (v.children.length > 1 ? 18 : 6)))}
       </div>
     );
   };
   return (
     <div className="tree-canvas vl" ref={box}>
       <div className="vl-bar">
-        <button className="btn ghost" onClick={() => setClosed(new Set())}>
+        <button className="btn ghost small" onClick={() => setClosed(new Set())}>
           <ChevronsUpDown size={14} /> {t.vamsaExpand}
         </button>
-        <button className="btn ghost" onClick={() => setClosed(new Set(keys.filter((k) => k !== root.key)))}>
+        <button className="btn ghost small" onClick={() => setClosed(new Set(keys.filter((k) => k !== root.key)))}>
           <ChevronsDownUp size={14} /> {t.vamsaCollapse}
         </button>
-        <span className="small vamsa-legend">
-          <span className="vamsa-legend-rec">●</span> {t.vamsaLegendRec} · <span className="vamsa-legend-ref">→</span> {t.vamsaLegendRef}
-        </span>
       </div>
       {row(root, 0)}
-    </div>
-  );
-}
-
-// ---- the drawing, like «Linaje»
-function VDraw({ t, root, sel, jump, onSel, onRef, refLabel, recordsOf }: ViewProps) {
-  const graph = useMemo(() => {
-    const g = new dagre.graphlib.Graph();
-    g.setGraph({ rankdir: "TB", nodesep: 14, ranksep: 46, marginx: 10, marginy: 10 });
-    g.setDefaultEdgeLabel(() => ({}));
-    const list: VNode[] = [];
-    const walk = (v: VNode) => {
-      list.push(v);
-      g.setNode(v.key, { width: W, height: H });
-      for (const c of v.children) {
-        walk(c);
-        g.setEdge(v.key, c.key, { weight: c.spouse ? 4 : 1 });
-      }
-    };
-    walk(root);
-    dagre.layout(g);
-    const at = new Map(list.map((v) => [v.key, g.node(v.key) as { x: number; y: number }]));
-    const nodes = list.map((v) => ({ v, x: at.get(v.key)!.x - W / 2, y: at.get(v.key)!.y - H / 2 }));
-    const lines = list.flatMap((v) =>
-      v.children.map((c) => {
-        const a = at.get(v.key)!;
-        const b = at.get(c.key)!;
-        const [y1, y2] = [a.y + H / 2, b.y - H / 2];
-        const bend = Math.max(18, (y2 - y1) / 2);
-        return { key: c.key, spouse: !!c.spouse, d: `M${a.x},${y1} C${a.x},${y1 + bend} ${b.x},${y2 - bend} ${b.x},${y2}` };
-      }),
-    );
-    const width = Math.max(...nodes.map((n) => n.x + W)) + 20;
-    const height = Math.max(...nodes.map((n) => n.y + H)) + 20;
-    return { nodes, lines, width, height };
-  }, [root]);
-
-  const canvas = useRef<HTMLDivElement>(null);
-  const [zoom, setZoomState] = useState(() => {
-    const v = Number(get("bio.vamsaZoom"));
-    return Number.isFinite(v) && v > 0 ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v)) : 1;
-  });
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
-  const setZoom = (z: number, cx?: number, cy?: number) => {
-    const el = canvas.current;
-    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
-    const old = zoomRef.current;
-    if (!el || next === old) return;
-    const px = cx ?? el.clientWidth / 2;
-    const py = cy ?? el.clientHeight / 2;
-    const [x, y] = [(el.scrollLeft + px) / old, (el.scrollTop + py) / old];
-    zoomRef.current = next;
-    setZoomState(next);
-    put("bio.vamsaZoom", String(next));
-    requestAnimationFrame(() => {
-      el.scrollLeft = x * next - px;
-      el.scrollTop = y * next - py;
-    });
-  };
-  useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
-      e.preventDefault();
-      const r = el.getBoundingClientRect();
-      setZoom(zoomRef.current * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top);
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  });
-  // show the name picked (or the top of the tree)
-  useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const n = graph.nodes.find((x) => x.v === sel) ?? graph.nodes[0];
-    requestAnimationFrame(() => {
-      el.scrollLeft = (n.x + W / 2 + 10) * zoomRef.current - el.clientWidth / 2;
-      el.scrollTop = (n.y + H / 2 + 10) * zoomRef.current - (sel ? el.clientHeight / 2 : 30);
-    });
-  }, [jump, graph]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pan = (e: React.MouseEvent) => {
-    const el = canvas.current;
-    if (!el || e.button !== 0 || (e.target as Element).closest(".tree-node")) return;
-    e.preventDefault();
-    const [sx, sy, l, t0] = [e.clientX, e.clientY, el.scrollLeft, el.scrollTop];
-    el.classList.add("panning");
-    const move = (m: MouseEvent) => {
-      el.scrollLeft = l - (m.clientX - sx);
-      el.scrollTop = t0 - (m.clientY - sy);
-    };
-    const up = () => (el.classList.remove("panning"), window.removeEventListener("mousemove", move), window.removeEventListener("mouseup", up));
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", up);
-  };
-  const short = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
-  return (
-    <div className="vamsa-draw">
-      <div className="tree-zoom">
-        <button className="icon-btn" title={t.treeZoomOut} onClick={() => setZoom(zoom / 1.25)}>
-          <ZoomOut size={18} />
-        </button>
-        <button className="link-btn" title={t.treeZoomReset} onClick={() => setZoom(1)}>
-          {Math.round(zoom * 100)} %
-        </button>
-        <button className="icon-btn" title={t.treeZoomIn} onClick={() => setZoom(zoom * 1.25)}>
-          <ZoomIn size={18} />
-        </button>
-        <button
-          className="btn ghost"
-          onClick={() => {
-            const el = canvas.current;
-            if (!el) return;
-            setZoom(Math.min(1, (el.clientWidth - 20) / graph.width, (el.clientHeight - 20) / graph.height));
-            requestAnimationFrame(() => el.scrollTo(0, 0));
-          }}
-        >
-          <Maximize size={15} /> {t.treeFit}
-        </button>
-        <span className="muted small">{t.vamsaClickHint}</span>
-        <span className="small vamsa-legend">
-          <span className="vamsa-legend-rec">●</span> {t.vamsaLegendRec} · <span className="vamsa-legend-ref">→</span> {t.vamsaLegendRef}
-        </span>
-      </div>
-      <div className="tree-canvas" ref={canvas} onMouseDown={pan}>
-        <svg width={graph.width * zoom} height={graph.height * zoom} viewBox={`-10 -10 ${graph.width} ${graph.height}`}>
-          {graph.lines.map((l) => (
-            <path key={l.key} className={`tree-link${l.spouse ? " vamsa-marriage" : ""}`} d={l.d} />
-          ))}
-          {graph.nodes.map(({ v, x, y }) => {
-            const recs = v.spouse ? [] : recordsOf(v);
-            return (
-              <g
-                key={v.key}
-                className={`tree-node lin-node${v.spouse ? " vamsa-spouse" : ""}${v === sel ? " lit-self" : ""}${v.ref ? " vamsa-ref" : ""}${recs.length ? " vamsa-rec" : ""}`}
-                transform={`translate(${x},${y})`}
-                onClick={(e) => e.detail === 1 && onSel(v)}
-                onDoubleClick={() => v.ref && onRef(v.ref, v)}
-              >
-                <title>{`${v.spouse ? "═ " : ""}${v.name}${v.note ? `\n${v.note}` : ""}${v.ref ? `\n→ ${refLabel(v.ref)}` : ""}${recs.length ? `\n${t.vamsaRecords}: ${recs.map((p) => p.name).join(", ")}` : ""}`}</title>
-                <rect width={W} height={H} rx={6} />
-                {recs.length > 0 && <circle className="vamsa-rec-dot" cx={W - 10} cy={10} r={4} />}
-                <text x={10} y={v.ref ? 16 : 21}>
-                  {short(`${v.spouse ? "═ " : ""}${v.name}`, 23)}
-                </text>
-                {v.ref && (
-                  <text className="vamsa-ref-sub" x={10} y={29}>
-                    {short(`→ ${refLabel(v.ref)}`, 28)}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
     </div>
   );
 }
@@ -672,7 +640,6 @@ function SbVerses({ t, refs, onOpenDoc }: { t: T; refs: string[]; onOpenDoc: (do
         <p className="muted small">{t.vamsaSbNone}</p>
       ) : (
         <>
-          <p className="muted small">{t.vamsaSbHint}</p>
           {shown.map((r) => {
             const v = verses.get(r);
             return (

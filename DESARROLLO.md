@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **24-12-2026** (versión **0.23.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **24-12-2026** (versión **0.24.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -217,7 +217,10 @@ src/                                 (React: la interfaz)
     Tools.tsx       pestañas Reemplazar (y Diacríticos sánscritos) y Significado
     Review.tsx      pestaña Revisar y ayudante de fichas repetidas (dupKey estricto)
     Timeline.tsx, TreeView.tsx   línea de tiempo y árbol dibujado de la Paramparā
-    lineageGraph.ts quién sale en Linaje y dónde (sin ventana, con pruebas)
+    lineageGraph.ts, treeBranches.ts, vamsaData.ts + vamsaDraw.ts   quién sale en Linaje, en el Árbol y en Vaṁśa, y dónde (sin
+                    ventana, con pruebas); los tres colocan sus cajas con rowLayout.ts
+    boxText.ts, boxes.tsx, useDrawing.tsx, HelpDot.tsx, PersonSearch.tsx   piezas comunes de los dibujos: nombres en dos líneas,
+                    foto, «+12», mover y acercar, «?» y buscador
     audios/   names.ts (qué dice el nombre de un archivo), Transport (controles, barra de abajo, teclas), VideoScreen, Continue, PlayButton (la foto que se pulsa)
     Rail.tsx, Lineage.tsx, Vamsa.tsx, Panorama.tsx, PlaceView.tsx, HariKatha.tsx, Anthology.tsx, Audios.tsx,
     Verses.tsx, PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
@@ -264,13 +267,28 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
     pone en la página del vídeo o, si se sale de ella, en la ventanita sobre la barra. Se mueve de una vez (en la limpieza de un
     `useLayoutEffect`): si pasara un instante fuera del documento, el navegador lo pararía.
   - La página de una charla en partes es la misma para todas (`key` = la charla), para que la pantalla completa siga al pasar de parte.
-  - En la lista, `items` junta las partes (`partOf`); en una lista propia no. Las palabras de «Vídeos» que cambian están en `t.au.video`
+  - En la lista (en una lista propia no), `items` junta las partes (`lecturesOf` en `names.ts`: «P1/P2», «Tape 6 A», «CHAP 21 A/B», «ISK10A…», y la primera que no dice
+    nada, «CHAP 40» con «CHAP 40 B»; las dos caras de los «_org digi» están en carpetas distintas). Si se toca, comparar los grupos de antes y
+    de después sobre todos los nombres: ninguno de los 531 se puede deshacer. Las palabras de «Vídeos» que cambian están en `t.au.video`
     y `wordsOf` las pone en lugar de las de Audios.
   - **La foto de cada vídeo** (`VideoThumb.tsx`): un fotograma del propio vídeo, hecho al ir a verse, tres a la vez, y guardado en el IndexedDB
     de la ventana (`video-thumbs`; no está en la BD ni en las copias: se vuelve a hacer). La que ya no se ve cuando le toca, se salta.
   - Un nombre que no dice nada («wc», «Class P2») se ve como «Holland, 1996» (`withClearTitle`); lo que decía queda en `raw`.
 - **Ajustes**: apariencia, botones de la barra, calendario (.ics), base de datos y carpeta de Calibre, copias, papelera,
   Reemplazar y diacríticos, Significado, Convertor PDF (Balaram → IAST).
+
+### Los dibujos: Linaje, Árbol Paramparā y Vaṁśa (24-12-2026)
+- **`rowLayout.ts`** coloca los tres (dagre ya no se usa): cada generación es una banda, partida en las filas que hagan falta para no
+  pasar del ancho de la ventana. Las líneas salen por abajo y entran por arriba, van por los pasillos entre filas y cruzan una fila
+  solo por un hueco: nunca por detrás de una caja, y dos líneas distintas nunca una encima de otra.
+- **Linaje** (`lineageGraph.ts`): hermanos sin nadie debajo, en una lista; desde 150 personas se pliega y cada una lleva su «+n».
+  Lo abierto se recuerda por persona. Cada persona es un paso para la flecha de atrás (`LineagePlace`, `samePlace` en App.tsx).
+- **Árbol** (`treeBranches.ts`): empieza por la línea principal (`startOpen`). `open`: ramas abiertas del todo; `way`: personas que se ven
+  sin abrir a sus hermanos (al buscar una, o al resaltar una paramparā).
+- **Vaṁśa** (`vamsaData.ts`): los 43 árboles, de cuál cuelga cada uno (`GOES_ON` y `COMES_FROM`: lo que el libro no enlaza; Vivasvān y
+  Kaśyapa, como en el Bhāgavatam 9.1.10), las dinastías de la portada y `wholeLine` (la línea de un nombre hasta Brahmā).
+  «Fichas con este nombre» distingue los acentos (Kṛṣṇā es Draupadī). Ver una ficha en Vaṁśa: `vamsa-records.json`.
+- Al guardar el Árbol como .svg se quitan las fotos y los «+» (`data-app`).
 
 ### El lector (24-12-2026)
 - **Todos los textos en la letra de máquina** (Cascadia Code; lo pidió Whisper): la letra es la variable `--font-text`, que escribe
@@ -360,7 +378,15 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
-### Lo último: 0.23.0 (24-12-2026), Audios y Vídeos
+### 0.24.0 (24-12-2026), Linaje, Árbol Paramparā y Vaṁśa
+- **Más partes juntas**: 97 charlas en Audios (30 de Jaiva Dharma) y 5 en Vídeos; los títulos, sin «org digi».
+- **Linaje**: cabe en el ancho de la ventana (Bhaktisiddhānta, de 6969 a 1005 px), nombres enteros con foto, líneas que rodean las cajas,
+  «+» para abrir gurus o discípulos ahí mismo, y la flecha de atrás vuelve a la persona anterior.
+- **Árbol Paramparā**: empieza plegado (49 de 1282 personas), se abre por ramas, con buscador, y cabecera de 74 px en vez de 358.
+- **Vaṁśa**: portada por dinastías en lugar del desplegable, la línea entera de un nombre hasta Brahmā aunque pase por varios árboles,
+  y dibujos que caben en la ventana. Fuera la biblioteca `dagre`. No cambia el formato ni nada de Rust. 98 pruebas de la interfaz.
+
+### 0.23.0 (24-12-2026), Audios y Vídeos
 - **Los vídeos se ven dentro de la app**, con la charla escrita al lado, pantalla completa (F) y una ventanita si se sale de la página.
 - **«Seguir escuchando / viendo»**, raya de por dónde va, filtro «A medias». El **calendario**, plegado al entrar.
 - **Una foto pequeña de cada vídeo** en la lista; pulsarla lo pone.

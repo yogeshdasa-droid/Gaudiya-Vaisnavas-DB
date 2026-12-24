@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { partOf, Rec, readName, saysNothing, toRec, withClearTitle, withoutPart } from "./names";
+import { lecturesOf, partOf, Rec, readName, saysNothing, toRec, withClearTitle, withoutPart } from "./names";
 
 const words = { date: (d: string) => d, lecture: (d: string) => `Lecture of ${d}` };
 const rec = (rel: string, kind: "audio" | "video" = "video"): Rec => toRec({ rel, name: rel.split("/").pop()! } as Parameters<typeof toRec>[0], kind);
@@ -20,6 +20,29 @@ describe("the names of the recordings", () => {
     expect(withoutPart("Jaiva Dharma side b2")).toBe("Jaiva Dharma");
     expect(withoutPart("Hari Das Thakur")).toBe("Hari Das Thakur");
     expect(withoutPart("P1")).toBe("P1");
+    expect(withoutPart("Jaiva Dharma 1 Chap 21 A")).toBe("Jaiva Dharma 1 Chap 21");
+    expect(withoutPart("ISK3A 1990 Jaiva Dharma 3 Chap 22 -27 A")).toBe("ISK3 1990 Jaiva Dharma 3 Chap 22 -27");
+  });
+  const lectures = (...rels: string[]) => {
+    const of = lecturesOf(rels.map((r) => rec(r, "audio")));
+    return [...new Set([...of.values()])].map((l) => l.parts.map((r) => r.name.replace(/\.\w+$/, "")));
+  };
+  it("the two sides of a cassette, each in its folder", () => {
+    expect(lectures("Por escucha/Ingles - 1 seguro/remastertest/1990 JAIVA DHARMA 1 CHAP 21 B_org digi.mp3", "Por escucha/Ingles - 1 seguro/DUPLICATES/1990 JAIVA DHARMA 1 CHAP 21 A_org digi.mp3")).toEqual([
+      ["1990 JAIVA DHARMA 1 CHAP 21 A_org digi", "1990 JAIVA DHARMA 1 CHAP 21 B_org digi"],
+    ]);
+    // (in any other folder, the same name twice is not the same lecture)
+    expect(lectures("a/x CHAP 21 A.mp3", "b/x CHAP 21 B.mp3")).toEqual([]);
+    expect(lectures("a/ISK6B Sept 1990 Jaiva Dharma 2 _25237 Chapter 32 cont.mp3", "a/ISK6A Sept 1990 Jaiva Dharma 2 _25237 Chapter 32.mp3")[0]).toHaveLength(2);
+  });
+  it("the first part often does not say so", () => {
+    expect(lectures("a/1990JAIVA DHARMA 2 CHAP 40 B.mp3", "a/1990JAIVA DHARMA 2 CHAP 40.mp3")).toEqual([["1990JAIVA DHARMA 2 CHAP 40", "1990JAIVA DHARMA 2 CHAP 40 B"]]);
+    expect(lectures("a/1990JAIVA_DHARMA_CHAP_33_CO2.mp3", "a/1990JAIVA_DHARMA_CHAP_33_CO.mp3")).toEqual([["1990JAIVA_DHARMA_CHAP_33_CO", "1990JAIVA_DHARMA_CHAP_33_CO2"]]);
+    const of = lecturesOf(["a/Chap 40.mp3", "a/Chap 40 B.mp3"].map((r) => rec(r, "audio")));
+    expect(of.get("a/Chap 40.mp3")!.bare).toBe(true);
+  });
+  it("a letter that is not a part joins nothing", () => {
+    expect(lectures("a/19980616_Oakland Q and A.mp3", "a/19980617_Oakland Class.mp3", "a/Vitamin.mp3")).toEqual([]);
   });
 });
 

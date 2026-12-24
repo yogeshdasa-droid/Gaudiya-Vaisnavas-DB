@@ -185,7 +185,7 @@
 }
 
 /* Linaje: two lines on top and the drawing in all the rest */
-.tree-page.lineage:not(.vamsa) {
+.tree-page.lineage {
   padding: 12px 18px 14px;
 }
 .lin-head {
@@ -251,20 +251,20 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.lineage:not(.vamsa) .lin-body {
+.lineage .lin-body {
   grid-template-rows: minmax(0, 1fr);
 }
-.lineage:not(.vamsa) .lin-body.alone {
+.lineage .lin-body.alone {
   grid-template-columns: minmax(0, 1fr);
 }
-.lineage:not(.vamsa) .lin-body .tree-canvas {
+.lineage .lin-body .tree-canvas {
   min-height: 260px;
 }
-.lineage:not(.vamsa) .lin-margin {
+.lineage .lin-margin {
   max-height: none;
 }
 @media (max-width: 900px) {
-  .lineage:not(.vamsa) .lin-body:not(.alone) {
+  .lineage .lin-body:not(.alone) {
     grid-template-rows: minmax(0, 1fr) minmax(0, 30vh);
   }
 }

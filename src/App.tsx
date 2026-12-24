@@ -100,13 +100,13 @@ import { TreeView } from "./components/TreeView";
 import { Settings, SettingsTab, Theme } from "./components/Settings";
 import { convertorState } from "./components/Convertor";
 import { Reveal, SideTab, Sidebar } from "./components/Sidebar";
-import { Lineage } from "./components/Lineage";
+import { Lineage, LineagePlace } from "./components/Lineage";
 import { AudioBar, PersonLibrary } from "./components/PersonLibrary";
 import { WebPage } from "./components/WebPage";
 import { Rail, railLayout, RailLayout } from "./components/Rail";
 import { AlsoIn, HariKatha, KathaTab, KathaTabs } from "./components/HariKatha";
 import { Verses } from "./components/Verses";
-import { showInVamsa, Vamsa } from "./components/Vamsa";
+import { Vamsa, vamsaChart, VamsaPlace } from "./components/Vamsa";
 import { Anthology } from "./components/Anthology";
 import { Audios } from "./components/Audios";
 import { AudiosBar } from "./components/audios/Transport";
@@ -131,7 +131,10 @@ try {
   /* storage unavailable */
 }
 /** panorama.place: open on the map at that place (`n` tells two requests apart); panorama.map: on the map, at no place */
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: { id: number; n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa" } | { kind: "anthology" } | { kind: "katha"; q?: string; n?: number } | { kind: "verses" } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
+/** Linaje, on the same person or paramparā (opened from the menu, it says a moment later who it shows: that is not a step) */
+const sameVamsa = (a?: VamsaPlace, b?: VamsaPlace) => !a || !b || vamsaChart(a) === vamsaChart(b);
+const sameLineage = (a?: LineagePlace, b?: LineagePlace) => !a || !b || (a.pp ?? a.id) === (b.pp ?? b.id);
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "katha"; q?: string; n?: number } | { kind: "verses" } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
@@ -316,7 +319,11 @@ export default function App() {
         ? a.target.docId === (b as typeof a).target.docId
         : a.kind === "web"
           ? a.url === (b as typeof a).url
-          : true);
+          : a.kind === "lineage"
+            ? sameLineage(a.focus, (b as typeof a).focus)
+            : a.kind === "vamsa"
+              ? sameVamsa(a.focus, (b as typeof a).focus)
+              : true);
   const withPosition = (m: Main): Main =>
     m.kind === "doc" ? { ...m, target: { ...m.target, ...readingAt.current.get(m.target.docId), line: undefined, resume: false } } : m;
   useEffect(() => {
@@ -1029,7 +1036,7 @@ export default function App() {
         title: p?.name,
         items: [
           { label: t.openPerson, icon: UserRound, onClick: () => openPerson(id) },
-          { label: t.showLineage, icon: GitFork, onClick: () => setMain({ kind: "lineage", focus: { id, n: Date.now() } }) },
+          { label: t.showLineage, icon: GitFork, onClick: () => setMain({ kind: "lineage", focus: { id, pp: null, n: Date.now() } }) },
           { label: t.revealInTree, icon: LocateFixed, onClick: () => revealIn("person", id) },
           // (only in the side tree, for one with two or more gurus above: Sidebar.tsx)
           ...(ctxEl!.dataset.back
@@ -1407,8 +1414,8 @@ export default function App() {
             onGuru={(person) => setDialog({ kind: "guru", person })}
             onReveal={(person) => revealIn("person", person.id)}
             onShowInTree={(person) => setMain({ kind: "tree", focus: { id: person.id, n: Date.now() } })}
-            onShowLineage={(person) => setMain({ kind: "lineage", focus: { id: person.id, n: Date.now() } })}
-            onShowVamsa={(key) => (showInVamsa(key), setMain({ kind: "vamsa" }))}
+            onShowLineage={(person) => setMain({ kind: "lineage", focus: { id: person.id, pp: null, n: Date.now() } })}
+            onShowVamsa={(key) => setMain({ kind: "vamsa", focus: { key } })}
             onShowJourney={(id) => setMain({ kind: "panorama", journey: { id, n: Date.now() } })}
             onPhotoChanged={() => {
               reloadPerson();
@@ -1509,12 +1516,12 @@ export default function App() {
             />
           )}
           {main.kind === "lineage" && (
-            <Lineage t={t} lang={lang} persons={persons} onPerson={openPerson} focus={main.focus} onTreePp={(id) => setMain({ kind: "tree", pp: { id, n: Date.now() } })} />
+            <Lineage t={t} lang={lang} persons={persons} onPerson={openPerson} focus={main.focus} onPlace={(at) => setMain({ kind: "lineage", focus: { ...at, n: Date.now() } })} onTreePp={(id) => setMain({ kind: "tree", pp: { id, n: Date.now() } })} />
           )}
           {main.kind === "panorama" && (
             <Panorama t={t} lang={lang} reload={dataTick} persons={persons} onPerson={openPerson} places={places} onPlace={openPlace} map={main.map} focus={main.place} journey={main.journey} status={status} onPlacesChanged={() => api.listPlaces().then(setPlaces).catch(fail)} onToast={showToast} />
           )}
-          {main.kind === "vamsa" && <Vamsa t={t} lang={lang} persons={persons} onPerson={openPerson} onOpenDoc={openDoc} />}
+          {main.kind === "vamsa" && <Vamsa t={t} lang={lang} persons={persons} onPerson={openPerson} onOpenDoc={openDoc} focus={main.focus} onPlace={(at) => setMain({ kind: "vamsa", focus: at })} />}
           {(main.kind === "katha" || main.kind === "anthology" || main.kind === "audios" || main.kind === "videos") && (
             <div className="katha-wrap">
               <KathaTabs t={t} on={main.kind} onTab={openKatha} />
