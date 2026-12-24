@@ -226,7 +226,10 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-bottom: 12px;
+  margin-right: 18px;
+}
+.au-head[hidden] {
+  display: none;
 }
 .au-crumbs {
   font-size: 14px;
@@ -367,7 +370,8 @@ button.au-chip:hover {
   padding: 2px 4px;
 }
 .au-bar {
-  width: min(900px, calc(100vw - 24px));
+  width: min(1080px, calc(100vw - 24px));
+  max-width: none;
 }
 .au-bar .au-transport {
   flex: 1;
@@ -1423,4 +1427,495 @@ button.au-chip:hover {
 .pa-lec:hover {
   border-color: var(--accent);
   color: var(--accent-text);
+}
+
+/* ================================================================ 24-12-2026: the videos inside the window, what was left
+   half way, the lectures in one line, volume and turning itself off (components/audios/) */
+
+/* ── «Seguir escuchando» / «Seguir viendo» ── */
+.au-continue {
+  margin-bottom: 14px;
+}
+.au-continue h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--text);
+}
+.au-continue-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 10px;
+}
+.au-go {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 8px 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.au-go:hover {
+  border-color: var(--border-strong);
+}
+.au-go .au-play {
+  margin: 0;
+}
+
+/* ── the small picture of a video, which plays it ── */
+.au-pic {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sunken);
+  overflow: hidden;
+  cursor: pointer;
+}
+.au-go .au-pic {
+  height: 64px;
+}
+.au-row.small .au-pic {
+  width: 72px;
+  height: 41px;
+}
+.au-pic .lib-video-thumb {
+  position: absolute;
+  inset: 0;
+}
+.au-pic .au-play {
+  position: relative;
+  margin: 0;
+  background: rgba(0, 0, 0, 0.6);
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #fff;
+}
+/* (in the list, only over the one pointed at and the one being played) */
+.au-row .au-pic .au-play {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.au-row:hover .au-pic .au-play,
+.au-row.on .au-pic .au-play,
+.au-pic:focus-visible .au-play {
+  opacity: 1;
+}
+.au-pic:hover .au-play {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent, #fff);
+}
+.au-row:has(> .au-pic) {
+  align-items: center;
+  gap: 12px;
+}
+.au-row:has(> .au-pic) .au-parts-btn {
+  margin-top: 0;
+}
+.au-row.heard .au-pic img {
+  opacity: 0.55;
+}
+.au-go-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.au-go-main > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.au-go-main > .au-go-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: normal;
+}
+.au-go-x {
+  align-self: flex-start;
+  opacity: 0;
+}
+.au-go:hover .au-go-x,
+.au-go-x:focus-visible {
+  opacity: 0.8;
+}
+.au-progress {
+  display: block;
+  width: min(260px, 100%);
+  height: 3px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+.au-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.au-go > .au-progress {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  margin: 0;
+  border-radius: 0;
+}
+
+/* ── a lecture in parts: one line that unfolds ── */
+.au-parts-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 3px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.au-parts-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.au-parts-btn svg {
+  transition: transform 0.15s;
+}
+.au-lecture.open .au-parts-btn svg {
+  transform: rotate(180deg);
+}
+.au-lecture-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 2px 0 8px 20px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+}
+.au-lecture-parts .au-row-title {
+  font-weight: 500;
+}
+
+/* (the padding of the text boxes left the knob short of both ends) */
+.au-transport input[type="range"] {
+  height: auto;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+/* ── volume and turning itself off ── */
+.au-volume {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.au-volume input {
+  width: 70px;
+  accent-color: var(--accent);
+}
+.au-bar .au-volume input {
+  width: 54px;
+}
+.au-sleep {
+  position: relative;
+  display: inline-flex;
+}
+.au-sleep .icon-btn.on {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent-text);
+  width: auto;
+  padding-inline: 6px;
+}
+.au-sleep-left {
+  margin-left: 3px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.au-sleep-menu {
+  top: auto;
+  bottom: calc(100% + 8px);
+  min-width: 210px;
+}
+.au-sleep-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.au-sleep-menu button:hover {
+  background: var(--hover);
+}
+.au-sleep-menu button.on {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.au-sleep-menu button.off {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+}
+.au-bar.unneeded {
+  display: none;
+}
+
+/* ── a video on its page ── */
+.au-page.of-video {
+  max-width: 1040px;
+}
+.au-page.watch {
+  max-width: 1720px;
+}
+.au-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.au-poster,
+.au-picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 180px;
+  max-height: max(260px, calc(100vh - 480px));
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #000;
+  overflow: hidden;
+  cursor: pointer;
+}
+.au-poster .lib-video-thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+}
+.au-poster .lib-video-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0.75;
+}
+.au-poster-play {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+  box-shadow: 0 4px 22px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s var(--ease);
+}
+.au-poster:hover .au-poster-play {
+  transform: scale(1.07);
+}
+.au-poster-from {
+  position: absolute;
+  bottom: 14px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font-size: 13px;
+}
+.au-picture video,
+.au-dock video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.au-picture.none {
+  display: none;
+}
+.au-only-sound {
+  margin: 0;
+}
+/* (under a picture: the bar to move along in a line of its own, as in any video) */
+.au-screen .au-transport.big {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding: 8px 14px 10px;
+  border-radius: 14px;
+}
+.au-screen .au-transport.big > :is(.au-time, .au-seek) {
+  order: -1;
+}
+.au-screen .au-transport.big > .au-seek {
+  flex: 1 1 calc(100% - 120px);
+}
+.au-screen .au-transport.big > .au-rate {
+  margin-left: auto;
+}
+.au-screen.wide {
+  gap: 0;
+  background: #000;
+}
+.au-screen.wide .au-picture {
+  flex: 1;
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.au-screen.wide .au-screen-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  width: min(1000px, calc(100vw - 60px));
+  transform: translateX(-50%);
+  opacity: 0.94;
+  transition: opacity 0.25s;
+}
+.au-screen.wide.idle {
+  cursor: none;
+}
+.au-screen.wide.idle .au-screen-bar {
+  opacity: 0;
+}
+.au-screen.wide.idle .au-picture {
+  cursor: none;
+}
+
+/* the video on the left, still, and its written lecture beside it */
+@media (min-width: 1180px) {
+  .au-page.watch .au-watch {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 30px;
+    align-items: start;
+  }
+  .au-page.watch .au-watch-side {
+    position: sticky;
+    top: 0;
+    max-height: calc(100vh - 150px);
+    padding-right: 4px;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .au-page.watch .au-watch-side:hover {
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  /* (the lotus, still, in the middle of its column) */
+  .au-page.watch .au-written .reader-body.au-text.au-temple {
+    --lotus: min(60vh, 560px);
+    background-position:
+      calc(100vw - (100vw - 210px) / 4 - var(--lotus) / 2) center,
+      0 0;
+    background-size: var(--lotus), auto;
+  }
+}
+/* (a narrow window: the video stays above while the lecture goes under it) */
+@media (max-width: 1179px) {
+  .au-page.watch .au-card {
+    position: sticky;
+    top: -26px;
+    z-index: 5;
+    padding: 10px 14px;
+  }
+  .au-page.watch .au-card-head {
+    margin-bottom: 6px;
+  }
+  .au-page.watch .au-watch-side {
+    display: contents;
+  }
+  .au-page.watch :is(.au-picture, .au-poster) {
+    min-height: 120px;
+    max-height: 30vh;
+  }
+}
+.au-page.watch .au-written .reader-body.au-text.au-temple {
+  padding: 30px var(--au-side, 30px) 44px;
+}
+
+/* ── the small window of a video whose page was left ── */
+.au-dock {
+  position: fixed;
+  right: 22px;
+  bottom: 96px;
+  z-index: 40;
+  width: 260px;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: #000;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  cursor: pointer;
+}
+.au-dock.empty {
+  display: none;
+}
+
+/* ── the written lecture as the books: «Aa» ── */
+.au-written .reader-body.au-text.au-temple {
+  padding-inline: var(--au-side, 64px);
+}
+.au-look {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.au-text.au-paper {
+  padding: 34px var(--au-side, 56px) 44px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--k-paper);
+  color: var(--k-ink);
+}
+
+/* (a window as narrow as it can be: the volume keeps only its button, so the buttons of the bar do not overlap) */
+@media (max-width: 1000px) {
+  .au-bar .au-volume input {
+    display: none;
+  }
+  .au-bar .audio-title {
+    flex-basis: 150px;
+    max-width: 180px;
+  }
 }

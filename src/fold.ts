@@ -47,6 +47,14 @@ export function foldWord(word: string): string {
   return phonetic(word.normalize("NFD").replace(MARKS, "").toLowerCase());
 }
 
+/** a name (or a title) with its words folded, one space between them */
+export const foldName = (s: string) =>
+  s
+    .split(/[\s,.;:()\-–—]+/)
+    .filter(Boolean)
+    .map(foldWord)
+    .join(" ");
+
 /**
  * Non-overlapping matches over folded words as [first index, word count].
  * Same algorithm as `find_matches` in text.rs (longer phrases win).

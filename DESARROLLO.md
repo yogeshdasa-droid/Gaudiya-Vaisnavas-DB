@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **24-12-2026** (versión **0.22.1**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **24-12-2026** (versión **0.23.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -218,6 +218,7 @@ src/                                 (React: la interfaz)
     Review.tsx      pestaña Revisar y ayudante de fichas repetidas (dupKey estricto)
     Timeline.tsx, TreeView.tsx   línea de tiempo y árbol dibujado de la Paramparā
     lineageGraph.ts quién sale en Linaje y dónde (sin ventana, con pruebas)
+    audios/   names.ts (qué dice el nombre de un archivo), Transport (controles, barra de abajo, teclas), VideoScreen, Continue, PlayButton (la foto que se pulsa)
     Rail.tsx, Lineage.tsx, Vamsa.tsx, Panorama.tsx, PlaceView.tsx, HariKatha.tsx, Anthology.tsx, Audios.tsx,
     Verses.tsx, PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
     Home.tsx, Results.tsx, ContextMenu.tsx, ui.tsx
@@ -257,7 +258,17 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Búsqueda**: por palabras (FTS5, sin diacríticos), por significado (Ollama) y de versos (índice de toda la biblioteca,
   derivado, que se rehace solo).
 - **Audios y vídeos** se leen de la Biblioteca del PC (`library.rs`, biblioteca nº 0 = audios, -1 = vídeos); lo que añade el usuario (título, charla
-  escrita, listas) va en las metas `audio_texts` y `audio_lists`.
+  escrita, listas) va en las metas `audio_texts` y `audio_lists`; por dónde iba cada grabación, en la preferencia `audioLeft` (`positions.ts`),
+  que entra en las copias (hasta la 0.22.1 estaba solo en la memoria de la ventana; se trae una vez).
+  - **Un solo reproductor** para toda la ventana (`audioPlayer.ts`), con dos elementos, uno de sonido y un `<video>` que es suyo: `arrange()` lo
+    pone en la página del vídeo o, si se sale de ella, en la ventanita sobre la barra. Se mueve de una vez (en la limpieza de un
+    `useLayoutEffect`): si pasara un instante fuera del documento, el navegador lo pararía.
+  - La página de una charla en partes es la misma para todas (`key` = la charla), para que la pantalla completa siga al pasar de parte.
+  - En la lista, `items` junta las partes (`partOf`); en una lista propia no. Las palabras de «Vídeos» que cambian están en `t.au.video`
+    y `wordsOf` las pone en lugar de las de Audios.
+  - **La foto de cada vídeo** (`VideoThumb.tsx`): un fotograma del propio vídeo, hecho al ir a verse, tres a la vez, y guardado en el IndexedDB
+    de la ventana (`video-thumbs`; no está en la BD ni en las copias: se vuelve a hacer). La que ya no se ve cuando le toca, se salta.
+  - Un nombre que no dice nada («wc», «Class P2») se ve como «Holland, 1996» (`withClearTitle`); lo que decía queda en `raw`.
 - **Ajustes**: apariencia, botones de la barra, calendario (.ics), base de datos y carpeta de Calibre, copias, papelera,
   Reemplazar y diacríticos, Significado, Convertor PDF (Balaram → IAST).
 
@@ -349,7 +360,15 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
-### Lo último: 0.22.1 (24-12-2026)
+### Lo último: 0.23.0 (24-12-2026), Audios y Vídeos
+- **Los vídeos se ven dentro de la app**, con la charla escrita al lado, pantalla completa (F) y una ventanita si se sale de la página.
+- **«Seguir escuchando / viendo»**, raya de por dónde va, filtro «A medias». El **calendario**, plegado al entrar.
+- **Una foto pequeña de cada vídeo** en la lista; pulsarla lo pone.
+- **Las partes de una charla**, en una línea que se despliega. **Teclado** (espacio, ← →, F), volumen y apagado automático.
+- Títulos claros donde el nombre no dice nada; palabras propias en Vídeos; «Aa» también en la charla escrita bajo una grabación.
+- Arreglado: los lugares con «ch» o «w» (Alachua, Washington) se quedaban al principio del título. No cambia el formato ni nada de Rust.
+
+### 0.22.1 (24-12-2026)
 - **Anthology** se abre en Kindle, por páginas. **Capítulos** en 17 libros más o mejor (Jaiva-Dharma 3.ª ed., Kalki Purāṇa, Gīta-govinda…).
 - **Índices impresos** con cada entrada en su línea. **Imprimir una ficha** ya no saca el menú de la app. Las **notas** de la ficha, en la
   letra de máquina. La negrita pegada a la palabra siguiente («**Prabhupāda:**Would») ya se ve como negrita.

@@ -8,6 +8,7 @@ archivo o de la versión). Se separó de la guía, sin cambiar nada, el 23-12-20
 
 ## A. Resumen por versiones
 
+- **24-12-2026 — v0.23.0**: Audios y Vídeos: los vídeos se ven dentro de la app con la charla al lado, una foto de cada uno en la lista, «Seguir escuchando / viendo», calendario plegado, partes juntas, teclado, volumen y apagado automático, títulos claros. 74 pruebas de la interfaz.
 - **24-12-2026 — v0.22.1**: Anthology en Kindle, capítulos sacados de las líneas que los cierran (17 libros), índices impresos en su sitio, imprimir una ficha arreglado, notas en Cascadia Code. 60 pruebas de la interfaz.
 - **24-12-2026 — v0.22.0 (formato 11)**: lector nuevo por páginas (sigue donde se dejó, «Aa», F11, capítulos, subrayar con nota), todos los textos en Cascadia Code, Inicio con hoy y «Seguir leyendo» arriba, colores neutros, 112 páginas escaneadas a «Imágenes». 93 pruebas de Rust y 52 de la interfaz.
 - **24-12-2026 — v0.21.0**: auditoría y mejoras. Linaje arreglado y a toda la ventana; papelera de fichas con «Deshacer»; aviso si algo cambió mientras se editaba; copia antes de cambiar el formato y pantalla de rescate; páginas web guardadas, aisladas; «#1139» y el nombre exacto abren la ficha con Enter; panel lateral que se aparta solo; órdenes hechos a mano dentro de la base de datos; una sola ventana; piezas externas al día; `cargo clippy` a cero. 90 pruebas de Rust y 27 de la interfaz.

@@ -1,6 +1,6 @@
 // A picture of each video of a library (14-11-2026, Whisper: «que los mp4 salgan como una imagen»): a frame taken
 // from the video itself (about a tenth of the way in, so not the black of the start), made only when the card is
-// seen, two at a time, and kept in the WebView's IndexedDB, so the next time it is there at once. A picture with the
+// seen, three at a time, and kept in the WebView's IndexedDB, so the next time it is there at once. A picture with the
 // same name next to the video («charla.jpg» for «charla.mp4») is used instead, if there is one.
 import { useEffect, useRef, useState } from "react";
 import { Film } from "lucide-react";
@@ -46,26 +46,50 @@ async function putCached(key: string, v: string) {
   }
 }
 
-// two videos at a time: each one reads a few MB of a big file
+// three videos at a time: each one reads a few MB of a big file. One that is no longer seen when its turn comes is left out
+// (null): going fast down a list of a thousand, the pictures made are those of where one stops.
+const AT_ONCE = 3;
 let running = 0;
-const queue: (() => void)[] = [];
-function slot(): Promise<() => void> {
-  return new Promise((ok) => {
-    const go = () => {
-      running++;
-      ok(() => {
-        running--;
-        queue.shift()?.();
-      });
-    };
-    if (running < 2) go();
-    else queue.push(go);
+const queue: { wanted: () => boolean; ok: (release: (() => void) | null) => void }[] = [];
+function nextTurn() {
+  while (running < AT_ONCE && queue.length) {
+    const q = queue.shift()!;
+    if (!q.wanted()) {
+      q.ok(null);
+      continue;
+    }
+    running++;
+    q.ok(() => {
+      running--;
+      nextTurn();
+    });
+  }
+}
+const slot = (wanted: () => boolean) =>
+  new Promise<(() => void) | null>((ok) => {
+    queue.push({ wanted, ok });
+    nextTurn();
   });
+
+/** The picture of a video, made if it is not kept yet; null: it cannot be made; undefined: nobody waits for it any more. */
+async function picture(key: string, url: string, wanted: () => boolean): Promise<string | null | undefined> {
+  const done = await slot(wanted);
+  if (!done) return undefined;
+  try {
+    // (the same video may be twice on the page: the other one has just made it)
+    const kept = await getCached(key);
+    if (kept) return kept;
+    // a big file on a busy disc may be slow once: one more try
+    const made = (await grab(url)) ?? (wanted() ? await grab(url) : undefined);
+    if (made) void putCached(key, made);
+    return made;
+  } finally {
+    done();
+  }
 }
 
 /** A frame of the video as a small JPEG (data: address), or null if it cannot be read (a format the window does not play). */
 async function grab(url: string): Promise<string | null> {
-  const done = await slot();
   const v = document.createElement("video");
   try {
     v.crossOrigin = "anonymous";
@@ -93,7 +117,6 @@ async function grab(url: string): Promise<string | null> {
   } finally {
     v.removeAttribute("src");
     v.load();
-    done();
   }
 }
 
@@ -109,21 +132,29 @@ export function VideoThumb({ url, cacheKey, poster }: { url: string; cacheKey: s
     setFailed(false);
     const el = ref.current;
     if (!el) return;
+    let seen = false;
+    let asked = false;
+    const wanted = () => live && seen;
+    const load = async () => {
+      let g: string | null | undefined = (await getCached(cacheKey)) ?? undefined;
+      // (left out because it was not seen, and by now it is seen again: another turn)
+      while (g === undefined && wanted()) g = await picture(cacheKey, url, wanted);
+      return g;
+    };
     const io = new IntersectionObserver(
       async (es) => {
-        if (!es.some((x) => x.isIntersecting)) return;
-        io.disconnect();
-        const c = await getCached(cacheKey);
-        if (c) return live && setSrc(c);
-        // a big file on a busy disc may be slow once: one more try
-        const g = (await grab(url)) ?? (live ? await grab(url) : null);
+        seen = es[es.length - 1].isIntersecting;
+        if (!seen || asked) return;
+        asked = true;
+        const g = await load();
         if (!live) return;
-        if (g) {
-          setSrc(g);
-          void putCached(cacheKey, g);
-        } else setFailed(true);
+        if (g === undefined) return void (asked = false);
+        io.disconnect();
+        if (g) setSrc(g);
+        else setFailed(true);
       },
-      { rootMargin: "200px" },
+      // (scrollMargin: also those that come next in a list that scrolls by itself; TypeScript does not know it yet)
+      { rootMargin: "200px", scrollMargin: "0px 0px 500px 0px" } as IntersectionObserverInit,
     );
     io.observe(el);
     return () => {

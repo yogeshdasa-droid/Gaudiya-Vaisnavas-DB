@@ -4,7 +4,8 @@
 import { CSSProperties, useMemo } from "react";
 import { BookOpen, X } from "lucide-react";
 import { Lang, T } from "../i18n";
-import type { Rec, Written } from "./Audios";
+import type { Written } from "./Audios";
+import type { Rec } from "./audios/names";
 
 interface Props {
   t: T;
@@ -12,6 +13,8 @@ interface Props {
   /** the recordings that count (the eyes and the other filters already applied) */
   recs: Rec[];
   written: Written[];
+  /** the written lectures count too (in «Vídeos», only the videos: their colours said what was not there) */
+  countWritten: boolean;
   /** «1996-05» or «» */
   month: string;
   year: string;
@@ -20,7 +23,7 @@ interface Props {
   onOpenDoc: (docId: number, ordinal?: number) => void;
 }
 
-export function LectureGrid({ t, lang, recs, written, month, year, onMonth, onYear, onOpenDoc }: Props) {
+export function LectureGrid({ t, lang, recs, written, countWritten, month, year, onMonth, onYear, onOpenDoc }: Props) {
   const G = t.au.grid;
   const loc = lang === "es" ? "es-ES" : "en-GB";
   const monthNames = useMemo(() => Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString(loc, { month: "long" })), [loc]);
@@ -38,13 +41,13 @@ export function LectureGrid({ t, lang, recs, written, month, year, onMonth, onYe
       cells.set(ym, c);
     };
     for (const r of recs) add(r.date, "a");
-    for (const w of written) add(w.date, "w");
+    if (countWritten) for (const w of written) add(w.date, "w");
     let max = 0;
     for (const c of cells.values()) max = Math.max(max, c.a + c.w);
     // only the years with something (a stray «1930» would bring forty empty rows)
     const years = [...ys].sort();
     return { years, cells, max };
-  }, [recs, written]);
+  }, [recs, written, countWritten]);
 
   const monthTexts = useMemo(
     () => (month ? written.filter((w) => w.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date)) : []),

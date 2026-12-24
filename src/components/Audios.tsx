@@ -5,19 +5,28 @@
 // day in «Lectures Gurudeva» or the Anthology, or any text linked by hand. The files stay in their folder (library 0).
 import { CSSProperties, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, ListMusic, ListPlus, Plus, Trash2, Check, CheckCircle2, ChevronRight, Circle, ExternalLink, Eye, EyeOff, FilePlus2, Film, FolderOpen, Headphones, Link2, Link2Off, MapPin, MapPinned, Pause, Pencil, Play, RotateCcw, RotateCw, Search, SkipBack, SkipForward, Star, X } from "lucide-react";
-import { api, searchIn, AUDIOS_LIB, VIDEOS_LIB, AudioMark, AudioTexts, DocListItem, fileUrl, LibEntry, libUrl, Place, SectionText } from "../api";
+import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, ListMusic, ListPlus, Plus, Trash2, Check, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleDashed, ExternalLink, Eye, EyeOff, FilePlus2, Film, FolderOpen, Headphones, Link2, Link2Off, MapPin, MapPinned, Pencil, Play, RotateCcw, RotateCw, Search, Star, X } from "lucide-react";
+import { api, searchIn, AUDIOS_LIB, VIDEOS_LIB, AudioMark, AudioTexts, DocListItem, fileUrl, libUrl, Place, SectionText } from "../api";
 import { Lang, T } from "../i18n";
 import { LectureGrid } from "./LectureGrid";
 import { anthologyVolumes, ANTHOLOGY, formatLecDate } from "./Anthology";
 import { foldName } from "./Sidebar";
 import type { ReaderStyle } from "./Reader";
+import { AaMenu } from "./reader/AaMenu";
 import { SectionView } from "./reader/SectionView";
-import { letterSize } from "../reading";
-import { clock, player, savedPosition, Track, usePlayer } from "../audioPlayer";
+import { letterSize, useReading } from "../reading";
+import { clock, player, savedPosition, Track, useNow, usePlayer } from "../audioPlayer";
+import { forgetLeft, useLefts } from "../positions";
+import { groupInfo, LANG_ORDER, MEDIA, MediaKind, partOf, Rec, toRec, withClearTitle, withoutPart, thumbKey } from "./audios/names";
+import { Continue, halfWay, partDone, Progress } from "./audios/Continue";
+import { PlayButton } from "./audios/PlayButton";
+import { Transport, useMediaKeys, useMenu } from "./audios/Transport";
+import { VideoScreen } from "./audios/VideoScreen";
 import { templeMandalaUrl } from "./TempleMandala";
-import { audioKey, setAudioData, updateAudio, updateLists, useAudioData, useAudioLists } from "../audioData";
+import { audioKey, setAudioData, updateAudio, updateAudios, updateLists, useAudioData, useAudioLists } from "../audioData";
 import { ask } from "./ui";
+
+export type { MediaKind, Rec };
 
 /** what is behind the written lecture (Whisper, 18-11-2026): the lotus of a temple floor, the parchment, or nothing */
 type Bg = "mandala" | "parchment" | "none";
@@ -33,249 +42,6 @@ function readBg(): Bg {
 
 const DEFAULT_FOLDERS = ["O:\\Gaudiya Vaisnavas DB\\Biblioteca\\Srila Gurudeva mp3"];
 const LECTURES = "Lectures Gurudeva";
-/** what the window can play (WMA and WMV only with the PC's program) */
-const PLAYABLE = /\.(mp3|wav|m4a|ogg|opus|flac|aac|mp4|webm)$/i;
-const MEDIA = /\.(mp3|wav|m4a|ogg|opus|flac|aac|wma|mp4|webm|wmv|avi|mpg|mpeg)$/i;
-
-// ------------------------------------------------------------------ reading the names
-
-export interface Rec {
-  rel: string;
-  name: string;
-  /** the folder it is in, in «Por escucha»: «Hindi - 1 seguro»; «Ingles» / «Bengali»: by the name; «»: not classified */
-  group: string;
-  lang: "en" | "hi" | "bn" | "sa" | "mixEn" | "mixInd" | "doubt" | "other" | "none";
-  /** 0 by the name, 1 sure, 2 fairly sure, 3 unsure; -1 does not apply */
-  sure: number;
-  /** the folder it came from («Year 2001», «Syamarani»…) */
-  origin: string;
-  /** 1996-05-06, 1996-11 or 1996 («» unknown) */
-  date: string;
-  year: string;
-  part: "" | "AM" | "PM";
-  place: string;
-  title: string;
-  playable: boolean;
-  hay: string;
-}
-
-const LANG_ORDER = ["en", "hi", "bn", "sa", "mixEn", "mixInd", "doubt", "other", "none"] as const;
-
-function groupInfo(g: string): { lang: Rec["lang"]; sure: number } {
-  const m = g.match(/^(Ingles|Hindi|Bengali|Sanscrito) - (\d)/);
-  const L: Record<string, Rec["lang"]> = { Ingles: "en", Hindi: "hi", Bengali: "bn", Sanscrito: "sa" };
-  if (m) return { lang: L[m[1]], sure: +m[2] };
-  if (g === "Ingles") return { lang: "en", sure: 0 };
-  if (g === "Bengali") return { lang: "bn", sure: 0 };
-  if (/^Mezcla - mas ingles/.test(g)) return { lang: "mixEn", sure: -1 };
-  if (/^Mezcla/.test(g)) return { lang: "mixInd", sure: -1 };
-  if (/^Dudosos/.test(g)) return { lang: "doubt", sure: -1 };
-  if (/^Otros/.test(g)) return { lang: "other", sure: -1 };
-  return { lang: "none", sure: -1 };
-}
-
-/** Places that appear in the names (how they are written → one name). */
-const PLACES: [string, string][] = [
-  ["Mathurā", "mathura[i]?"],
-  ["Govardhana", "govardhana?|govardan|gov(?= class)"],
-  ["Vṛndāvana", "vrindavana?|vrndavana?|vrindaban|brindavan|gopinath ?bh\\w*|gopbhavan|rupa? ?sanatana?|imlitala|(?:rsgm|vvgm) ?vrndavan\\w*"],
-  ["Navadvīpa", "navadvipa?|navadwipa?|navadweep"],
-  ["Māyāpura", "mayapura?"],
-  ["Śyāmanagar", "syamanagar"],
-  ["Vraja-maṇḍala", "vraja ?mandala"],
-  ["Varṣāṇā", "varsana|barsana"],
-  ["Jagannātha Purī", "puri(?= dham)|puri"],
-  ["Delhi", "delhi|southdelhi|motikhan ?delhi"],
-  ["Faridabad", "faridabad"],
-  ["Jaipur", "jaipura?|jairpura|jaiprua"],
-  ["Bombay", "bombay|mumbai"],
-  ["Amritsar", "amritsar"],
-  ["Jammu", "jammu|janmu"],
-  ["Calcutta", "calcutta|kolkata"],
-  ["Badger", "badger|bager"],
-  ["Houston", "houston|houstan"],
-  ["Alachua", "alachua"],
-  ["Hawaii", "hawaii\\w*|hilo|maui|kona"],
-  ["Los Angeles", "los ?angeles|la(?= )"],
-  ["San Francisco", "san ?fran\\w*|sf"],
-  ["Miami", "miami"],
-  ["Washington", "washington|lake ?washing\\w*"],
-  ["Eugene", "eugene"],
-  ["Las Vegas", "las ?vegas"],
-  ["Placentia", "placentia"],
-  ["Oakland", "oakland"],
-  ["New York", "new ?york|ny"],
-  ["San Diego", "san ?diego"],
-  ["Boise", "boise"],
-  ["Bakersfield", "bakersfield"],
-  ["Gita Nagari", "gita ?nagari|gitanagari"],
-  ["Birmingham", "birmingham|englandbi"],
-  ["Wales", "wales"],
-  ["Radlett", "radlett|raddlet"],
-  ["Watford", "watfo[rt]\\w*"],
-  ["Leicester", "leicester"],
-  ["London", "london"],
-  ["Bath", "bath"],
-  ["Tunbridge Wells", "tu?rn?bridge"],
-  ["Brighton", "brighton"],
-  ["Glastonbury", "glastonbury"],
-  ["Holland", "holland"],
-  ["France", "france"],
-  ["Venice", "venice"],
-  ["Italy", "italy"],
-  ["Frielendorf", "frielendorf"],
-  ["Paderborn", "paderborn"],
-  ["Berlin", "berlin"],
-  ["Olpe", "olpe"],
-  ["Germany", "germany"],
-  ["Spain", "spain"],
-  ["Moscow", "moscow"],
-  ["Odessa", "odessa"],
-  ["Volgograd", "volgograd"],
-  ["Russia", "russia"],
-  ["Istanbul", "istanbul"],
-  ["Penang", "penang"],
-  ["Malaysia", "malaysia|malaisiya|kl"],
-  ["Singapore", "singapore"],
-  ["Hong Kong", "hong ?kong"],
-  ["Taipei", "taipei"],
-  ["Cebu", "cebu"],
-  ["Bali", "bali"],
-  ["Lautoka", "lautoka"],
-  ["Fiji", "fiji"],
-  ["Murwillumbah", "murwi\\w*"],
-  ["Brisbane", "brisbane"],
-  ["Perth", "perth"],
-  ["Australia", "australia|aust?"],
-  ["Auckland", "auckland"],
-  ["Vancouver", "vanco?uver"],
-  ["Toronto", "toronto"],
-  ["Canada", "canada"],
-  ["Mexico", "mexico"],
-  ["Brasil", "bra[sz]il"],
-  ["Costa Rica", "costa ?rica"],
-  ["São Paulo", "sao ?paulo"],
-];
-const PLACE_RES = PLACES.map(([n, re]) => [n, new RegExp(`(?:^| )(?:${re})(?= |$)`)] as const);
-// (names written together in capitals: «GOPINATHBHAVAN», «HAWAIIHILO» — the start of a word is enough for these)
-const PLACE_PREFIX = PLACES.filter(([, re]) => re.includes("\\w*"));
-
-const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-const LANG_WORDS = new Set(
-  "am pm eng engl english hindi hin hind bangla beng bengali ben hindieng enghindi banglaeng bangeng engchin englishrussian hbe c1 tape".split(" "),
-);
-const p2 = (n: number) => String(n).padStart(2, "0");
-
-/** «20010524USA_ALACHUA_PM_HARI_DAS_THAKUR.mp3» → 2001-05-24, PM, Alachua, «Hari Das Thakur» */
-export function readName(name: string, origin: string): Pick<Rec, "date" | "year" | "part" | "place" | "title"> {
-  const base = name.replace(/\.[^.]+$/, "");
-  let date = "";
-  let m = base.match(/(?:^|\D)((?:19[5-9]|20[0-2])\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)/);
-  if (m) date = `${m[1]}-${m[2]}-${m[3]}`;
-  else if ((m = base.match(/^((?:19|20)\d\d)(0[1-9]|1[0-2])xx/i))) date = `${m[1]}-${m[2]}`;
-  else if ((m = base.match(/(?:^|\D)(\d{1,2}) ?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* ?(\d{2}|\d{4})(?!\d)/i))) {
-    const y = m[3].length === 2 ? (+m[3] > 30 ? 1900 : 2000) + +m[3] : +m[3];
-    date = `${y}-${p2(MONTHS[m[2].toLowerCase()])}-${p2(+m[1])}`;
-  } else if ((m = base.match(/^((?:19[5-9]|20[0-2])\d)/) ?? base.match(/(?:^|[^\dT])((?:19[5-9]|20[0-2])\d)(?!\d)/))) date = m[1];
-  else if ((m = origin.match(/Year ((?:19|20)\d\d)(?!\d|-)/))) date = m[1];
-  const year = date.slice(0, 4) || (origin.match(/Year (\d{4}-\d+)/)?.[1] ?? "");
-  const words = base
-    .replace(/([a-z])(\d)/gi, "$1 $2")
-    .replace(/(\d)([a-z])/gi, "$1 $2")
-    .replace(/[_,.()\-–&#+]+/g, " ")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-  const part = /(?:^| )am(?= |$)/.test(words) ? "AM" : /(?:^| )pm(?= |$)/.test(words) ? "PM" : "";
-  // the place said first in the name
-  let place = "";
-  let at = Infinity;
-  for (const [n, re] of PLACE_RES) {
-    const i = words.search(re);
-    if (i >= 0 && i < at) [place, at] = [n, i];
-  }
-  if (!place)
-    for (const [n, re] of PLACE_PREFIX) {
-      const i = words.search(new RegExp(`(?:^| )(?:${re})`));
-      if (i >= 0 && i < at) [place, at] = [n, i];
-    }
-  // the title: the name without its date, the language tags, the morning/evening mark and a place at its start
-  let t = base
-    .replace(/^\d{4,9}(?:xx)?(?:\s*(?:&|and|-)\s*\d{1,8})?/i, "")
-    .replace(/_/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  const tw = t.split(" ").filter((w) => !LANG_WORDS.has(w.toLowerCase().replace(/[^a-z0-9]/g, "")));
-  if (place && tw.length > 1) {
-    const src = PLACES.find(([n]) => n === place)![1];
-    const whole = new RegExp(`^(?:usa |uk )?(?:${src})$`);
-    for (let k = Math.min(3, tw.length - 1); k >= 1; k--) {
-      const head = foldName(tw.slice(0, k).join(" ")).replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
-      if (whole.test(head)) {
-        tw.splice(0, k);
-        break;
-      }
-    }
-    if (/^(usa|uk)$/i.test(tw[0] ?? "") && tw.length > 1) tw.shift();
-  }
-  t = tw.join(" ").replace(/^[\s\-–,.:;]+|[\s\-–,:;]+$/g, "");
-  if (t && !/[a-z]/.test(t)) t = t.toLowerCase().replace(/(^|[\s(“"])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
-  return { date, year, part, place, title: t || base };
-}
-
-function toRec(e: LibEntry, kind: MediaKind = "audio"): Rec {
-  const parts = e.rel.split("/");
-  let group = "";
-  let origin = parts.slice(0, -1).join("/");
-  if (parts[0] === "Por escucha" && parts.length > 2) [group, origin] = [parts[1], parts.slice(2, -1).join("/")];
-  else if ((parts[0] === "Ingles" || parts[0] === "Bengali") && parts.length > 1) [group, origin] = [parts[0], parts.slice(1, -1).join("/")];
-  const gi = groupInfo(group);
-  const r = readName(e.name, origin);
-  return {
-    rel: e.rel,
-    name: e.name,
-    group,
-    ...gi,
-    origin,
-    ...r,
-    playable: kind === "audio" && PLAYABLE.test(e.name),
-    hay: ` ${foldName([r.title, r.place, e.name.replace(/[_.]/g, " "), origin, r.date, r.part].join(" "))}`,
-  };
-}
-
-// ------------------------------------------------------------------ parts of one lecture
-
-/** «P1/P2», «Part 3a/3b», «pt01», «Tape 2», «T11A/T11B», «side_b2», «ISK67A/ISK67B», «Bhisma Stuti-1/-2» (Whisper,
- *  18-11-2026): the name without that mark, in the same folder it came from, is the lecture; `ord` orders its parts.
- *  Only a lecture with two parts or more counts (551 of them, 1.145 recordings, on 18-11-2026). */
-const MARK = /(?:^|[\s_\-.(])(?:part|pt|p|tape|t)[\s_\-.]*(\d{1,3})([a-d])?(?=$|[\s_\-.)])/gi;
-const SIDE = /(?:^|[\s_\-.])side[\s_\-]*([a-d])(\d)?(?=$|[\s_\-.])/i;
-const letterIx = (l?: string) => (l ? "abcd".indexOf(l.toLowerCase()) + 1 : 0);
-export function partOf(name: string, origin: string): { key: string; ord: number } | null {
-  const base = name.replace(/\.[^.]+$/, "").trim();
-  let key: string;
-  let ord: number;
-  let m: RegExpMatchArray | null;
-  let last: RegExpExecArray | null = null;
-  let x: RegExpExecArray | null;
-  MARK.lastIndex = 0;
-  while ((x = MARK.exec(base))) last = x;
-  const side = base.match(SIDE);
-  if (side) {
-    key = base.slice(0, side.index) + "#" + base.slice(side.index! + side[0].length);
-    ord = letterIx(side[1]) * 100 + +(side[2] || 0);
-  } else if (last) {
-    key = base.slice(0, last.index) + "#" + base.slice(last.index + last[0].length);
-    ord = +last[1] * 10 + letterIx(last[2]);
-  } else if ((m = base.match(/^(.*?\d)([a-d])$/i))) {
-    key = m[1] + "#";
-    ord = letterIx(m[2]);
-  } else if ((m = base.match(/^(.*?\D)[\s_\-]+(\d{1,2})$/))) {
-    key = m[1] + "#";
-    ord = +m[2] * 10;
-  } else return null;
-  return { key: `${origin}|${key}`.toLowerCase().replace(/\s+/g, " "), ord };
-}
 
 // ------------------------------------------------------------------ written lectures
 
@@ -352,17 +118,17 @@ interface Filters {
   withText: boolean;
   fav: boolean;
   unheard: boolean;
+  /** left half way */
+  half: boolean;
 }
-const NO_FILTERS: Filters = { words: "", inText: false, lang: "", group: "", year: "", month: "", list: "", place: "", withText: false, fav: false, unheard: false };
+const NO_FILTERS: Filters = { words: "", inText: false, lang: "", group: "", year: "", month: "", list: "", place: "", withText: false, fav: false, unheard: false, half: false };
 // what was shown last (coming back to the section finds it as it was)
 /** «Audios» or «Vídeos» (Whisper, 21-11-2026): the same section on «Srila Gurudeva mp3» (library 0) or on «Srila
- *  Gurudeva Videos» (library -1); the videos open with the PC's program (almost all are WMV). What each one remembers
- *  on this PC has its own keys («.video» after the audio ones). */
-export type MediaKind = "audio" | "video";
-const VIDEO_EXT = /\.(wmv|asf|avi|mp4|m4v|mpg|mpeg|mod|mts|m2ts|3gp|mov|mkv|flv|webm|vob)$/i;
+ *  Gurudeva Videos» (library -1), which are seen in the window itself (24-12-2026). What each one remembers on this PC
+ *  has its own keys («.video» after the audio ones). */
 const KINDS = {
-  audio: { kind: "audio" as MediaKind, lib: AUDIOS_LIB, folders: DEFAULT_FOLDERS, media: MEDIA, suf: "" },
-  video: { kind: "video" as MediaKind, lib: VIDEOS_LIB, folders: ["O:\\Gaudiya Vaisnavas DB\\Biblioteca\\Srila Gurudeva Videos"], media: VIDEO_EXT, suf: ".video" },
+  audio: { kind: "audio" as MediaKind, lib: AUDIOS_LIB, folders: DEFAULT_FOLDERS, media: MEDIA.audio, suf: "" },
+  video: { kind: "video" as MediaKind, lib: VIDEOS_LIB, folders: ["O:\\Gaudiya Vaisnavas DB\\Biblioteca\\Srila Gurudeva Videos"], media: MEDIA.video, suf: ".video" },
 };
 type Store = {
   // what was shown last (coming back to the section finds it as it was)
@@ -389,10 +155,25 @@ function readSort(): SortBy {
     return "date";
   }
 }
+/** 1996-11 → «noviembre de 1996» */
+const monthOf = (ym: string, lang: Lang) => new Date(`${ym}-15T12:00:00`).toLocaleDateString(lang, { month: "long", year: "numeric" });
 /** 4512 s → «1 h 15 min»; 2712 → «45 min» */
 function hm(s: number): string {
   const m = Math.round(s / 60);
   return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${Math.max(1, m)} min`;
+}
+
+/** the words of the section: in «Vídeos», «visto» and not «escuchado», «vídeos» and not «audios» */
+function wordsOf(t: T, kind: MediaKind): T {
+  if (kind === "audio") return t;
+  const { lists, grid, ...own } = t.au.video;
+  return { ...t, au: { ...t.au, ...own, lists: { ...t.au.lists, ...lists }, grid: { ...t.au.grid, ...grid } } };
+}
+
+/** a line of the list: a recording, or the parts of one lecture */
+interface Item {
+  key: string;
+  parts: Rec[];
 }
 
 interface Props {
@@ -402,7 +183,9 @@ interface Props {
   lang: Lang;
   docs: DocListItem[];
   readerStyle: ReaderStyle;
+  onReaderStyle: (s: ReaderStyle) => void;
   fontSize: number;
+  onFontSize: (n: number) => void;
   /** changes when the texts change (an edit saved) */
   reload: number;
   /** a new empty text (a transcription), its id */
@@ -459,10 +242,11 @@ export async function scanAudios(fresh = false, kind: MediaKind = "audio"): Prom
 /** whether the eyes of «Audios» show this recording's language (closed eyes hide it everywhere, also on Home) */
 export const langShown = (l: Rec["lang"]) => seen(l, readEyes(""));
 
-export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, reload, onNewText, onEditText, focus, onOpenDoc, onToast, places: tirthas, onPlace }: Props) {
+export function Audios({ kind = "audio", t: words0, lang, docs, readerStyle, onReaderStyle, fontSize, onFontSize, reload, onNewText, onEditText, focus, onOpenDoc, onToast, places: tirthas, onPlace }: Props) {
   K = KINDS[kind];
   S = STORES[kind];
   const picOf = useMemo(() => placePhotos(tirthas ?? []), [tirthas]);
+  const t = useMemo(() => wordsOf(words0, kind), [words0, kind]);
   const A = t.au;
   const [folder, setFolder] = useState<string | null>(S.scan?.folder ?? null);
   const [recs, setRecs] = useState<Rec[] | null>(S.scan?.recs ?? null);
@@ -472,6 +256,7 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
   const [sel, setSel] = useState<string | null>(focus?.rel ?? S.memo.sel);
   const [limit, setLimit] = useState(200);
   const links = useAudioData();
+  const lefts = useLefts();
   const [durs, setDurs] = useState<Record<string, number> | null>(S.dur);
   const [sortBy, setSortBy] = useState<SortBy>(readSort);
   const chooseSort = (s: SortBy) => {
@@ -584,14 +369,18 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
     };
   }, [f.words, f.inText, written, links]);
 
-  // the titles given by hand
+  // the titles given by hand; and where the name says nothing («wc», «Class P2»), the place and the date
+  const clear = useMemo(() => {
+    const w = { date: (d: string) => (d.length === 10 ? formatLecDate(d, lang) : d.length === 7 ? monthOf(d, lang) : d), lecture: A.lectureOf };
+    return (recs ?? []).map((r) => withClearTitle(r, w));
+  }, [recs, lang, A]);
   const everything = useMemo(
     () =>
-      (recs ?? []).map((r) => {
+      clear.map((r) => {
         const own = links[r.name.toLowerCase()]?.title;
-        return own ? { ...r, title: own, hay: `${r.hay} ${foldName(own)}` } : r;
+        return own ? { ...r, title: own, raw: undefined, hay: `${r.hay} ${foldName(own)}` } : r;
       }),
-    [recs, links],
+    [clear, links],
   );
   // only the languages whose eye is open
   const [eyes, setEyes] = useState(readEyes);
@@ -652,7 +441,8 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
     (skip === "place" || !f.place || r.place === f.place) &&
     (!f.withText || !!textOf(r)) &&
     (!f.fav || !!links[audioKey(r.name)]?.fav) &&
-    (!f.unheard || !links[audioKey(r.name)]?.heard);
+    (!f.unheard || !links[audioKey(r.name)]?.heard) &&
+    (!f.half || !!lefts[audioKey(r.name)]);
   const matchWords = (r: Rec) =>
     !words.length || words.every((w) => r.hay.includes(` ${w}`)) || (!!textDays && (textDays.has(r.date) || textDays.has(`name:${r.name.toLowerCase()}`)));
   const list = useMemo(
@@ -677,8 +467,37 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
             a.name.localeCompare(b.name)
           );
         }),
-    [all, f, textDays, links, written, partsOf, sortBy, durs, listIx], // eslint-disable-line react-hooks/exhaustive-deps
+    [all, f, textDays, links, written, partsOf, sortBy, durs, listIx, f.half ? lefts : null], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // the parts of one lecture, together in one line (24-12-2026); in an own list each one goes where it was put
+  const items = useMemo(() => {
+    if (f.list) return list.map((r) => ({ key: r.rel, parts: [r] }));
+    const by = new Map<string, Item>();
+    for (const r of list) {
+      const key = partsOf.get(r.rel)?.key ?? r.rel;
+      const it = by.get(key);
+      if (it) it.parts.push(r);
+      else by.set(key, { key, parts: [r] });
+    }
+    const out = [...by.values()];
+    for (const it of out) {
+      const order = it.parts.length > 1 && partsOf.get(it.parts[0].rel)?.parts;
+      if (order) it.parts.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    }
+    if (sortBy !== "date" && durs) {
+      const total = new Map(out.map((it) => [it, it.parts.reduce((n, r) => n + (durs[r.rel] || 0), 0) || (sortBy === "long" ? -1 : 1e9)]));
+      out.sort((a, b) => (sortBy === "long" ? total.get(b)! - total.get(a)! : total.get(a)! - total.get(b)!));
+    }
+    return out;
+  }, [list, partsOf, sortBy, durs, f.list]);
+  const inOrder = useMemo(() => items.flatMap((it) => it.parts), [items]);
+  const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
+  const unfold = (key: string) =>
+    setUnfolded((o) => {
+      const n = new Set(o);
+      if (!n.delete(key)) n.add(key);
+      return n;
+    });
   // the counts of each list, with the other filters on
   const counts = useMemo(() => {
     const by = (k: "lang" | "year" | "place", get: (r: Rec) => string) => {
@@ -703,38 +522,183 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
     setSel(null);
   };
   const groupLabel = (r: Pick<Rec, "lang" | "sure">) => A.langs[r.lang] + (r.sure >= 0 ? ` · ${A.sure[r.sure]}` : "");
+  const dateOf = (r: Rec) => (r.date ? formatLecDate(r.date.length === 7 ? r.date.slice(0, 4) : r.date, lang) : "");
+  /** «date · place» (what the name said, when they are already the title) */
+  const about = (r: Rec) => (r.raw !== undefined ? [r.raw, r.part] : [dateOf(r), r.part, r.place]).filter(Boolean).join(" · ");
   const tracks = (rs: Rec[]): Track[] =>
-    rs.filter((r) => r.playable).map((r) => ({ rel: r.rel, url: libUrl(K.lib, r.rel), title: r.title, sub: [r.date && formatLecDate(r.date.length === 7 ? r.date.slice(0, 4) : r.date, lang), r.place].filter(Boolean).join(" · ") }));
+    rs.filter((r) => r.playable).map((r) => ({ rel: r.rel, url: libUrl(K.lib, r.rel), title: r.title, sub: r.raw ?? [dateOf(r), r.place].filter(Boolean).join(" · "), ...(kind === "video" ? { video: true } : {}) }));
   const play = (r: Rec, from?: Rec[]) => {
     // (a lecture in parts: «next» is its next part)
-    const src = from ?? partsOf.get(r.rel)?.parts ?? list;
+    const src = from ?? partsOf.get(r.rel)?.parts ?? inOrder;
     const ts = tracks(src.some((x) => x.rel === r.rel) ? src : [r]);
+    // (a video is seen on its page)
+    if (kind === "video") setSel(r.rel);
     player.play(ts, Math.max(0, ts.findIndex((x) => x.rel === r.rel)));
   };
-  /** a video (or a recording the window can't play): with the PC's program */
+  /** a lecture in parts goes on with the part left half way, or the first one not heard */
+  const nextPart = (parts: Rec[]) =>
+    halfWay(parts, lefts)[0] ?? parts.find((r) => !links[audioKey(r.name)]?.heard) ?? parts[0];
+  /** a recording the window can't play: with the PC's program */
   const openPc = (r: Rec) => void api.libraryOpen(K.lib, r.rel).catch((e) => onToast(String(e)));
   const saveLinks = (next: AudioTexts) => {
     setAudioData(next, (e) => onToast(String(e)));
   };
 
-  const pl = usePlayer();
+  const pl = useNow();
   // the grid of the lectures: the recordings with every filter on but the year and month
   const gridRecs = useMemo(() => all.filter((r) => keep(r, "year") && matchWords(r)), [all, f, textDays, links, written]); // eslint-disable-line react-hooks/exhaustive-deps
-  const filtering = !!(f.words.trim() || f.lang || f.group || f.year || f.month || f.list || f.place || f.withText || f.fav || f.unheard);
-  const toggle = (r: Rec, k: "fav" | "heard") => void updateAudio(audioKey(r.name), (e) => ({ ...e, [k]: !e[k] }), (e) => onToast(String(e)));
+  const filtering = !!(f.words.trim() || f.lang || f.group || f.year || f.month || f.list || f.place || f.withText || f.fav || f.unheard || f.half);
+  /** one recording, or all the parts of a lecture: marked if one of them was not */
+  const toggle = (rs: Rec[], k: "fav" | "heard") => {
+    const keys = rs.map((r) => audioKey(r.name));
+    const on = !keys.every((x) => links[x]?.[k]);
+    void updateAudios(keys, (e) => ({ ...e, [k]: on }), (e) => onToast(String(e)));
+    // («listened»: it is no longer half way)
+    if (k === "heard" && on) forgetLeft(keys);
+  };
+  const going = useMemo(() => halfWay(all, lefts), [all, lefts]);
+  // when the player goes on to the next one, the page goes with it: always with a video, and with the parts of a lecture
+  const nowRel = pl.rel;
+  const [lastRel, setLastRel] = useState(nowRel);
+  if (nowRel !== lastRel) {
+    setLastRel(nowRel);
+    if (nowRel && lastRel && sel === lastRel && everything.some((r) => r.rel === nowRel) && (kind === "video" || partsOf.get(lastRel)?.parts.some((r) => r.rel === nowRel))) setSel(nowRel);
+  }
   const rec = sel ? everything.find((r) => r.rel === sel) ?? null : null;
+  const [full, setFull] = useState(0);
+  useMediaKeys(
+    () => rec?.playable && play(rec),
+    () => setFull((n) => n + 1),
+  );
 
   // back from a recording: where the list was
   useEffect(() => {
     if (!rec && listRef.current) listRef.current.scrollTop = S.memo.scroll;
   }, [rec]);
 
+  const here = useMemo(() => new Set((recs ?? []).map((r) => audioKey(r.name))), [recs]);
   const years = [...counts.year].sort((a, b) => (a[0] || "9999").localeCompare(b[0] || "9999"));
   const places = [...counts.place].filter(([p]) => p).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 
+  /** how far a recording was heard, 0–1 */
+  const doneOf = (r: Rec) => {
+    const l = lefts[audioKey(r.name)];
+    return l ? partDone(l.s, l.d || durs?.[r.rel] || 0) : 0;
+  };
+  /** the address of a video, for its picture */
+  const urlOf = kind === "video" ? (r: Rec) => libUrl(K.lib, r.rel) : undefined;
+  const row = (r: Rec, inLecture = false) => {
+    const on = pl.rel === r.rel;
+    const k = audioKey(r.name);
+    const mine = links[k];
+    const l = lefts[k];
+    const d = l?.d || durs?.[r.rel] || 0;
+    const parts = partsOf.get(r.rel)?.parts;
+    const snip = textDays?.get(r.date);
+    return (
+      <div key={r.rel} className={`au-row${on ? " on" : ""}${mine?.heard ? " heard" : ""}${inLecture ? " of-lecture" : ""}`}>
+        <PlayButton
+          rec={r}
+          url={urlOf?.(r)}
+          playing={on && pl.playing}
+          disabled={!r.playable && kind !== "video"}
+          onClick={() => (!r.playable ? openPc(r) : on ? player.toggle() : play(r))}
+          title={r.playable ? A.listen : kind === "video" ? A.openPc : A.cantPlay}
+        />
+        <button className="au-row-main" onClick={() => setSel(r.rel)}>
+          <span className="au-row-title">
+            {r.title}
+            {textOf(r) && <LotusMark className="au-has-text" title={A.withText} />}
+          </span>
+          <span className="au-row-meta">
+            {[about(r) || (r.raw === undefined && A.noYear), parts && A.partOf(parts.indexOf(r) + 1, parts.length)].filter(Boolean).map((x) => `${x} · `).join("")}
+            <span className={`au-lang-chip l-${r.lang}`}>{groupLabel(r)}</span>
+            {!!durs?.[r.rel] && <span className="au-dur"> · {clock(durs[r.rel])}</span>}
+            {l && d > l.s && <span className="au-dur"> · {A.left(clock(d - l.s))}</span>}
+          </span>
+          <Progress part={doneOf(r)} />
+          {snip && words.length > 0 && !words.every((w) => r.hay.includes(` ${w}`)) && (
+            <span className="anth-row-snip">
+              <b>{A.inWritten}:</b> <span dangerouslySetInnerHTML={{ __html: snip }} />
+            </span>
+          )}
+        </button>
+        {marksOf([r], !!mine?.fav, !!mine?.heard)}
+        {curList && (
+          <>
+            <button className="au-mark on au-order" onClick={() => moveInList(k, -1)} title={A.lists.up}>
+              <ArrowUp size={15} />
+            </button>
+            <button className="au-mark on au-order" onClick={() => moveInList(k, 1)} title={A.lists.down}>
+              <ArrowDown size={15} />
+            </button>
+            <button className="au-mark on au-order" onClick={() => removeFromList(k)} title={A.lists.remove}>
+              <X size={15} />
+            </button>
+          </>
+        )}
+      </div>
+    );
+  };
+  const marksOf = (rs: Rec[], fav: boolean, heard: boolean) => (
+    <>
+      <button className={`au-mark au-fav${fav ? " on" : ""}`} onClick={() => toggle(rs, "fav")} title={fav ? A.removeFav : A.addFav}>
+        <Star size={16} />
+      </button>
+      <button className={`au-mark au-heard${heard ? " on" : ""}`} onClick={() => toggle(rs, "heard")} title={heard ? A.markUnheard : A.markHeard}>
+        {heard ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+      </button>
+      <AddToList t={t} ks={rs.map((r) => audioKey(r.name))} onToast={onToast} />
+    </>
+  );
+  /** a lecture in parts: one line that unfolds */
+  const lecture = (it: Item) => {
+    const { parts } = it;
+    const first = parts[0];
+    const on = parts.some((r) => r.rel === pl.rel);
+    const marked = (k: "fav" | "heard") => parts.every((r) => links[audioKey(r.name)]?.[k]);
+    const heard = marked("heard");
+    const total = parts.reduce((n, r) => n + (durs?.[r.rel] || 0), 0);
+    const done = parts.reduce((n, r) => n + (links[audioKey(r.name)]?.heard ? 1 : doneOf(r)) * (durs?.[r.rel] || 0), 0);
+    const open = unfolded.has(it.key);
+    const next = nextPart(parts);
+    return (
+      <div key={it.key} className={`au-lecture${open ? " open" : ""}`}>
+        <div className={`au-row${on ? " on" : ""}${heard ? " heard" : ""}`}>
+          <PlayButton
+            rec={first}
+            url={urlOf?.(first)}
+            playing={on && pl.playing}
+            disabled={!next.playable && kind !== "video"}
+            onClick={() => (on ? player.toggle() : next.playable ? play(next) : openPc(next))}
+            title={A.playParts}
+          />
+          <button className="au-row-main" onClick={() => setSel(next.rel)}>
+            <span className="au-row-title">
+              {first.raw !== undefined ? first.title : withoutPart(first.title)}
+              {parts.some((r) => textOf(r)) && <LotusMark className="au-has-text" title={A.withText} />}
+            </span>
+            <span className="au-row-meta">
+              {first.raw === undefined && about(first) && `${about(first)} · `}
+              <span className={`au-lang-chip l-${first.lang}`}>{A.langs[first.lang]}</span>
+              {total > 0 && <span className="au-dur"> · {hm(total)}</span>}
+            </span>
+            {!heard && <Progress part={partDone(done, total)} />}
+          </button>
+          <button className="au-parts-btn" onClick={() => unfold(it.key)} aria-expanded={open} title={open ? A.foldParts : A.unfoldParts}>
+            {A.parts(parts.length)} <ChevronDown size={14} />
+          </button>
+          {marksOf(parts, marked("fav"), heard)}
+        </div>
+        {open && <div className="au-lecture-parts">{parts.map((r) => row(r, true))}</div>}
+      </div>
+    );
+  };
+
   return (
     <div className="audios" ref={listRef} onScroll={(e) => !rec && (S.memo.scroll = (e.target as HTMLElement).scrollTop)}>
-      <header className="anth-head au-head">
+      {/* (on the page of a recording its title is enough, and a video needs the room) */}
+      <header className="anth-head au-head" hidden={!!rec}>
         {kind === "video" ? <Film size={30} /> : <Headphones size={30} />}
         <div>
           <h1>{kind === "video" ? A.video.title : A.title}</h1>
@@ -784,10 +748,13 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
 
       {rec ? (
         <AudioPage
-          key={rec.rel}
+          // (the parts of a lecture, one after another: the same page, so that a video in the whole screen stays there)
+          key={partsOf.get(rec.rel)?.key ?? rec.rel}
           t={t}
           lang={lang}
           r={rec}
+          full={full}
+          url={libUrl(K.lib, rec.rel)}
           groupLabel={groupLabel(rec)}
           pic={rec.place ? picOf.get(foldName(rec.place)) : undefined}
           dur={durs?.[rec.rel] || 0}
@@ -797,7 +764,7 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
           ownTitle={!!links[rec.name.toLowerCase()]?.title}
           fav={!!links[audioKey(rec.name)]?.fav}
           heard={!!links[audioKey(rec.name)]?.heard}
-          onToggle={(k) => toggle(rec, k)}
+          onToggle={(k) => toggle([rec], k)}
           marks={links[audioKey(rec.name)]?.marks ?? []}
           onMarks={(marks) => void updateAudio(audioKey(rec.name), (e) => ({ ...e, marks }), (e) => onToast(String(e)))}
           hide={links[rec.name.toLowerCase()]?.hide ?? []}
@@ -835,15 +802,19 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
           parts={partsOf.get(rec.rel)?.parts ?? []}
           sameDay={rec.date.length === 10 ? all.filter((x) => x.date === rec.date && x.rel !== rec.rel && !partsOf.get(rec.rel)?.parts.includes(x)) : []}
           readerStyle={readerStyle}
+          onReaderStyle={onReaderStyle}
           fontSize={fontSize}
+          onFontSize={onFontSize}
           onBack={() => setSel(null)}
           onCrumb={(p) => set(p)}
           onPlay={() => play(rec)}
           onPlayAt={(sec) => {
-            const ts = tracks(list.some((x) => x.rel === rec.rel) ? list : [rec]);
+            const src = partsOf.get(rec.rel)?.parts ?? (inOrder.some((x) => x.rel === rec.rel) ? inOrder : [rec]);
+            const ts = tracks(src);
             player.playAt(ts, Math.max(0, ts.findIndex((x) => x.rel === rec.rel)), sec);
           }}
           onOther={(x) => setSel(x.rel)}
+          onPlayPart={(x) => play(x)}
           onPlayOther={(x) => play(x, [rec, ...all.filter((y) => y.date === rec.date && y.rel !== rec.rel)])}
           onLink={(w) => {
             const k = rec.name.toLowerCase();
@@ -886,6 +857,10 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
                 <input type="checkbox" checked={f.unheard} onChange={(e) => set({ unheard: e.target.checked })} />
                 <Circle size={14} /> {A.unheard}
               </label>
+              <label className="au-check" title={A.halfHint}>
+                <input type="checkbox" checked={f.half} onChange={(e) => set({ half: e.target.checked })} />
+                <CircleDashed size={14} /> {A.half}
+              </label>
               {filtering && (
                 <button className="btn ghost" onClick={() => set(NO_FILTERS)}>
                   <X size={14} /> {t.clearFilters}
@@ -893,13 +868,28 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
               )}
             </div>
 
+            {!filtering && (
+              <Continue
+                t={t}
+                recs={going}
+                lefts={lefts}
+                durs={durs}
+                about={about}
+                urlOf={urlOf}
+                onPlay={play}
+                onOpen={(r) => setSel(r.rel)}
+                onAll={() => set({ half: true })}
+              />
+            )}
+
             <div className="au-grid-box au-facets">
-              <FacetBox id="grid" title={A.grid.title} active={f.month ? f.month : ""}>
+              <FacetBox id="calendar" title={A.grid.title} active={f.month ? f.month : ""}>
                 <LectureGrid
                   t={t}
                   lang={lang}
                   recs={gridRecs}
                   written={written?.all ?? []}
+                  countWritten={kind === "audio"}
                   month={f.month}
                   year={f.year}
                   onMonth={(m) => set({ month: m, year: "" })}
@@ -912,7 +902,7 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
             <div className="au-body">
               <aside className="au-facets">
                 <FacetBox id="lists" title={A.lists.title} active={curList?.name ?? ""}>
-                  <OwnLists t={t} current={f.list} onList={(id) => set({ ...NO_FILTERS, list: f.list === id ? "" : id })} onToast={onToast} />
+                  <OwnLists t={t} here={here} current={f.list} onList={(id) => set({ ...NO_FILTERS, list: f.list === id ? "" : id })} onToast={onToast} />
                 </FacetBox>
                 <FacetBox id="lang" title={A.byLang} active={f.group ? groupLabel(groupInfo(f.group)) : f.lang ? A.langs[f.lang] : ""}>
                   {LANG_ORDER.filter((l) => groupsOf.has(l)).map((l) => {
@@ -984,70 +974,15 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
                     ))}
                   </div>
                   {list.some((r) => r.playable) && (
-                    <button className="btn ghost" onClick={() => play(list.find((r) => r.playable)!, list)}>
+                    <button className="btn ghost" onClick={() => play(inOrder.find((r) => r.playable)!, inOrder)}>
                       <Play size={14} /> {A.playAll}
                     </button>
                   )}
                 </div>
-                {list.slice(0, limit).map((r) => {
-                  const on = pl.track?.rel === r.rel;
-                  const tx = textOf(r);
-                  const snip = textDays?.get(r.date);
-                  const mine = links[audioKey(r.name)];
-                  return (
-                    <div key={r.rel} className={`au-row${on ? " on" : ""}${mine?.heard ? " heard" : ""}`}>
-                      <button
-                        className="au-play"
-                        disabled={!r.playable && kind !== "video"}
-                        onClick={() => (!r.playable ? openPc(r) : on ? player.toggle() : play(r))}
-                        title={r.playable ? A.listen : kind === "video" ? A.video.watch : A.cantPlay}
-                      >
-                        {on && pl.playing ? <Pause size={15} /> : <Play size={15} />}
-                      </button>
-                      <button className="au-row-main" onClick={() => setSel(r.rel)}>
-                        <span className="au-row-title">
-                          {r.title}
-                          {tx && <LotusMark className="au-has-text" title={A.withText} />}
-                        </span>
-                        <span className="au-row-meta">
-                          {r.date ? formatLecDate(r.date.length === 7 ? r.date.slice(0, 4) : r.date, lang) : A.noYear}
-                          {r.part && ` · ${r.part}`}
-                          {r.place && ` · ${r.place}`}
-                          {partsOf.has(r.rel) && ` · ${A.partOf(partsOf.get(r.rel)!.parts.indexOf(r) + 1, partsOf.get(r.rel)!.parts.length)}`} · <span className={`au-lang-chip l-${r.lang}`}>{groupLabel(r)}</span>
-                          {!!durs?.[r.rel] && <span className="au-dur"> · {clock(durs[r.rel])}</span>}
-                        </span>
-                        {snip && words.length > 0 && !words.every((w) => r.hay.includes(` ${w}`)) && (
-                          <span className="anth-row-snip">
-                            <b>{A.inWritten}:</b> <span dangerouslySetInnerHTML={{ __html: snip }} />
-                          </span>
-                        )}
-                      </button>
-                      <button className={`au-mark au-fav${mine?.fav ? " on" : ""}`} onClick={() => toggle(r, "fav")} title={mine?.fav ? A.removeFav : A.addFav}>
-                        <Star size={16} />
-                      </button>
-                      <button className={`au-mark au-heard${mine?.heard ? " on" : ""}`} onClick={() => toggle(r, "heard")} title={mine?.heard ? A.markUnheard : A.markHeard}>
-                        {mine?.heard ? <CheckCircle2 size={16} /> : <Circle size={16} />}
-                      </button>
-                      <AddToList t={t} k={audioKey(r.name)} onToast={onToast} />
-                      {curList && (
-                        <>
-                          <button className="au-mark on au-order" onClick={() => moveInList(audioKey(r.name), -1)} title={A.lists.up}>
-                            <ArrowUp size={15} />
-                          </button>
-                          <button className="au-mark on au-order" onClick={() => moveInList(audioKey(r.name), 1)} title={A.lists.down}>
-                            <ArrowDown size={15} />
-                          </button>
-                          <button className="au-mark on au-order" onClick={() => removeFromList(audioKey(r.name))} title={A.lists.remove}>
-                            <X size={15} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-                {list.length > limit && (
+                {items.slice(0, limit).map((it) => (it.parts.length > 1 ? lecture(it) : row(it.parts[0])))}
+                {items.length > limit && (
                   <button className="btn ghost au-more" onClick={() => setLimit((l) => l + 300)}>
-                    {A.more(list.length - limit)}
+                    {A.more(items.length - limit)}
                   </button>
                 )}
               </div>
@@ -1088,7 +1023,8 @@ function LotusMark({ className, title }: { className?: string; title?: string })
 /** «Por idioma», «Por año», «Por lugar» open and close with their heading (Whisper, 18-11-2026); remembered. Closed
  *  with a filter on, the heading says which. */
 const FACETS_KEY = "bio.audioFacets";
-const FACETS_DEFAULT: Record<string, boolean> = { lists: true, lang: true, year: false, place: false, grid: true };
+// (the calendar is folded, so that the list is in sight: 24-12-2026; it was «grid» before, open)
+const FACETS_DEFAULT: Record<string, boolean> = { lists: true, lang: true, year: false, place: false, calendar: false };
 function readFacets(): Record<string, boolean> {
   try {
     return { ...FACETS_DEFAULT, ...JSON.parse(localStorage.getItem(FACETS_KEY + K.suf) || "{}") };
@@ -1148,7 +1084,7 @@ function NameBox({ placeholder, initial = "", onDone, onCancel }: { placeholder:
 }
 
 /** «Mis listas» on the left: each list with how many recordings; a new one */
-function OwnLists({ t, current, onList, onToast }: { t: T; current: string; onList: (id: string) => void; onToast: (m: string) => void }) {
+function OwnLists({ t, here, current, onList, onToast }: { t: T; /** the recordings of this section (a list may have audios and videos) */ here: Set<string>; current: string; onList: (id: string) => void; onToast: (m: string) => void }) {
   const L = t.au.lists;
   const lists = useAudioLists();
   const [adding, setAdding] = useState(false);
@@ -1160,7 +1096,7 @@ function OwnLists({ t, current, onList, onToast }: { t: T; current: string; onLi
           <span>
             <ListMusic size={13} /> {l.name}
           </span>
-          <em>{l.items.length}</em>
+          <em>{l.items.filter((k) => here.has(k)).length}</em>
         </button>
       ))}
       {adding ? (
@@ -1184,23 +1120,15 @@ function OwnLists({ t, current, onList, onToast }: { t: T; current: string; onLi
 }
 
 /** the button «add to a list» of a recording, with its little menu: each list (ticked if it is in it) and a new one */
-function AddToList({ t, k, chip, onToast }: { t: T; k: string; chip?: boolean; onToast: (m: string) => void }) {
+function AddToList({ t, ks, chip, onToast }: { t: T; ks: string[]; chip?: boolean; onToast: (m: string) => void }) {
   const L = t.au.lists;
   const lists = useAudioLists();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-  const inAny = lists.filter((l) => l.items.includes(k));
+  const { open, setOpen, box } = useMenu();
+  const has = (l: { items: string[] }) => ks.every((k) => l.items.includes(k));
+  const inAny = lists.filter(has);
   const err = (e: unknown) => onToast(String(e));
   const flip = (id: string) =>
-    void updateLists((ls) => ls.map((l) => (l.id !== id ? l : l.items.includes(k) ? { ...l, items: l.items.filter((x) => x !== k) } : { ...l, items: [...l.items, k] })), err);
+    void updateLists((ls) => ls.map((l) => (l.id !== id ? l : has(l) ? { ...l, items: l.items.filter((x) => !ks.includes(x)) } : { ...l, items: [...l.items, ...ks.filter((k) => !l.items.includes(k))] })), err);
   return (
     <span className="au-addlist-wrap" ref={box}>
       <button
@@ -1216,12 +1144,12 @@ function AddToList({ t, k, chip, onToast }: { t: T; k: string; chip?: boolean; o
           <div className="au-list-menu-head">{L.add}</div>
           {lists.map((l) => (
             <label key={l.id} className="au-list-menu-row">
-              <input type="checkbox" checked={l.items.includes(k)} onChange={() => flip(l.id)} />
+              <input type="checkbox" checked={has(l)} onChange={() => flip(l.id)} />
               <span>{l.name}</span>
               <em>{l.items.length}</em>
             </label>
           ))}
-          <NameBox placeholder={L.newName} onDone={(name) => void updateLists((ls) => [...ls, { id: newId(), name, items: [k] }], err)} />
+          <NameBox placeholder={L.newName} onDone={(name) => void updateLists((ls) => [...ls, { id: newId(), name, items: ks }], err)} />
         </div>
       )}
     </span>
@@ -1273,6 +1201,10 @@ function AudioPage(p: {
   t: T;
   lang: Lang;
   r: Rec;
+  /** the file, as the window reads it */
+  url: string;
+  /** «F» was pressed (a number that grows): the video takes the whole screen */
+  full: number;
   groupLabel: string;
   /** its place in «Tīrthas», with a photo */
   pic?: Place;
@@ -1301,13 +1233,16 @@ function AudioPage(p: {
   /** the parts of its lecture, itself among them (none: not in parts) */
   parts: Rec[];
   readerStyle: ReaderStyle;
+  onReaderStyle: (s: ReaderStyle) => void;
   fontSize: number;
+  onFontSize: (n: number) => void;
   onBack: () => void;
   onCrumb: (f: Partial<Filters>) => void;
   onPlay: () => void;
   /** plays it from that second */
   onPlayAt: (sec: number) => void;
   onOther: (r: Rec) => void;
+  onPlayPart: (r: Rec) => void;
   onPlayOther: (r: Rec) => void;
   onLink: (w: { doc: number; ord?: number } | null) => void;
   onOpenDoc: (docId: number, ordinal?: number) => void;
@@ -1338,19 +1273,28 @@ function AudioPage(p: {
     if (editing !== null && editing.trim() !== r.title) p.onTitle(editing);
     setEditing(null);
   };
+  // (the page stays when the player goes on to the next part)
+  useEffect(() => {
+    setEditing(null);
+    setPicking(false);
+  }, [r.rel]);
+  const aa = useMenu();
   const pl = usePlayer();
   const isThis = pl.track?.rel === r.rel;
+  const video = K.kind === "video";
+  const urlOf = (x: Rec) => (video ? libUrl(K.lib, x.rel) : undefined);
+  const openPc = () => void api.libraryOpen(K.lib, r.rel).catch((e) => p.onToast(String(e)));
   const docTitle = (w: { doc: number; ord?: number }) => {
     const x = p.written?.all.find((y) => y.doc === w.doc && y.ord === w.ord);
     if (x) return `${x.date} · ${x.title}`;
     return p.docs.find((d) => d.id === w.doc)?.title ?? `#${w.doc}`;
   };
   return (
-    <article className="au-page">
-      <button className="link-btn au-back" onClick={p.onBack}>
-        <ArrowLeft size={15} /> {t.vamsaBack}
-      </button>
+    <article className={`au-page${video ? " of-video" : ""}${video && shown ? " watch" : ""}`}>
       <nav className="au-crumbs">
+        <button className="link-btn au-back" onClick={p.onBack}>
+          <ArrowLeft size={15} /> {t.vamsaBack}
+        </button>
         <button className="link-btn" onClick={() => p.onCrumb({ ...NO_FILTERS })}>
           {K.kind === "video" ? t.videos : t.audios}
         </button>
@@ -1414,169 +1358,176 @@ function AudioPage(p: {
         <button className={`au-chip au-mark-chip${p.heard ? " on" : ""}`} onClick={() => p.onToggle("heard")} title={p.heard ? A.markUnheard : A.markHeard}>
           {p.heard ? <CheckCircle2 size={13} /> : <Circle size={13} />} {A.heard}
         </button>
-        <AddToList t={t} k={audioKey(r.name)} chip onToast={p.onToast} />
+        <AddToList t={t} ks={[audioKey(r.name)]} chip onToast={p.onToast} />
         <code className="au-file" title={r.rel}>
           {r.name}
         </code>
       </div>
 
-      <section
-        className={`au-card${p.pic ? " has-pic" : ""}`}
-        style={p.pic ? ({ "--pic": `url("${fileUrl("placephoto", p.pic.id)}?v=${encodeURIComponent(p.pic.modified)}")` } as CSSProperties) : undefined}
-      >
-        <div className="au-card-head">
-          <span className="au-card-label">{A.original}</span>
-          {p.pic && p.onPlace && (
-            <button className="au-pic-place" onClick={() => p.onPlace!(p.pic!.id)} title={A.openPlace}>
-              <MapPin size={13} /> {p.pic.name}
-            </button>
-          )}
-          <button className="link-btn" onClick={() => api.libraryOpen(K.lib, r.rel).catch(() => {})}>
-            <ExternalLink size={13} /> {A.openPc}
-          </button>
-        </div>
-        {!r.playable && K.kind === "video" ? (
-          <button className="btn au-listen" onClick={() => void api.libraryOpen(K.lib, r.rel).catch(() => {})}>
-            <Film size={16} /> {A.video.watch}
-          </button>
-        ) : !r.playable ? (
-          <p className="muted">{A.cantPlay}</p>
-        ) : isThis ? (
-          <Transport t={t} big />
-        ) : (
-          <button className="btn au-listen" onClick={p.onPlay}>
-            <Play size={16} /> {savedPosition(r.rel) ? A.resume(clock(savedPosition(r.rel))) : A.listen}
-          </button>
-        )}
-        {isThis && pl.error && <p className="au-error">{A.playError}</p>}
-        {r.playable && <Marks t={t} marks={p.marks} onMarks={p.onMarks} live={isThis} time={pl.time} onJump={p.onPlayAt} />}
-      </section>
-
-      {p.parts.length > 0 && (
-        <section className="au-sameday au-parts">
-          <h3>{A.partsTitle}</h3>
-          {p.parts.map((x, i) => {
-            const me = x.rel === r.rel;
-            return (
-              <div key={x.rel} className={`au-row small${me ? " on" : ""}`}>
-                <button className="au-play" disabled={!x.playable && K.kind !== "video"} onClick={() => (!x.playable ? void api.libraryOpen(K.lib, x.rel).catch(() => {}) : me ? p.onPlay() : p.onOther(x))}>
-                  <Play size={13} />
-                </button>
-                <button className="au-row-main" onClick={() => !me && p.onOther(x)}>
-                  <span className="au-row-title">
-                    {x.title}
-                    {me && <span className="muted small"> · {A.thisPart}</span>}
-                  </span>
-                  <span className="au-row-meta">{[A.partOf(i + 1, p.parts.length), x.date, A.langs[x.lang]].filter(Boolean).join(" · ")}</span>
-                </button>
-              </div>
-            );
-          })}
-        </section>
-      )}
-
-      {p.sameDay.length > 0 && (
-        <section className="au-sameday">
-          <h3>{K.kind === "video" ? A.video.sameDay : A.sameDayAudios}</h3>
-          {p.sameDay.map((x) => (
-            <div key={x.rel} className="au-row small">
-              <button className="au-play" disabled={!x.playable && K.kind !== "video"} onClick={() => (!x.playable ? void api.libraryOpen(K.lib, x.rel).catch(() => {}) : p.onPlayOther(x))}>
-                <Play size={13} />
-              </button>
-              <button className="au-row-main" onClick={() => p.onOther(x)}>
-                <span className="au-row-title">{x.title}</span>
-                <span className="au-row-meta">
-                  {[x.part, x.place, A.langs[x.lang]].filter(Boolean).join(" · ")}
-                </span>
-              </button>
-            </div>
-          ))}
-        </section>
-      )}
-
-      <section className="au-written">
-        <div className="au-written-head">
-          <h2>{A.written}</h2>
-          {shown && (
-            <>
-              <span className="muted small">{docTitle(shown)}</span>
-              <button className="link-btn" onClick={() => p.onOpenDoc(shown.doc, shown.ord ?? 0)}>
-                <BookOpen size={13} /> {A.openReader}
-              </button>
-              <button className="link-btn" onClick={() => p.onEditText(shown.doc, shown.ord ?? 0)}>
-                <Pencil size={13} /> {A.editText}
-              </button>
-              {p.link && (
-                <button className="link-btn" onClick={() => p.onLink(null)}>
-                  <Link2Off size={13} /> {A.unlink}
+      <div className="au-watch">
+        <div className="au-watch-side">
+          <section
+            className={`au-card${p.pic ? " has-pic" : ""}`}
+            style={p.pic ? ({ "--pic": `url("${fileUrl("placephoto", p.pic.id)}?v=${encodeURIComponent(p.pic.modified)}")` } as CSSProperties) : undefined}
+          >
+            <div className="au-card-head">
+              <span className="au-card-label">{A.original}</span>
+              {p.pic && p.onPlace && (
+                <button className="au-pic-place" onClick={() => p.onPlace!(p.pic!.id)} title={A.openPlace}>
+                  <MapPin size={13} /> {p.pic.name}
                 </button>
               )}
-            </>
-          )}
-          <button className="link-btn" onClick={() => setPicking((x) => !x)}>
-            <Link2 size={13} /> {shown ? A.change : A.addText}
-          </button>
-          {!p.link && (
-            <button className="link-btn" onClick={p.onNewText}>
-              <FilePlus2 size={13} /> {A.newTranscript}
-            </button>
-          )}
-          {shown && (
-            <span className="au-bg-pick" title={A.bg}>
-              {(["mandala", "parchment", "none"] as Bg[]).map((b) => (
-                <button key={b} className={bg === b ? "on" : ""} onClick={() => setBg(b)}>
-                  {A.bgs[b]}
-                </button>
-              ))}
-            </span>
-          )}
-        </div>
-        {/* the other lectures of that day: choose which one goes with this recording */}
-        {(day.length > 0 || p.hide.length > 0) && (
-          <div className="au-day-texts">
-            {day.length > 0 && <span className="muted small">{A.sameDay}:</span>}
-            {day.map((w) => {
-              const on = shown && shown.doc === w.doc && shown.ord === w.ord;
-              return (
-                <span key={wKey(w)} className={`au-chip au-day-chip${on ? " on" : ""}`}>
-                  <button onClick={() => p.onLink({ doc: w.doc, ord: w.ord })} title={A.link}>
-                    {w.src === "anth" ? A.anth : A.lec}: {w.title}
-                  </button>
-                  <button
-                    className="au-chip-x"
-                    title={A.notThis}
-                    onClick={() => {
-                      // (if it was the one linked by hand, the link goes too)
-                      if (p.link && p.link.doc === w.doc && p.link.ord === w.ord) p.onLink(null);
-                      p.onHide([...p.hide, wKey(w)]);
-                    }}
-                  >
-                    <X size={12} />
-                  </button>
-                </span>
-              );
-            })}
-            {p.hide.length > 0 && (
-              <button className="link-btn small" onClick={() => p.onHide([])}>
-                {A.hiddenTexts(p.hide.length)}
+              <button className="link-btn" onClick={openPc}>
+                <ExternalLink size={13} /> {A.openPc}
+              </button>
+            </div>
+            {!r.playable ? (
+              <p className="muted">{A.cantPlay}</p>
+            ) : video ? (
+              <VideoScreen t={t} live={isThis} url={p.url} thumbKey={thumbKey(r)} from={savedPosition(r.rel)} onPlay={p.onPlay} onOutside={openPc} full={p.full} />
+            ) : isThis ? (
+              <Transport t={t} big />
+            ) : (
+              <button className="btn au-listen" onClick={p.onPlay}>
+                <Play size={16} /> {savedPosition(r.rel) ? A.resume(clock(savedPosition(r.rel))) : A.listen}
               </button>
             )}
+            {isThis && pl.error && !video && <p className="au-error">{A.playError}</p>}
+            {r.playable && <Marks t={t} marks={p.marks} onMarks={p.onMarks} live={isThis} time={pl.time} onJump={p.onPlayAt} />}
+          </section>
+
+          {p.parts.length > 0 && (
+            <section className="au-sameday au-parts">
+              <h3>{A.partsTitle}</h3>
+              {p.parts.map((x, i) => {
+                const me = x.rel === r.rel;
+                return (
+                  <div key={x.rel} className={`au-row small${me ? " on" : ""}`}>
+                    <PlayButton rec={x} url={urlOf(x)} size={13} playing={pl.playing && pl.track?.rel === x.rel} disabled={!x.playable} onClick={() => p.onPlayPart(x)} />
+                    <button className="au-row-main" onClick={() => !me && p.onOther(x)}>
+                      <span className="au-row-title">
+                        {x.title}
+                        {me && <span className="muted small"> · {A.thisPart}</span>}
+                      </span>
+                      <span className="au-row-meta">{[A.partOf(i + 1, p.parts.length), x.date, A.langs[x.lang]].filter(Boolean).join(" · ")}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+
+          {p.sameDay.length > 0 && (
+            <section className="au-sameday">
+              <h3>{A.sameDayAudios}</h3>
+              {p.sameDay.map((x) => (
+                <div key={x.rel} className="au-row small">
+                  <PlayButton rec={x} url={urlOf(x)} size={13} playing={false} disabled={!x.playable} onClick={() => p.onPlayOther(x)} />
+                  <button className="au-row-main" onClick={() => p.onOther(x)}>
+                    <span className="au-row-title">{x.title}</span>
+                    <span className="au-row-meta">
+                      {[x.part, x.place, A.langs[x.lang]].filter(Boolean).join(" · ")}
+                    </span>
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
+
+        </div>
+
+        <section className="au-written">
+          <div className="au-written-head">
+            <h2>{A.written}</h2>
+            {shown && (
+              <>
+                <span className="muted small">{docTitle(shown)}</span>
+                <button className="link-btn" onClick={() => p.onOpenDoc(shown.doc, shown.ord ?? 0)}>
+                  <BookOpen size={13} /> {A.openReader}
+                </button>
+                <button className="link-btn" onClick={() => p.onEditText(shown.doc, shown.ord ?? 0)}>
+                  <Pencil size={13} /> {A.editText}
+                </button>
+                {p.link && (
+                  <button className="link-btn" onClick={() => p.onLink(null)}>
+                    <Link2Off size={13} /> {A.unlink}
+                  </button>
+                )}
+              </>
+            )}
+            <button className="link-btn" onClick={() => setPicking((x) => !x)}>
+              <Link2 size={13} /> {shown ? A.change : A.addText}
+            </button>
+            {!p.link && (
+              <button className="link-btn" onClick={p.onNewText}>
+                <FilePlus2 size={13} /> {A.newTranscript}
+              </button>
+            )}
+            {shown && (
+              <span className="au-look">
+                <span className="au-bg-pick" title={A.bg}>
+                  {(["mandala", "parchment", "none"] as Bg[]).map((b) => (
+                    <button key={b} className={bg === b ? "on" : ""} onClick={() => setBg(b)}>
+                      {A.bgs[b]}
+                    </button>
+                  ))}
+                </span>
+                <span className="menu-wrap" ref={aa.box}>
+                  <button className={`icon-btn${aa.open ? " on" : ""}`} title={t.rd.aaHint} onClick={() => aa.setOpen(!aa.open)}>
+                    <span className="aa-mark">Aa</span>
+                  </button>
+                  {aa.open && <AaMenu t={t} fontSize={p.fontSize} onFontSize={p.onFontSize} style={p.readerStyle} onStyle={p.onReaderStyle} fixed inPage onPaper={() => setBg("none")} />}
+                </span>
+              </span>
+            )}
           </div>
-        )}
-        {picking && (
-          <TextPicker
-            t={t}
-            written={p.written?.all ?? []}
-            docs={p.docs}
-            date={r.date}
-            onPick={(w) => {
-              p.onLink(w);
-              setPicking(false);
-            }}
-          />
-        )}
-        {shown ? <WrittenText key={`${shown.doc}:${shown.ord}`} doc={shown.doc} ord={shown.ord} reload={p.reload} onTime={r.playable ? p.onPlayAt : undefined} jumpLabel={A.jumpTo} bg={bg} readerStyle={p.readerStyle} fontSize={p.fontSize} /> : <p className="muted">{A.noText}</p>}
-      </section>
+          {/* the other lectures of that day: choose which one goes with this recording */}
+          {(day.length > 0 || p.hide.length > 0) && (
+            <div className="au-day-texts">
+              {day.length > 0 && <span className="muted small">{A.sameDay}:</span>}
+              {day.map((w) => {
+                const on = shown && shown.doc === w.doc && shown.ord === w.ord;
+                return (
+                  <span key={wKey(w)} className={`au-chip au-day-chip${on ? " on" : ""}`}>
+                    <button onClick={() => p.onLink({ doc: w.doc, ord: w.ord })} title={A.link}>
+                      {w.src === "anth" ? A.anth : A.lec}: {w.title}
+                    </button>
+                    <button
+                      className="au-chip-x"
+                      title={A.notThis}
+                      onClick={() => {
+                        // (if it was the one linked by hand, the link goes too)
+                        if (p.link && p.link.doc === w.doc && p.link.ord === w.ord) p.onLink(null);
+                        p.onHide([...p.hide, wKey(w)]);
+                      }}
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                );
+              })}
+              {p.hide.length > 0 && (
+                <button className="link-btn small" onClick={() => p.onHide([])}>
+                  {A.hiddenTexts(p.hide.length)}
+                </button>
+              )}
+            </div>
+          )}
+          {picking && (
+            <TextPicker
+              t={t}
+              written={p.written?.all ?? []}
+              docs={p.docs}
+              date={r.date}
+              onPick={(w) => {
+                p.onLink(w);
+                setPicking(false);
+              }}
+            />
+          )}
+          {shown ? <WrittenText key={`${shown.doc}:${shown.ord}`} doc={shown.doc} ord={shown.ord} reload={p.reload} onTime={r.playable ? p.onPlayAt : undefined} jumpLabel={A.jumpTo} bg={bg} readerStyle={p.readerStyle} fontSize={p.fontSize} /> : <p className="muted">{A.noText}</p>}
+        </section>
+      </div>
     </article>
   );
 }
@@ -1654,6 +1605,7 @@ function linkTimes(root: HTMLElement, label: (c: string) => string) {
 function WrittenText({ doc, ord, reload, onTime, jumpLabel, bg, readerStyle, fontSize }: { doc: number; ord?: number; reload: number; onTime?: (sec: number) => void; jumpLabel: (c: string) => string; bg: Bg; readerStyle: ReaderStyle; fontSize: number }) {
   const [secs, setSecs] = useState<SectionText[] | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const reading = useReading();
   // whenever the sections (re)write their text — it may come after this component's own effects, so an observer
   // (linking again only what is not linked yet: no loop)
   const timed = !!onTime;
@@ -1688,8 +1640,8 @@ function WrittenText({ doc, ord, reload, onTime, jumpLabel, bg, readerStyle, fon
   // with a background, always with the markdown drawn; without one, as the reader is set
   const plain = bg === "none";
   const source = plain && readerStyle === "editor";
-  const cls = plain ? (source ? "src-view" : readerStyle) : bg === "parchment" ? "plain parchment" : "plain au-temple";
-  const style = { fontSize: letterSize(fontSize), ...(bg === "mandala" ? { "--au-mandala": templeMandalaUrl(0.2), "--au-mandala-dark": templeMandalaUrl(0.13) } : {}) } as CSSProperties;
+  const cls = plain ? `${source ? "src-view" : readerStyle}${reading.paper === "auto" ? "" : " au-paper"}` : bg === "parchment" ? "plain parchment" : "plain au-temple";
+  const style = { fontSize: letterSize(fontSize), "--au-side": ["24px", "56px", "104px"][reading.margin], ...(bg === "mandala" ? { "--au-mandala": templeMandalaUrl(0.2), "--au-mandala-dark": templeMandalaUrl(0.13) } : {}) } as CSSProperties;
   return (
     <div
       ref={box}
@@ -1762,98 +1714,6 @@ function Marks({ t, marks, onMarks, live, time, onJump }: { t: T; marks: AudioMa
           </button>
         </div>
       ))}
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ the controls
-
-/** play / pause, 15 s back and forward, the bar to move along, the time and the speed */
-export function Transport({ t, big }: { t: T; big?: boolean }) {
-  const A = t.au;
-  const s = usePlayer();
-  const [drag, setDrag] = useState<number | null>(null);
-  const time = drag ?? s.time;
-  return (
-    <div className={`au-transport${big ? " big" : ""}`}>
-      <button className="icon-btn" onClick={() => player.prev()} title={A.prev} disabled={s.index === 0 && s.time < 5}>
-        <SkipBack size={big ? 17 : 15} />
-      </button>
-      <button className="icon-btn au-15" onClick={() => player.skip(-15)} title={A.back15}>
-        −15
-      </button>
-      <button className="au-pp" onClick={() => player.toggle()} title={s.playing ? "Pause" : A.listen}>
-        {s.playing ? <Pause size={big ? 20 : 16} /> : <Play size={big ? 20 : 16} />}
-      </button>
-      <button className="icon-btn au-15" onClick={() => player.skip(15)} title={A.fwd15}>
-        +15
-      </button>
-      <button className="icon-btn" onClick={() => player.next()} title={A.next} disabled={s.index + 1 >= s.list.length}>
-        <SkipForward size={big ? 17 : 15} />
-      </button>
-      <span className="au-time">{clock(time)}</span>
-      <input
-        className="au-seek"
-        type="range"
-        min={0}
-        max={s.duration || 0}
-        step={1}
-        value={Math.min(time, s.duration || 0)}
-        onChange={(e) => setDrag(+e.target.value)}
-        onPointerUp={() => drag !== null && (player.seek(drag), setDrag(null))}
-        onKeyUp={() => drag !== null && (player.seek(drag), setDrag(null))}
-      />
-      <span className="au-time">{clock(s.duration)}</span>
-      <select className="au-rate" value={s.rate} onChange={(e) => player.rate(+e.target.value)} title={A.speed}>
-        {[0.75, 1, 1.1, 1.25, 1.5, 1.75, 2].map((r) => (
-          <option key={r} value={r}>
-            {r}×
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-/** The bar at the bottom of the window while a recording plays (it goes on while moving around the app). */
-export function AudiosBar({ t, onOpen }: { t: T; onOpen: (rel: string) => void }) {
-  const s = usePlayer();
-  const [flash, setFlash] = useState<string | null>(null);
-  if (!s.track) return null;
-  return (
-    <div className="audio-bar au-bar">
-      <Headphones size={16} />
-      <button className="link-btn audio-title" onClick={() => onOpen(s.track!.rel)} title={t.au.toPage}>
-        {s.track.title}
-        {s.track.sub && <span className="muted small"> · {s.track.sub}</span>}
-        {s.list.length > 1 && (
-          <span className="muted small">
-            {" "}
-            ({s.index + 1}/{s.list.length})
-          </span>
-        )}
-      </button>
-      <Transport t={t} />
-      <button
-        className="icon-btn au-bar-mark"
-        title={flash ?? t.au.markHere}
-        onClick={() => {
-          const sec = Math.round(s.time);
-          let failed = false;
-          void updateAudio(audioKey(s.track!.rel), (e) => ({ ...e, marks: [...(e.marks ?? []), { t: sec }] }), (e) => {
-            failed = true;
-            setFlash(String(e));
-          });
-          if (!failed) setFlash(t.au.marked(clock(sec)));
-          window.setTimeout(() => setFlash(null), 2500);
-        }}
-      >
-        <MapPinned size={16} />
-        {flash && <span className="au-flash">{flash}</span>}
-      </button>
-      <button className="icon-btn" onClick={() => player.close()} title={t.au.close}>
-        <X size={15} />
-      </button>
     </div>
   );
 }

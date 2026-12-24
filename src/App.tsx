@@ -108,7 +108,8 @@ import { AlsoIn, HariKatha, KathaTab, KathaTabs } from "./components/HariKatha";
 import { Verses } from "./components/Verses";
 import { showInVamsa, Vamsa } from "./components/Vamsa";
 import { Anthology } from "./components/Anthology";
-import { Audios, AudiosBar } from "./components/Audios";
+import { Audios } from "./components/Audios";
+import { AudiosBar } from "./components/audios/Transport";
 import { player as audiosPlayer, setOnStart as setAudiosOnStart } from "./audioPlayer";
 import { LotusMandala } from "./components/Logo";
 import { Rescue } from "./components/Rescue";
@@ -1540,7 +1541,9 @@ export default function App() {
                     lang={lang}
                     docs={docs}
                     readerStyle={readerStyle}
+                    onReaderStyle={setReaderStyle}
                     fontSize={fontSize}
+                    onFontSize={setFontSize}
                     reload={dataTick}
                     onNewText={async (title, collection) => {
                       const id = await api.createDoc(null, title, collection);
@@ -1562,7 +1565,7 @@ export default function App() {
         </ViewGuard>
       </main>
 
-      <AudiosBar t={t} onOpen={(rel) => setMain({ kind: "audios", focus: { rel, n: Date.now() } })} />
+      <AudiosBar t={t} onOpen={(rel, video) => setMain({ kind: video ? "videos" : "audios", focus: { rel, n: Date.now() } })} />
       {player && (
         <AudioBar
           t={t}

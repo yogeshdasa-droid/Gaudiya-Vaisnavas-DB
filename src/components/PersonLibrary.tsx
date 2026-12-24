@@ -14,6 +14,7 @@ import { SectionView } from "./reader/SectionView";
 import { letterSize } from "../reading";
 import { PdfThumb } from "./PdfThumb";
 import { VideoThumb } from "./VideoThumb";
+import { player as audiosPlayer } from "../audioPlayer";
 
 const NO_TERMS: never[] = [];
 
@@ -510,6 +511,7 @@ export function PersonLibrary({
                 src={url + (shown.at ? `#t=${shown.at}` : "")}
                 controls
                 autoPlay
+                onPlay={() => audiosPlayer.pause()}
                 preload="metadata"
                 crossOrigin="anonymous"
               >

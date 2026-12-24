@@ -50,14 +50,19 @@ export function setAudioData(next: AudioTexts, onError?: (e: unknown) => void) {
 }
 
 /** changes one recording's entry (an empty entry is removed) */
-export async function updateAudio(key: string, f: (e: AudioTexts[string]) => AudioTexts[string], onError?: (e: unknown) => void) {
+export const updateAudio = (key: string, f: (e: AudioTexts[string]) => AudioTexts[string], onError?: (e: unknown) => void) => updateAudios([key], f, onError);
+
+/** the same for several (the parts of a lecture), saved once */
+export async function updateAudios(keys: string[], f: (e: AudioTexts[string]) => AudioTexts[string], onError?: (e: unknown) => void) {
   await load();
   if (!ready) return notLoaded(onError);
-  const e = f({ ...(data[key] ?? {}) });
   const next = { ...data };
-  const clean = Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined && v !== false && !(Array.isArray(v) && !v.length)));
-  if (Object.keys(clean).length) next[key] = clean;
-  else delete next[key];
+  for (const key of keys) {
+    const e = f({ ...(next[key] ?? {}) });
+    const clean = Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined && v !== false && !(Array.isArray(v) && !v.length)));
+    if (Object.keys(clean).length) next[key] = clean;
+    else delete next[key];
+  }
   setAudioData(next, onError);
 }
 

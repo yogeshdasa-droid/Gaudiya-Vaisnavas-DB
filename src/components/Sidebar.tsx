@@ -5,7 +5,9 @@ import { GAUDA_AREAS, placeZone, VRAJA_AREAS, ZONES } from "../places";
 import { api, Bookmark, DocListItem, fileUrl, hueOf, isBhagavatam, isDeity, isPoet, Marks, Person, PersonListItem, Place, sortDisciples, TreeKind, TreePlace } from "../api";
 import { NoPhoto } from "./Logo";
 import { splitNotes } from "../notesLinks";
-import { foldWord } from "../fold";
+import { foldName, foldWord } from "../fold";
+
+export { foldName };
 import { arrange, TreeLine } from "./TreeView";
 import { possibleRepeats } from "./Review";
 import { Lang, T } from "../i18n";
@@ -34,13 +36,6 @@ function scrollToRow(selector: string) {
     row.classList.add("flash");
   }, 60);
 }
-
-export const foldName = (s: string) =>
-  s
-    .split(/[\s,.;:()\-–—]+/)
-    .filter(Boolean)
-    .map(foldWord)
-    .join(" ");
 
 /** Titles that do not tell namesakes apart ("Kṛṣṇadāsa Kavirāja" goes with the other Kṛṣṇadāsas). */
 const NAMESAKE_TITLES = new Set(

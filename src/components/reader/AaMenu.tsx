@@ -15,9 +15,13 @@ interface Props {
   onStyle: (s: ReaderStyle) => void;
   /** (a text that is always shown the same way: the parchment, the «Gaṇoddeśa») */
   fixed: boolean;
+  /** under a recording: the text goes down with the page, never by pages */
+  inPage?: boolean;
+  /** a paper was chosen */
+  onPaper?: () => void;
 }
 
-export function AaMenu({ t, fontSize, onFontSize, style, onStyle, fixed }: Props) {
+export function AaMenu({ t, fontSize, onFontSize, style, onStyle, fixed, inPage, onPaper }: Props) {
   const r = useReading();
   const A = t.rd;
   return (
@@ -48,7 +52,7 @@ export function AaMenu({ t, fontSize, onFontSize, style, onStyle, fixed }: Props
         <span>{A.paper}</span>
         <div className="aa-papers">
           {PAPER.map((x) => (
-            <button key={x} className={`aa-paper ${x}${r.paper === x ? " on" : ""}`} title={A.papers[x]} onClick={() => setReading({ paper: x })}>
+            <button key={x} className={`aa-paper ${x}${r.paper === x ? " on" : ""}`} title={A.papers[x]} onClick={() => (setReading({ paper: x }), onPaper?.())}>
               {A.papers[x]}
             </button>
           ))}
@@ -85,17 +89,19 @@ export function AaMenu({ t, fontSize, onFontSize, style, onStyle, fixed }: Props
           </button>
         </div>
       </div>
-      <div className="aa-row">
-        <span>{A.reading}</span>
-        <div className="seg">
-          <button className={r.pages ? "on" : ""} onClick={() => setReading({ pages: true })}>
-            {A.byPages}
-          </button>
-          <button className={!r.pages ? "on" : ""} onClick={() => setReading({ pages: false })}>
-            {A.sliding}
-          </button>
+      {!inPage && (
+        <div className="aa-row">
+          <span>{A.reading}</span>
+          <div className="seg">
+            <button className={r.pages ? "on" : ""} onClick={() => setReading({ pages: true })}>
+              {A.byPages}
+            </button>
+            <button className={!r.pages ? "on" : ""} onClick={() => setReading({ pages: false })}>
+              {A.sliding}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
       {!fixed && (
         <div className="aa-row">
           <span>{A.frame}</span>

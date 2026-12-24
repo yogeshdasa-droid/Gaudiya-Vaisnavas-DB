@@ -2,7 +2,7 @@
 // the app, and the place where each text was left.
 import { useSyncExternalStore } from "react";
 import { stored } from "./persisted";
-import { loadPrefs, prefNow, setPref } from "./prefs";
+import { loadPrefs, prefNow, prefsReady, setPref } from "./prefs";
 
 export type Letter = "mono" | "serif" | "sans";
 export type Paper = "auto" | "white" | "sepia" | "black";
@@ -118,6 +118,7 @@ export function flushPlace() {
   const { docId, place } = waiting;
   waiting = null;
   void loadPrefs().then(() => {
+    if (!prefsReady()) return;
     const all = prefNow<Places>(NAME, {});
     const next = withPlace(all, docId, place);
     if (JSON.stringify(next) !== JSON.stringify(all)) setPref(NAME, next);

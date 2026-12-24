@@ -6,6 +6,7 @@ import { api } from "./api";
 
 let values: Record<string, string> = {};
 let loading: Promise<void> | null = null;
+let read = false;
 let saving: Promise<unknown> = Promise.resolve();
 let failed: (e: unknown) => void = () => {};
 const subs = new Set<() => void>();
@@ -41,12 +42,16 @@ function remembered(): [string, string][] {
   }
 }
 
+/** What there is has been read: before that, nothing can be made from it and written back (the rest would be lost). */
+export const prefsReady = () => read;
+
 export function loadPrefs(): Promise<void> {
   if (!loading)
     loading = api.getPrefs().then(
       async (have) => {
         // (what may have been changed while it was being read stays)
         values = { ...have, ...values };
+        read = true;
         emit();
         if (have.brought) return;
         for (const [name, value] of toBring(remembered(), values)) {
