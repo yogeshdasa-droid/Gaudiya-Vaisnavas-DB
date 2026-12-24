@@ -314,7 +314,8 @@ export function Reader(p: Props) {
   const gano = doc.collection === GANODDESA || vraja;
   // Gurudeva's lectures, on a parchment scroll (Whisper, 17-11-2026: a test)
   // (and the Bhakta Bandhav Anthology, 17-11-2026)
-  const scroll = ["Lectures Gurudeva", "Anthology"].includes(doc.dir.split("/")[0]);
+  // (the Anthology is made of books: by pages, like the others — 24-12-2026)
+  const scroll = doc.dir.split("/")[0] === "Lectures Gurudeva";
   // a book kept as text whose big PDF stayed in its folder (the Anthology): open that PDF
   const outsidePdf = !doc.original && /\.pdf$/i.test(doc.source ?? "") ? doc.source : null;
   const style: ReaderStyle = gano || scroll ? "plain" : p.readerStyle;

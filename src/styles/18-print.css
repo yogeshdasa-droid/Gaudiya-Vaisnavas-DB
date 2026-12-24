@@ -1,0 +1,220 @@
+/* On paper (24-12-2026, set right again: the menu took the whole first page): the record alone — its name, its photo with
+   the data beside it, the notes, the text and the pictures — in black, without buttons or things to click. */
+@page {
+  margin: 16mm 16mm 18mm;
+}
+@media print {
+  :root {
+    --bg: #fff !important;
+    --panel: #fff !important;
+    --panel-solid: #fff !important;
+    --surface: #fff !important;
+    --card-inner: #fff !important;
+    --sunken: #fff !important;
+    --text: #000 !important;
+    --text-2: #222 !important;
+    --muted: #555 !important;
+    --accent-text: #000 !important;
+    --border: #ccc !important;
+    --border-strong: #bbb !important;
+    color-scheme: light !important;
+  }
+  html,
+  body,
+  #root,
+  .app,
+  .panes,
+  .reader,
+  .reader-scroll,
+  .person-inner {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+  /* the window around it */
+  .rail,
+  .topbar,
+  .sidebar,
+  .side-panel,
+  .results,
+  .statusbar,
+  .splitter,
+  .toast,
+  .toasts,
+  .modal-backdrop,
+  .ctx-menu,
+  /* what is there to be clicked */
+  .person-view :is(
+      svg,
+      audio,
+      video,
+      .spinner,
+      .icon-btn,
+      .link-btn,
+      .btn,
+      .fav-star,
+      .parampara-seal,
+      .person-actions,
+      .infobox-tools,
+      .photo-help,
+      .no-photo,
+      .cover-overlay,
+      .cover-remove,
+      .inline-sticky,
+      .book-nav,
+      .card-tools,
+      .other-versions,
+      .contemporaries,
+      .person-audios,
+      .text-card.add,
+      .gallery-add,
+      .gallery figcaption,
+      .add-text-link,
+      .inline-actions
+    ),
+  .person-view section:has(> .similar),
+  .person-view section:has(> .gallery > .gallery-add:only-child),
+  .person-view section:has(> .text-cards > .add:only-child) {
+    display: none !important;
+  }
+
+  .person-view * {
+    animation: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  .person-view .ency .person-head {
+    display: block;
+    margin: 0 0 5mm;
+    padding: 0 0 3mm;
+    border: 0;
+    border-bottom: 1px solid #999;
+    background: none;
+  }
+  .person-view .ency .person-title h1 {
+    font-size: 22pt;
+    color: #000;
+  }
+  .person-view .ency .person-title .aka {
+    font-size: 11pt;
+  }
+  .person-view .ency .ency-body,
+  .person-view .ency .ency-main,
+  .person-view .book-layout {
+    display: block !important;
+    margin: 0;
+    padding: 0;
+  }
+  /* the photo, and the data beside it */
+  .person-view .ency .infobox {
+    position: static !important;
+    display: flex !important;
+    align-items: flex-start;
+    gap: 7mm;
+    width: auto !important;
+    max-height: none !important;
+    margin: 0 0 6mm;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: visible !important;
+    float: none;
+  }
+  .person-view .infobox > div:has(.person-cover) {
+    flex: none;
+    width: 46mm;
+  }
+  .person-view .infobox > div:has(.no-photo) {
+    display: none !important;
+  }
+  .person-view .person-cover,
+  .person-view .person-cover-wrap {
+    width: 46mm !important;
+    height: auto !important;
+    aspect-ratio: auto !important;
+    border: 0;
+    border-radius: 0;
+  }
+  .person-view .person-cover img {
+    position: static !important;
+    display: block;
+    width: 46mm !important;
+    height: auto !important;
+    max-height: 70mm;
+    object-fit: contain;
+  }
+  .person-view .infobox dl {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .person-view .infobox .ib-row {
+    display: grid;
+    grid-template-columns: 32mm 1fr;
+    gap: 3mm;
+    padding: 1mm 0;
+    font-size: 9.5pt;
+    break-inside: avoid;
+  }
+  .person-view .infobox dd .link-btn {
+    display: inline !important;
+  }
+  .person-view .infobox dd .link-btn,
+  .person-view .name-link,
+  .person-view .chip,
+  .person-view .reader-body a {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #000 !important;
+    text-decoration: none !important;
+  }
+
+  .person-view .ency .ency-main > * {
+    margin: 0 0 6mm;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .person-view .ency .ency-main h2 {
+    break-after: avoid;
+  }
+  .person-view .ency .ency-sec .notes {
+    font-size: 10pt;
+  }
+  .person-view .reader-body {
+    max-width: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    font-size: 10pt !important;
+    line-height: 1.5;
+    background: none !important;
+    color: #000 !important;
+  }
+  .person-view .reader-body :is(h1, h2, h3, h4) {
+    break-after: avoid;
+    color: #000 !important;
+  }
+  .person-view .reader-body :is(p, li) {
+    orphans: 3;
+    widows: 3;
+  }
+  .person-view :is(.verse, tr, figure, blockquote) {
+    break-inside: avoid;
+  }
+  .person-view .gallery {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4mm;
+  }
+}

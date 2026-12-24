@@ -34,8 +34,10 @@ const LABEL = `(?:chapter|cap[ií]tulo|canto|wave|ray)[ \\t]+(?:\\d{1,3}|[ivxl]{
 
 const UNITS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const NAMES: Record<string, number> = {};
+Object.assign(NAMES, { ninteenth: 19, nineth: 9, thirtieth: 30, fortieth: 40, fiftieth: 50 });
 UNITS.forEach((w, i) => (NAMES[w] = i));
 "zeroth first second third fourth fifth sixth seventh eighth ninth tenth".split(" ").forEach((w, i) => (NAMES[w] = i));
+"eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split(" ").forEach((w, i) => (NAMES[w] = i + 11));
 "cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce".split(" ").forEach((w, i) => (NAMES[w] = i));
 "- primer segund tercer cuart quint".split(" ").forEach((w, i) => ["", "o", "a"].forEach((e) => (NAMES[w + e] = i)));
 Object.assign(NAMES, { twenty: 20, thirty: 30, forty: 40, fifty: 50 });
@@ -191,6 +193,137 @@ export function fromLines(parts: Part[]): Chapter[] {
   return out.length >= 3 ? out.slice(0, 400) : [];
 }
 
+// «Thus ends the Fifth Chapter of…», «…commentary on Act One…», «…Ādi-khaṇḍa, Chapter Nine, entitled…»
+const ORDINAL = "(?:twenty|thirty|forty|fifty)[ -]?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|nine?th)|first|second|third|fourth|fifth|sixth|seventh|eighth|nine?th|tenth|eleventh|twelfth|(?:thir|four|fif|six|seven|eigh|nine?)teenth|(?:twen|thir|for|fif)tieth|\\d{1,3}(?:st|nd|rd|th)";
+const CARDINAL = "(?:twenty|thirty|forty|fifty)(?:[ -]?(?:one|two|three|four|five|six|seven|eight|nine))?|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|one|two|three|four|five|six|seven|eight|nine|\\d{1,3}(?!\\w)|[ivxl]{1,7}(?!\\w)";
+const UNIT = "chapter|act|shower|wave";
+const ENDED = new RegExp(`(${ORDINAL})\\s+(${UNIT})\\b|\\b(${UNIT})\\s+(${CARDINAL})(?!\\p{L})`, "iu");
+const ordinalOf = (e: RegExpExecArray) => numberOf((e[1] ?? e[4]).toLowerCase().replace(/(?<=\d)(?:st|nd|rd|th)$/, ""));
+// «CHAPTER FOUR Padmavati Receives a Benediction Text 1»
+const HEADED = new RegExp(`^\\W{0,6}(?:(?:${UNIT})\\s+(?:${CARDINAL}|\\p{Lu}{3,})|(?:${ORDINAL})\\s+(?:${UNIT}))[\\s.:–—-]+(\\p{Lu}[^\\n]{3,150}?)[\\s.]*(?:\\n|Texts?\\b)`, "iu");
+const NAMED = /(?:\b(?:entitled|named|called|describing|in the matter of)\b[\s,:]*|^\s*[-–—:]\s*)([\s\S]*)/i;
+
+/** The title in the line that ends a chapter: «…, entitled "The Eternal Dharma"». */
+function endTitle(tail: string): string {
+  const x = NAMED.exec(tail)?.[1] ?? "";
+  const quoted = /^[“"‘«]\s*([^”"»\n]+?)(?:[”"»]|''|\/'|\n|$)/.exec(x)?.[1];
+  const t = tidyTitle(quoted ?? /^[^\n]*?(?=[.”"]?(?:\n|$)|\.["”]?\s|\s(?:Chapter|with the comment)\b|[,”"]\s*(?:which|describing)\b)/.exec(x)?.[0] ?? "");
+  return /\p{L}{3}/u.test(t) ? tidyTitle(t.replace(/["“”]+|^['’‘]+|['’‘]+$/g, "").replace(/([:&])(?=\p{L})/gu, "$1 ")) : "";
+}
+
+/** the words of a text: «&» is «and», and the entries of a contents page do not count (each letter keeps its place) */
+const DOTS = /(?:[.…·‧_][ \t]?){5}/;
+const plain = (s: string) => words(!DOTS.test(s) ? s : s.replace(/[^\n.…·‧_]{0,160}(?:[.…·‧_][ \t]?){5,}/g, (x) => " ".repeat(x.length))).filter((x) => x.w !== "and");
+/** where a title is, or all of it but its last word (one letter badly read is enough to miss it) */
+const near = (text: { w: string; i: number }[], title: { w: string }[]) => {
+  const c = title.length > 1 ? placeOf(text, title) : -1;
+  return c < 0 && title.length > 3 ? placeOf(text, title.slice(0, -1)) : c;
+};
+
+/** A title as it is written where the chapter begins («Nitya-Dharma, Race & Caste», and not all in capitals), if it is there. */
+function asWritten(text: string, title: string): string | null {
+  const own = plain(title);
+  const there = plain(text.slice(0, title.length + 30));
+  const end = there[own.length - 1];
+  // («Madhurya-Rasa» there and «MADHURA-RASA» at the end: a word may be another)
+  const same = own.filter((x, i) => x.w === there[i]?.w).length;
+  if (!end || end.w !== own[own.length - 1].w || same < own.length * 0.65) return null;
+  const s = text.slice(there[0].i, end.i + (/^[\p{L}\p{N}\p{M}]+/u.exec(text.slice(end.i))?.[0].length ?? 0));
+  return s === s.toUpperCase() || !/^\p{Lu}/u.test(s) ? null : tidyTitle(s);
+}
+const AFTER = /(?:^|\n)[ \t]*((?:general |verse |subject )?(?:glossary|index|bibliography|appendix)(?:[ \t]+(?:of|to)(?:[ \t]+the)?(?:[ \t]+\p{L}{3,}){1,2}|[ \t]+(?:\d{1,2}|[ivx]{1,4}|one|two|three|four))?)(?![\p{L}\d])/giu;
+
+/** From the lines that end the chapters, in the books that only say that: «THUS ENDS THE FIRST CHAPTER OF…» (24-12-2026). */
+export function fromEnds(parts: Part[]): Chapter[] {
+  // where each one ends: the part, and the letter after that line
+  const ends: { n: number; unit: string; title: string; k: number; to: number; first: { k: number; from: number } }[] = [];
+  parts.forEach((p, k) => {
+    for (const m of p.text.matchAll(/\bthus\s+ends?\b/gi)) {
+      const line = p.text.slice(m.index + m[0].length, m.index + 480).split(/\bthus\s+ends?\b/i)[0].split(/\n\s*\n/)[0];
+      const e = ENDED.exec(line);
+      if (!e || e.index > 260) continue;
+      const n = ordinalOf(e);
+      const last = ends[ends.length - 1];
+      if (!n || (last && !(n >= last.n && n <= last.n + 4) && !(n === 1 && last.n > 2))) continue;
+      const title = endTitle(line.slice(e.index + e[0].length));
+      const past = e.index + e[0].length + title.length;
+      const stop = /[.!][.”"’']*(?=\s|$)/.exec(line.slice(past));
+      const to = m.index + m[0].length + (stop ? past + stop.index + stop[0].length : line.length);
+      const it = { n, unit: (e[2] ?? e[3]).toLowerCase(), title, k, to, first: { k, from: m.index } };
+      // (the text, and then its commentary, end the same chapter)
+      if (last?.n === n) ends[ends.length - 1] = { ...it, title: last.title || title, first: last.first };
+      else ends.push(it);
+    }
+  });
+  if (ends.length < 3) return [];
+  // how many parts a chapter has, more or less
+  const usual = (ends[ends.length - 1].k - ends[0].k) / (ends.length - 1);
+  const out: Chapter[] = [];
+  ends.forEach((e, i) => {
+    const title = plain(e.title);
+    const put = (k: number, c: number) => {
+      const own = e.title ? (asWritten(parts[k].text.slice(c), e.title) ?? e.title) : tidyTitle(HEADED.exec(parts[k].text.slice(c, c + 260))?.[1] ?? "");
+      out.push({ title: tidyTitle(`${e.unit} ${e.n}`) + (own ? ` — ${own}` : ""), ord: parts[k].ordinal, at: c / Math.max(1, parts[k].text.length), level: 0 });
+    };
+    const before = ends[i - 1];
+    if (before && e.n === before.n + 1) {
+      // it begins after the one before it: at its title, if it is near, or right there
+      const rest = parts[before.k].text.slice(before.to);
+      const c = near(plain(rest), title);
+      if (c >= 0) return put(before.k, before.to + c);
+      const next = before.k + 1;
+      const bare = before.to + (/^[\s”"'’.,)]*/.exec(rest)?.[0].length ?? 0);
+      if (next >= parts.length || next > e.first.k) return put(before.k, bare);
+      if (e.title && asWritten(rest.slice(bare - before.to), e.title)) return put(before.k, bare);
+      const there = parts[next].text;
+      const c2 = near(plain(there), title);
+      // (further on, only if it is a line of its own: notes come before it sometimes)
+      if (c2 >= 0 && (c2 < 2500 || (/\n\s*$/.test(there.slice(0, c2)) && asWritten(there.slice(c2), e.title)))) return put(next, c2);
+      const label = ENDED.exec(rest.slice(0, 200));
+      const few = rest.replace(/[^\p{L}]/gu, "").length < 120;
+      return few && !(label && ordinalOf(label) === e.n) ? put(next, 0) : put(before.k, bare);
+    }
+    // the first one (or one after a line that was not found): where its title, or its «Chapter One», begins to be seen
+    const lo = before ? before.k : 0;
+    const pages = parts.slice(lo, e.first.k + 1).map((p, j) => {
+      const text = p.text.slice(0, lo + j === e.first.k ? e.first.from : undefined);
+      return before && !j ? " ".repeat(before.to) + text.slice(before.to) : text;
+    });
+    const seen = (at: (text: string) => number) => {
+      const l = pages.map((x, j) => ({ k: lo + j, c: at(x) })).filter((x) => x.c >= 0);
+      const wanted = e.first.k - usual;
+      return l.filter((x, j) => !j || x.k > l[j - 1].k + 3).sort((x, y) => Math.abs(x.k - wanted) - Math.abs(y.k - wanted))[0];
+    };
+    const own = seen((x) => near(plain(x), title)) ?? seen((x) => [...x.matchAll(new RegExp(ENDED.source, "giu"))].find((m) => ordinalOf(m) === e.n && /^\W*$/.test(x.slice(Math.max(0, x.lastIndexOf("\n", m.index)), m.index)))?.index ?? -1);
+    if (own) return put(own.k, own.c);
+    // …or after the pages with Roman numbers
+    if (!before) for (let j = Math.min(e.first.k, 30); j > 0; j--) if (/^\W{0,6}[xvi]{2,7}\b|(?:^|\n)[xvi]{2,7}[ \t]*(?:\n|$)/.test(parts[j - 1].text)) return put(j, 0);
+  });
+  if (out.length < 3) return [];
+  // what comes after the last one: «Glossary of Terms», «Index»
+  const last = ends[ends.length - 1];
+  const got = new Set<string>();
+  parts.slice(last.k).forEach((p, j) => {
+    for (const m of p.text.matchAll(AFTER)) {
+      const title = tidyTitle(m[1]);
+      if ((!j && m.index < last.to) || got.has(title.toLowerCase())) continue;
+      got.add(title.toLowerCase());
+      if (got.size <= 12) out.push({ title, ord: p.ordinal, at: m.index / p.text.length, level: 0 });
+    }
+  });
+  return inOrder(out).slice(0, 400);
+}
+
+/** The chapters of a book: from the list in its PDF, from its contents page or from its own lines. */
+export async function findChapters(outline: [string, number, number][], parts: Part[]): Promise<Chapter[]> {
+  const inPdf = fromOutline(outline, parts);
+  if (inPdf.length) return inPdf;
+  const printed = await fromPrinted(parts);
+  const found = printed.length ? printed : fromLines(parts);
+  const ended = fromEnds(parts);
+  return ended.length > found.length * 1.3 ? ended : found;
+}
+
 /** The chapter being read at a place: its number in the list, or -1 before the first. */
 export function chapterAt(list: Chapter[], ord: number, at: number): number {
   let k = -1;
@@ -198,13 +331,16 @@ export function chapterAt(list: Chapter[], ord: number, at: number): number {
   return k;
 }
 
-/** What is kept in the database, read back (anything odd in it: none). */
+/** Goes up when they are looked for in a better way: what was kept before is looked for again. */
+const FINDER = 2;
+export const keepChapters = (list: Chapter[]) => JSON.stringify({ v: FINDER, list });
+/** What is kept in the database, read back (null: there is none, or it was found in an older way). */
 export function readChapters(json: string | null): Chapter[] | null {
-  if (json === null) return null;
   try {
-    const l: unknown = JSON.parse(json);
-    return Array.isArray(l) ? l.filter((x): x is Chapter => typeof x?.title === "string" && typeof x.ord === "number" && typeof x.at === "number") : [];
+    const x = JSON.parse(json ?? "null") as { v?: number; list?: unknown } | null;
+    if (x?.v !== FINDER || !Array.isArray(x.list)) return null;
+    return x.list.filter((c): c is Chapter => typeof c?.title === "string" && typeof c.ord === "number" && typeof c.at === "number");
   } catch {
-    return [];
+    return null;
   }
 }

@@ -222,8 +222,8 @@
   margin-top: 26px;
 }
 .person-view .ency .ency-sec .notes {
-  font-family: var(--font-serif);
-  font-size: 16px;
+  font-family: var(--font-text);
+  font-size: 14.5px;
   line-height: 1.65;
   white-space: pre-wrap;
 }

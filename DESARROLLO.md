@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **24-12-2026** (versión **0.22.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **24-12-2026** (versión **0.22.1**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -196,6 +196,7 @@ src/                                 (React: la interfaz)
   pages.ts, textpos.ts, quotes.ts, langOf.ts   cuentas del lector por páginas; la letra que está a la vista; encontrar
                     una frase subrayada aunque el texto haya cambiado; idioma de un trozo (para partir palabras)
   chapters.ts, pdfjs.ts   capítulos de los libros guardados por páginas («pp. 73–78»)
+  leaders.ts        los índices impresos («Preface ........ xxiii»): cada entrada en su línea, sin cambiar ni una letra del texto
   api.ts            tipos y llamadas al backend; fileUrl() para bio://
   i18n.ts           todos los textos en español e inglés
   markdown.ts       renderMarkdown (estilos Literata/Inter) y renderSource (estilo «Editor»)
@@ -264,15 +265,18 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Todos los textos en la letra de máquina** (Cascadia Code; lo pidió Whisper): la letra es la variable `--font-text`, que escribe
   `reading.ts` en `<html>`. Un texto nuevo en otra pantalla: `font-family: var(--font-text)`, nunca una letra fija.
 - **Páginas**: el texto va en columnas CSS del ancho de la pantalla y se mueve con `translate3d`; dos páginas si caben (1040 px). Las
-  partes se leen según hacen falta. Las charlas en pergamino siempre se deslizan.
+  partes se leen según hacen falta. Las charlas en pergamino (`Lectures Gurudeva`) siempre se deslizan; Anthology va por páginas, como los libros.
 - **El sitio es una letra** (`anchor`: parte + letra), no una página: por eso no se pierde al cambiar el tamaño, el estilo o la ventana.
   Se guarda la letra donde se dejó, no la primera de la página (retrocedería un poco cada vez). Abrir un texto entero vuelve ahí;
   mirar un resultado o un marcador no mueve el sitio hasta la tercera página.
 - **Qué empieza página**: los capítulos de verdad. Ni «(2)», ni el mismo título repetido, ni una frase cortada (`pages.beginsPage`).
-- **Capítulos** de los libros por páginas: el índice del PDF → el índice impreso → las líneas «Chapter…»; se guardan en `doc_chapters`.
-  188 de 308 libros los tienen; en los demás no hay de dónde sacarlos y se ven las páginas.
+- **Capítulos** de los libros por páginas: el índice del PDF → el índice impreso → las líneas «Chapter…» → las que cierran cada
+  capítulo («Thus ends the First Chapter…», `fromEnds`); se guardan en `doc_chapters` con el número de `FINDER`: si se cambia la forma de
+  buscarlos, subirlo y se buscan otra vez. 189 de 308 libros los tienen; en los demás no hay de dónde sacarlos y se ven las páginas.
 - **Subrayar** guarda la frase y cuál de sus repeticiones es (`quote`, `nth`), no su posición.
 - Dorado solo para lo importante; botones y etiquetas, neutros. El loto, solo en Inicio.
+- **Imprimir una ficha**: `styles/18-print.css`, el último. Un botón nuevo en la ficha con otra clase saldría en el papel: añadirlo a su lista.
+  Para verlo sin gastar papel: `Page.printToPDF` por CDP en la app de pruebas.
 
 ### Si algo va mal (24-12-2026)
 - **La base de datos no se abre**: la app se abre igual con la pantalla de rescate (`main::open_library` dice qué pasa: dañada, de una
@@ -345,7 +349,12 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
-### Lo último: 0.22.0 (24-12-2026), lector nuevo y aspecto
+### Lo último: 0.22.1 (24-12-2026)
+- **Anthology** se abre en Kindle, por páginas. **Capítulos** en 17 libros más o mejor (Jaiva-Dharma 3.ª ed., Kalki Purāṇa, Gīta-govinda…).
+- **Índices impresos** con cada entrada en su línea. **Imprimir una ficha** ya no saca el menú de la app. Las **notas** de la ficha, en la
+  letra de máquina. La negrita pegada a la palabra siguiente («**Prabhupāda:**Would») ya se ve como negrita.
+
+### 0.22.0 (24-12-2026), lector nuevo y aspecto
 Formato **11**: la app 0.21.0 ya no abrirá la base de datos después de esto (hace antes su copia). Cómo funciona, en §5 «El lector».
 - **Lector**: por páginas, sigue donde se dejó, «Aa», lectura completa (F11), capítulos, subrayar en cuatro colores con nota, y pie
   con la página, el tanto por ciento y el tiempo que queda.

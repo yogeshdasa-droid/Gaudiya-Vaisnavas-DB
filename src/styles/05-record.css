@@ -605,8 +605,8 @@ h2 .h2-action {
 .facts dd.notes {
   display: block;
   white-space: pre-wrap;
-  font-family: var(--font-serif);
-  font-size: 15px;
+  font-family: var(--font-text);
+  font-size: 13.5px;
   line-height: 1.65;
 }
 .name-plain:not(:last-child)::after {
@@ -1089,8 +1089,8 @@ h2 .h2-action {
   border-radius: 11px;
   border: 1px solid var(--border-strong);
   background: var(--sunken);
-  font-family: var(--font-serif);
-  font-size: 14.5px;
+  font-family: var(--font-text);
+  font-size: 13.5px;
   line-height: 1.6;
   resize: vertical;
   outline: none;
@@ -1851,35 +1851,6 @@ h2 .h2-action {
 }
 .tree-node:hover rect {
   fill: var(--accent-soft);
-}
-
-/* printing a record: only the record */
-@media print {
-  .topbar,
-  .sidebar,
-  .results,
-  .statusbar,
-  .splitter,
-  .person-actions,
-  .cover-remove,
-  .gallery-add,
-  .gallery figcaption,
-  .add-text-link,
-  .inline-actions {
-    display: none !important;
-  }
-  .app,
-  .panes,
-  .reader,
-  .reader-scroll {
-    display: block !important;
-    height: auto !important;
-    overflow: visible !important;
-  }
-  body {
-    background: #fff !important;
-    color: #000 !important;
-  }
 }
 
 .update-note {

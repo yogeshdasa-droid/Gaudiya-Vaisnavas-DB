@@ -30,12 +30,16 @@ export function verseHtml(ref: string, body: string): string {
   return `<div class="verse">${lines}${ref.trim() ? `<span class="verse-ref">${esc(ref.trim())}</span>` : ""}</div>`;
 }
 
+/** «**Prabhupāda:**Would you…», «…I am Kuvera.**¹⁷»: with a letter right after the sign, markdown does not see the bold. */
+export const closeBold = (s: string) =>
+  s.replace(/(?<![*\p{L}\p{N}])\*\*(?=[^\s*])([^*\n]*\p{P})\*\*(?=([\p{L}\p{N}]))/gu, (_m, x: string, next: string) => `<strong>${x}</strong>${/:$/.test(x) && /\p{L}/u.test(next) ? " " : ""}`);
+
 /**
  * Obsidian-flavoured markdown → sanitized HTML.
  * Images and wikilinks become data-* placeholders the reader resolves later.
  */
 export function renderMarkdown(src: string): string {
-  let s = src
+  let s = closeBold(src)
     // verses: their own block (an HTML block for marked: blank lines around)
     .replace(VERSE_BLOCK, (_m, ref: string, body: string) => `\n\n${verseHtml(ref, body)}\n\n`)
     // VedaBase exports indent lines with spaces: don't turn them into code blocks.

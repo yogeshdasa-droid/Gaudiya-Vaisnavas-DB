@@ -202,6 +202,45 @@
 .reader-body :is(li, blockquote) p:last-child {
   margin-bottom: 0;
 }
+/* a contents page of the book: the title, dots and the page at the end of the line (leaders.ts) */
+.contents {
+  text-align: left;
+  hyphens: manual;
+}
+.reader-body :is(p, li).contents,
+.section-text :is(p, li).contents {
+  text-align: left;
+  hyphens: manual;
+}
+p.contents:has(+ p.contents) {
+  margin-bottom: 0.45em;
+}
+.toc-line {
+  display: flex;
+  text-indent: 0;
+  align-items: flex-end;
+  gap: 0.5em;
+  break-inside: avoid;
+}
+.toc-title {
+  flex: 0 1 auto;
+}
+.toc-dots {
+  flex: 1 1 20px;
+  min-width: 20px;
+  overflow: hidden;
+  /* (the dots of the text are still there, too small to be seen: the letters are counted) */
+  font-size: 1px;
+  line-height: 1px;
+  color: transparent;
+  border-bottom: 1px dotted var(--k-dim, var(--muted));
+  margin-bottom: 6px;
+}
+.toc-page {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+}
 /* a long web address does not leave the line before it full of holes */
 .reader-body a[href^="http"] {
   word-break: break-all;

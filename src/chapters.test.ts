@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byPages, chapterAt, fromLines, fromOutline, fromPrinted, numberOf, pagesOf, Part, readChapters, tidyTitle } from "./chapters";
+import { byPages, chapterAt, findChapters, fromEnds, fromLines, fromOutline, fromPrinted, keepChapters, numberOf, pagesOf, Part, readChapters, tidyTitle } from "./chapters";
 
 const part = (ordinal: number, a: number, b: number, text: string): Part => ({ ordinal, heading: `pp. ${a}–${b}`, text });
 const FILL = "words of the book that say one thing and another ".repeat(12);
@@ -50,6 +50,32 @@ describe("the chapters of a book kept by pages", () => {
     const parts = ["One", "Two", "Three"].map((n, i) => part(i, i * 6 + 1, i * 6 + 6, `CHAPTER ${n.toUpperCase()} THE GREAT JOURNEY\n${FILL}\nChapter ${n}\n${FILL}`));
     expect(fromLines(parts).map((c) => c.title)).toEqual(["Chapter one — The great journey", "Chapter two — The great journey", "Chapter three — The great journey"]);
   });
+  it("from the lines that end them, when there is nothing else", async () => {
+    const end = (n: string, title: string) => `THUS ENDS THE ${n} CHAPTER OF JAIVA-DHARMA, ENTITLED "${title.toUpperCase()}"`;
+    const parts = [
+      part(0, 1, 6, `Preface\n\n${FILL}`),
+      part(1, 7, 12, `The Eternal & Temporary Dharmas\n\n${FILL}\n\n${FILL}`),
+      part(2, 13, 18, `${FILL}\n\n${end("FIRST", "The Eternal and Temporary Dharmas")}\n\nThe Holy Name\n\n${FILL}`),
+      part(3, 19, 24, `${FILL}\n\n${end("SECOND", "The Holy Name")}`),
+      part(4, 25, 30, `Race & Caste\n\n${FILL} ${end("THIRD", "Race & Caste")}\n\nGlossary of Terms\n\n${FILL}`),
+    ];
+    const l = fromEnds(parts);
+    expect(l.map((c) => [c.title, c.ord])).toEqual([
+      ["Chapter 1 — The Eternal & Temporary Dharmas", 1],
+      ["Chapter 2 — The Holy Name", 2],
+      ["Chapter 3 — Race & Caste", 4],
+      ["Glossary of Terms", 4],
+    ]);
+    expect([l[0].at, l[2].at]).toEqual([0, 0]);
+    expect(await findChapters([], parts)).toEqual(l);
+    expect(fromEnds(parts.slice(0, 3))).toEqual([]);
+  });
+  it("a chapter that ends twice (the text and its commentary), and one whose end is not found", () => {
+    const parts = ["first", "second", "fourth", "fifth"].map((n, i) =>
+      part(i, i * 6 + 1, i * 6 + 6, `${n[0].toUpperCase() + n.slice(1)} chapter\n\n${FILL}\n\nThus ends the bhāvānuvāda of the ${n} chapter.\n\n${FILL}\n\nThus ends the commentary on the ${n} chapter of the Tenth Canto.`),
+    );
+    expect(fromEnds(parts).map((c) => [c.title, c.ord, Math.round(c.at)])).toEqual([["Chapter 1", 0, 0], ["Chapter 2", 1, 0], ["Chapter 4", 2, 0], ["Chapter 5", 3, 0]]);
+  });
   it("the one being read", () => {
     const l = [
       { title: "a", ord: 0, at: 0.5, level: 0 },
@@ -59,7 +85,11 @@ describe("the chapters of a book kept by pages", () => {
   });
   it("what was written down; anything odd: none", () => {
     expect(readChapters(null)).toBeNull();
-    expect(readChapters("{")).toEqual([]);
-    expect(readChapters('[{"title":"a","ord":1,"at":0,"level":0},{"x":1}]')).toHaveLength(1);
+    expect(readChapters("{")).toBeNull();
+    const kept = [{ title: "a", ord: 1, at: 0, level: 0 }];
+    expect(readChapters(keepChapters(kept))).toEqual(kept);
+    expect(readChapters(keepChapters([...kept, { x: 1 } as never]))).toEqual(kept);
+    // (found in an older way: they are looked for again)
+    expect(readChapters(JSON.stringify(kept))).toBeNull();
   });
 });

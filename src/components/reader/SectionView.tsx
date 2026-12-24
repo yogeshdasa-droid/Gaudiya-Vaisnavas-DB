@@ -3,6 +3,7 @@ import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import type { Bookmark, SectionText } from "../../api";
 import { highlightDom, Term } from "../../fold";
 import { langOf } from "../../langOf";
+import { setLeaders } from "../../leaders";
 import { renderMarkdown, renderSource } from "../../markdown";
 import { linkNames, NameIndex } from "../../personLinks";
 import { findQuote } from "../../quotes";
@@ -39,6 +40,7 @@ export const SectionView = memo(function SectionView({ s, terms, multi, source, 
   useLayoutEffect(() => {
     const el = ref.current!;
     el.innerHTML = html;
+    if (!source) setLeaders(el);
     linkNames(el, names, self);
     if (lines?.length) {
       const text = el.textContent ?? "";
@@ -60,6 +62,6 @@ export const SectionView = memo(function SectionView({ s, terms, multi, source, 
       if (lang !== "sa" && x.length > 24 && x.length < 900 && langOf(x) === "sa") p.lang = "sa";
       if (book && p.parentElement === el && p.tagName === "P" && x.length < 900 && /^[“"«]/.test(x) && /[”"»][.)]?$/.test(x)) p.classList.add("quote");
     });
-  }, [html, terms, names, self, book, lang, lines]);
+  }, [html, source, terms, names, self, book, lang, lines]);
   return <section ref={ref} className={`sec${multi ? " multi" : ""}${cap ? " cap" : ""}${fresh ? " fresh" : ""}`} lang={lang} data-ord={s.ordinal} />;
 });
