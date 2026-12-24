@@ -162,9 +162,12 @@ pub struct Proposal {
     pub to_tree: bool,
 }
 
+/// A proposal as it is kept: id, record, field, value, source, evidence, guru.
+type Row = (i64, i64, String, String, String, String, Option<i64>);
+
 /// The proposals still to decide, for fields that are still empty, by record.
 pub fn list(conn: &Connection, side: &Connection) -> Res<Vec<Proposal>> {
-    let rows: Vec<(i64, i64, String, String, String, String, Option<i64>)> = side
+    let rows: Vec<Row> = side
         .prepare("SELECT id, person_id, field, value, source, evidence, guru_id FROM proposals WHERE status = 'new' ORDER BY person_id, id")
         .map_err(e)?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))
@@ -176,7 +179,7 @@ pub fn list(conn: &Connection, side: &Connection) -> Res<Vec<Proposal>> {
         let Some(mut f) = store::get_fields(conn, person_id).optional().map_err(e)? else { continue };
         let person = f.name.clone();
         // filled meanwhile (by hand or by another proposal): nothing to do
-        if field_of(&mut f, &field).map_or(true, |v| !v.trim().is_empty()) {
+        if field_of(&mut f, &field).is_none_or(|v| !v.trim().is_empty()) {
             continue;
         }
         let to_tree = match guru_id {

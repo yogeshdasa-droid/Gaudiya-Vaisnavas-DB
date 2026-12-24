@@ -273,7 +273,7 @@ pub fn list_copies(db_path: &Path) -> Vec<Copy> {
             });
         }
     }
-    out.sort_by(|a, b| b.modified.cmp(&a.modified));
+    out.sort_by_key(|c| std::cmp::Reverse(c.modified));
     out
 }
 
@@ -320,6 +320,15 @@ pub fn restore(conn: Connection, db_path: &Path, src: &Path) -> (Connection, Res
     let _one = FOLDER.lock().unwrap_or_else(|p| p.into_inner());
     let safety = match make(&conn, db_path, "antes de restaurar") {
         Ok(p) => p,
+        // damaged (that is why no copy can be made of it): it is put aside as it is
+        Err(x) if x.contains("malformed") || x.contains("not a database") => {
+            drop(conn);
+            let done = swap_damaged(db_path, src);
+            return match db::open(db_path) {
+                Ok(c) => (c, done),
+                Err(y) => (Connection::open_in_memory().expect("memory database"), Err(done.err().unwrap_or_else(|| e(y)))),
+            };
+        }
         Err(x) => return (conn, Err(format!("No se pudo guardar lo actual antes de restaurar: {x}"))),
     };
     // the copy goes next to the database first: if this fails nothing changed
@@ -352,9 +361,93 @@ pub fn restore(conn: Connection, db_path: &Path, src: &Path) -> (Connection, Res
     }
 }
 
+/// The same when the database cannot be opened: there is nothing to make a copy from, so the file itself is put aside
+/// («biodata-dañada <date>.db», never deleted by the program) and the copy takes its place. The program has to start
+/// again afterwards. Returns where the damaged one is.
+pub fn rescue(db_path: &Path, src: &Path) -> Res<PathBuf> {
+    let _one = FOLDER.lock().unwrap_or_else(|p| p.into_inner());
+    swap_damaged(db_path, src)
+}
+
+fn swap_damaged(db_path: &Path, src: &Path) -> Res<PathBuf> {
+    // (read from end to end: this is the moment to be sure)
+    sound(src).map_err(|x| format!("Esa copia tampoco se lee bien; prueba con otra: {x}"))?;
+    let incoming = db_path.with_extension("db.restore");
+    if let Err(x) = std::fs::copy(src, &incoming) {
+        let _ = std::fs::remove_file(&incoming);
+        return Err(format!("No se pudo traer la copia; no se ha cambiado nada: {x}"));
+    }
+    let when = stamp(&Connection::open_in_memory().map_err(e)?, true);
+    let stem = db_path.file_stem().and_then(|n| n.to_str()).unwrap_or("biodata").to_string();
+    let aside = (1..)
+        .map(|n| db_path.with_file_name(if n == 1 { format!("{stem}-dañada {when}.db") } else { format!("{stem}-dañada {when} ({n}).db") }))
+        .find(|p| !p.exists())
+        .unwrap();
+    // with what was still to be put in it, which goes with that file and no other
+    let (wal, wal_aside) = (db_path.with_extension("db-wal"), aside.with_extension("db-wal"));
+    let swapped = (|| {
+        if db_path.exists() {
+            std::fs::rename(db_path, &aside)?;
+        }
+        if wal.exists() {
+            std::fs::rename(&wal, &wal_aside)?;
+        }
+        std::fs::rename(&incoming, db_path)
+    })();
+    if let Err(x) = swapped {
+        // as it was
+        if aside.exists() && !db_path.exists() {
+            let _ = std::fs::rename(&aside, db_path);
+        }
+        if wal_aside.exists() && !wal.exists() {
+            let _ = std::fs::rename(&wal_aside, &wal);
+        }
+        let _ = std::fs::remove_file(&incoming);
+        return Err(format!("No se pudo cambiar la base de datos; no se ha cambiado nada: {x}"));
+    }
+    let _ = std::fs::remove_file(db_path.with_extension("db-shm"));
+    Ok(aside)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_database_is_put_aside_and_a_copy_takes_its_place() {
+        let dir = std::env::temp_dir().join(format!("bio-backup-rescue-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("biodata.db");
+        let conn = db::open(&db_path).unwrap();
+        db::init(&conn).unwrap();
+        conn.execute("INSERT INTO persons(name, key) VALUES('Rupa Gosvami', 'rup gosvami')", []).unwrap();
+        let copy = make(&conn, &db_path, "de prueba").unwrap();
+        drop(conn);
+        for ext in ["db-wal", "db-shm"] {
+            let _ = std::fs::remove_file(db_path.with_extension(ext));
+        }
+        std::fs::write(&db_path, b"this is not a database at all, only some words").unwrap();
+        std::fs::write(db_path.with_extension("db-wal"), b"wal").unwrap();
+        // a copy that is no good changes nothing
+        let bad = dir.join("mala.db");
+        std::fs::write(&bad, b"neither is this one a database, not at all").unwrap();
+        assert!(rescue(&db_path, &bad).is_err());
+        assert!(std::fs::read(&db_path).unwrap().starts_with(b"this is not"));
+
+        let aside = rescue(&db_path, &copy).unwrap();
+        assert!(std::fs::read(&aside).unwrap().starts_with(b"this is not"), "the damaged one is still there");
+        assert_eq!(std::fs::read(aside.with_extension("db-wal")).unwrap(), b"wal");
+        assert!(!db_path.with_extension("db-wal").exists(), "its log does not touch the copy");
+        let conn = db::open(&db_path).unwrap();
+        assert!(!db::init(&conn).unwrap());
+        assert_eq!(conn.query_row("SELECT name FROM persons", [], |r| r.get::<_, String>(0)).unwrap(), "Rupa Gosvami");
+        assert!(copy.exists(), "the copy stays");
+        // and it is not taken for a backup copy
+        assert!(!list_copies(&db_path).iter().any(|c| c.name.contains("dañada")));
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn copies_and_restore() {

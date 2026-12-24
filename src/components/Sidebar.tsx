@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { usePref } from "../prefs";
 import { BookMarked, ChevronRight, ChevronsDownUp, ChevronsUpDown, Flower2, MapPin, Mic, Pin, PinOff, Plus, FileText, Folder, FolderOpen, History, Library as LibIcon, Search, Star, Trash2, Upload, UserPlus, Users, X } from "lucide-react";
 import { GAUDA_AREAS, placeZone, VRAJA_AREAS, ZONES } from "../places";
 import { api, Bookmark, DocListItem, fileUrl, hueOf, isBhagavatam, isDeity, isPoet, Marks, Person, PersonListItem, Place, sortDisciples, TreeKind, TreePlace } from "../api";
@@ -424,24 +425,7 @@ function PersonList({
   }, [kids, parentOf]);
   // ---- 5: «my paramparā»: the line from the first guru down to the one chosen (right-click › «Mi paramparā»),
   // in gold and always open
-  const [myLine, setMyLine] = useState<number | null>(() => {
-    try {
-      return Number(localStorage.getItem("bio.myLine")) || null;
-    } catch {
-      return null;
-    }
-  });
-  useEffect(() => {
-    const on = () => {
-      try {
-        setMyLine(Number(localStorage.getItem("bio.myLine")) || null);
-      } catch {
-        /* storage unavailable */
-      }
-    };
-    window.addEventListener("bio-myline", on);
-    return () => window.removeEventListener("bio-myline", on);
-  }, []);
+  const [myLine, setMyLine] = usePref<number | null>("myLine", null);
   const lineIds = useMemo(() => {
     const s = new Set<number>();
     for (let x: number | null | undefined = myLine; x != null && !s.has(x); x = parentOf.get(x)) s.add(x);
@@ -935,14 +919,7 @@ function PersonList({
               <button
                 className="icon-btn"
                 title={t.myLineClear}
-                onClick={() => {
-                  try {
-                    localStorage.removeItem("bio.myLine");
-                  } catch {
-                    /* storage unavailable */
-                  }
-                  setMyLine(null);
-                }}
+                onClick={() => setMyLine(null)}
               >
                 <X size={12} />
               </button>

@@ -1,0 +1,502 @@
+/* ---------------------------------------------------------------- Linaje (11-11-2026) */
+.lineage .lin-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 460px;
+  margin: 10px 0;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.lineage .lin-search input {
+  flex: 1;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  height: 30px;
+  padding: 0;
+}
+.lin-matches {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 360px;
+  overflow: auto;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.lin-matches button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.lin-matches button:hover {
+  background: var(--accent-soft);
+}
+.lin-none {
+  padding: 6px 8px;
+}
+.lin-bar {
+  margin-top: 4px;
+}
+.lin-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2, var(--muted));
+}
+.lin-steps select {
+  height: 30px;
+  width: 58px;
+}
+.lin-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.lin-warn {
+  color: var(--saffron);
+}
+.lin-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 10px;
+  min-height: 0;
+}
+.lin-body .tree-canvas {
+  min-height: 420px;
+  cursor: grab;
+}
+.lin-body .tree-canvas.panning {
+  cursor: grabbing;
+  user-select: none;
+}
+@media (max-width: 900px) {
+  .lin-body {
+    grid-template-columns: 1fr;
+  }
+}
+.lin-gen {
+  fill: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lin-gen.self {
+  fill: var(--accent-text);
+}
+.lin-node text.lin-sub {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.lin-node.lit-self rect {
+  fill: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  stroke-width: 2.4;
+}
+/* a person whose place under the guru drawn above is disputed */
+.lin-node.doubtful rect {
+  stroke-dasharray: 7 4;
+}
+.lin-note {
+  cursor: help;
+}
+.lin-note circle {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.2;
+}
+.lin-note circle.disputed {
+  stroke: var(--saffron);
+  stroke-dasharray: 3 2;
+}
+.lin-note > text:not(.tree-word) {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--accent-text);
+}
+.lin-note.hot circle {
+  fill: var(--accent-soft);
+  stroke-width: 2.2;
+}
+.lin-margin {
+  overflow: auto;
+  max-height: 72vh;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.lin-margin-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2, var(--muted));
+  margin-bottom: 8px;
+}
+.lin-margin-item {
+  display: flex;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.lin-margin-item.hot {
+  background: var(--accent-soft);
+}
+.lin-margin-item .link-btn {
+  padding: 0;
+  font-size: inherit;
+  text-align: left;
+}
+.lin-num {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.2px solid var(--accent);
+  color: var(--accent-text);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.lin-num.disputed {
+  border-color: var(--saffron);
+  border-style: dashed;
+  color: var(--saffron);
+}
+.lin-doubt {
+  color: var(--saffron);
+  font-weight: 600;
+}
+.lin-count {
+  margin-top: 10px;
+}
+
+/* a view that failed to draw (ViewGuard) */
+.view-failed { flex: 1; padding: 32px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+
+
+/* Panorama › Mapa: one big map with the places in view beside it (12-11-2026) */
+.map-go {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.pano-onemap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .pano-onemap {
+    grid-template-columns: 1fr;
+  }
+}
+.pano-map.big svg {
+  max-height: calc(100vh - 200px);
+}
+.map-side {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  max-height: calc(100vh - 220px);
+  overflow: auto;
+}
+.map-side h3 {
+  margin: 2px 0 2px;
+  font-size: 14px;
+}
+.map-side .map-picked h2 {
+  margin: 8px 0 6px;
+  font-size: 17px;
+}
+.map-side-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+}
+.map-side-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 70px 32px;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+.map-side-row:hover {
+  background: var(--hover);
+}
+.map-side-row.district .map-side-name {
+  color: var(--muted);
+}
+.map-side-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-side-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+.map-side-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  opacity: 0.7;
+}
+.map-side-row .count {
+  text-align: right;
+  color: var(--muted);
+}
+.map-place.cluster .map-dot {
+  fill-opacity: 0.85;
+  stroke-dasharray: 3 2;
+}
+.map-count {
+  fill: #1a1a1a;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* Panorama › Mapa: the ages (12-11-2026) */
+.map-eras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 0;
+}
+.map-eras .btn.on {
+  background: var(--accent);
+  color: #1a1a1a;
+}
+.map-era-note {
+  margin: 4px 0 0;
+}
+
+/* Panorama › Mapa: a line of the Paramparā over the map (12-11-2026) */
+.map-line-input {
+  width: 260px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.map-eras select {
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.map-arcs {
+  pointer-events: none;
+}
+.map-arc {
+  fill: none;
+  stroke: #e5484d;
+  stroke-width: 2;
+  stroke-opacity: 0.9;
+  vector-effect: non-scaling-stroke;
+}
+.map-arc.g0 {
+  stroke: #9b8cff;
+  stroke-dasharray: 5 4;
+}
+.map-arc.g2 {
+  stroke: #f08c4a;
+  stroke-opacity: 0.8;
+}
+.map-arc.g3 {
+  stroke: #e5b84a;
+  stroke-opacity: 0.7;
+}
+.map-arc.g4,
+.map-arc.g5 {
+  stroke: #9ccf6a;
+  stroke-opacity: 0.6;
+  stroke-width: 1.5;
+}
+.map-arrow {
+  fill: #e5484d;
+}
+.map-line-gen {
+  margin: 8px 0 4px;
+}
+.map-line-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 2px 0;
+  font-size: 13px;
+}
+.map-line-row.noplace .name-link {
+  opacity: 0.7;
+}
+.link-like {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline dotted;
+}
+
+/* Panorama › Mapa: the journeys (12-11-2026) */
+.map-route {
+  pointer-events: auto;
+}
+.route-leg {
+  stroke: #e5484d;
+  stroke-width: 2.5;
+  stroke-opacity: 0.9;
+  vector-effect: non-scaling-stroke;
+}
+.route-leg.dashed {
+  stroke-dasharray: 7 5;
+  stroke-opacity: 0.7;
+}
+.route-arrow {
+  fill: #e5484d;
+}
+.route-stage {
+  cursor: pointer;
+}
+.route-stage circle {
+  fill: #fff4d6;
+  stroke: #e5484d;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.route-stage.on circle {
+  fill: #e5484d;
+  stroke: #fff;
+}
+.route-stage text {
+  fill: #1a1a1a;
+  font-weight: 700;
+  pointer-events: none;
+}
+.route-stage.on text {
+  fill: #fff;
+}
+.route-stage .route-label {
+  fill: var(--text);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--map-land);
+}
+.map-stages {
+  margin: 8px 0 0;
+  padding-left: 22px;
+  font-size: 13px;
+}
+.map-stages li {
+  margin: 0 0 8px;
+}
+.map-stages li.on > .link-like {
+  color: #ff8a8d;
+  font-weight: 700;
+}
+.map-stages li.later {
+  opacity: 0.45;
+}
+
+/* «See journeys» on a record (12-11-2026): the list of its journeys */
+.menu.trips-menu {
+  min-width: 330px;
+}
+.menu.trips-menu button .muted {
+  margin-left: auto;
+  white-space: nowrap;
+  padding-left: 12px;
+}
+
+/* Tīrthas by area (12-11-2026): the «A–Z / By area» switch in the list heading */
+.mentions-head .places-order {
+  margin-left: auto;
+  font-weight: normal;
+}
+
+/* «Links» of a record (12-11-2026): in the record, one link per line with its icon; in the editor, a row each */
+.note-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.note-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent-text);
+  text-decoration: none;
+  width: fit-content;
+}
+.note-link:hover span {
+  text-decoration: underline;
+}
+.note-link.folder svg,
+.note-link.file svg {
+  color: var(--muted);
+}
+.links-field .link-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+.links-field .link-row input {
+  flex: 1;
+  min-width: 0;
+}
+.links-field .link-row input.target {
+  flex: 2;
+}
+
+/* Panorama › Map: the journeys as a list grouped by person (12-11-2026) */
+.map-eras .journey-pick {
+  max-width: 420px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}

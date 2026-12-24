@@ -182,7 +182,7 @@ pub struct Term {
 /// (index of first word, number of words). Longer phrases win.
 pub fn find_matches(folded: &[String], terms: &[Term]) -> Vec<(usize, usize)> {
     let mut sorted: Vec<&Term> = terms.iter().filter(|t| !t.words.is_empty()).collect();
-    sorted.sort_by(|a, b| b.words.len().cmp(&a.words.len()));
+    sorted.sort_by_key(|t| std::cmp::Reverse(t.words.len()));
     let mut out = Vec::new();
     let mut i = 0;
     'outer: while i < folded.len() {

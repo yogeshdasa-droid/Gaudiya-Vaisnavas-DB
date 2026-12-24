@@ -48,7 +48,7 @@ pub fn durations(db_path: &Path, folder: &str, rels: &[String]) -> HashMap<Strin
             Some((rel.clone(), size, mt, seconds(&p, size).unwrap_or(0.0)))
         })
         .collect();
-    let changed = fresh.len() != cache.files.len() || fresh.iter().any(|(r, s, t, _)| cache.files.get(r).map_or(true, |&(a, b, _)| a != *s || b != *t));
+    let changed = fresh.len() != cache.files.len() || fresh.iter().any(|(r, s, t, _)| cache.files.get(r).is_none_or(|&(a, b, _)| a != *s || b != *t));
     cache.files = fresh.into_iter().map(|(r, s, t, d)| (r, (s, t, d))).collect();
     if changed {
         if let Ok(b) = serde_json::to_vec(&cache) {

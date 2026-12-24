@@ -292,8 +292,11 @@ fn signature(main: &Connection) -> Res<String> {
     Ok(format!("{n} {}", hash(&all)))
 }
 
+/// The hash of a text and the text itself.
+type Hashed = (String, String);
+
 /// All the pieces of the library, and the hash and text of those not in `have` (one of each).
-fn all_pieces(main: &Connection, have: &HashSet<String>) -> Res<(Vec<Piece>, Vec<(String, String)>)> {
+fn all_pieces(main: &Connection, have: &HashSet<String>) -> Res<(Vec<Piece>, Vec<Hashed>)> {
     let mut st = main
         .prepare(
             "SELECT s.ordinal, s.doc_id, d.title, s.text FROM sections s JOIN docs d ON d.id = s.doc_id
@@ -337,6 +340,11 @@ fn f32_at(b: &[u8]) -> f32 {
     f32::from_le_bytes([b[0], b[1], b[2], b[3]])
 }
 
+/// A vector as the earlier versions kept it: one f32 after another.
+fn floats(b: &[u8]) -> Vec<f32> {
+    b.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect()
+}
+
 /// The question's vector the same way, in finer steps (nothing to save there): (what a step is worth, steps).
 fn fine(v: &[f32]) -> (f32, Vec<i16>) {
     let step = v.iter().fold(0f32, |m, x| m.max(x.abs())) / 2047.0;
@@ -372,7 +380,7 @@ fn make_bytes(conn: &mut Connection) -> Res<()> {
         let mut ins = tx.prepare("INSERT INTO vectors8(hash, vec) VALUES(?1, ?2)").map_err(e)?;
         let mut rows = st.query([]).map_err(e)?;
         while let Some(r) = rows.next().map_err(e)? {
-            let v: Vec<f32> = r.get_ref(1).map_err(e)?.as_blob().map_err(e)?.chunks_exact(4).map(f32_at).collect();
+            let v = floats(r.get_ref(1).map_err(e)?.as_blob().map_err(e)?);
             ins.execute(params![r.get_ref(0).map_err(e)?.as_str().map_err(e)?, to_blob(&v)]).map_err(e)?;
         }
     }
@@ -518,7 +526,7 @@ fn load(db_path: &Path, shared: &Arc<Shared>) -> Res<Arc<Index>> {
         let mut blob = r.get_ref(4).map_err(e)?.as_blob().map_err(e)?;
         if !bytes {
             // still as the earlier versions kept them
-            small = to_blob(&blob.chunks_exact(4).map(f32_at).collect::<Vec<f32>>());
+            small = to_blob(&floats(blob));
             blob = &small;
         }
         let dims = blob.len().saturating_sub(4);
@@ -638,7 +646,7 @@ pub fn search(main: &Connection, db_path: &Path, shared: &Arc<Shared>, p: &Searc
         *counts.entry(h.collection.clone()).or_default() += 1;
     }
     let mut facets: Vec<search::Facet> = counts.into_iter().map(|(name, count)| search::Facet { name, count }).collect();
-    facets.sort_by(|a, b| b.count.cmp(&a.count));
+    facets.sort_by_key(|f| std::cmp::Reverse(f.count));
     Ok(SearchResult { total, hits, persons: vec![], facets, terms: vec![], millis: started.elapsed().as_millis(), error: None })
 }
 
@@ -774,7 +782,7 @@ mod tests {
                     params![r.1, r.0, r.2],
                     |r| r.get::<_, Vec<u8>>(0),
                 )
-                .map(|b| b.chunks_exact(4).map(f32_at).collect())
+                .map(|b| floats(&b))
                 .unwrap()
             };
             let q = v(i);

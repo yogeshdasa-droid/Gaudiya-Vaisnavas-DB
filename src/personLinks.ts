@@ -89,7 +89,7 @@ export function boldPerson(text: string, index: NameIndex | null): number | null
 }
 
 const WORD = /[\p{L}\p{M}\p{N}'’]+/gu;
-const GAP = /^[ \t -]+$/;
+const GAP = /^[ \t\u00a0-]+$/;
 
 /**
  * Turns the names of other records written in the text into links

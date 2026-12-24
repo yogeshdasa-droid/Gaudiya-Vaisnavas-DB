@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, Folder, ListTree, SearchX, UserRound, X } from "lucide-react";
-import { Hit, hueOf, SearchResult } from "../api";
+import { ChevronDown, FileText, Folder, ListTree, SearchX, UserRound, X } from "lucide-react";
+import { Hit, hueOf, SearchResult, Sort } from "../api";
 import { highlightParts, Term } from "../fold";
 import { Lang, T } from "../i18n";
 import { AnimatedNumber, CollectionChip, collectionLabel } from "./ui";
@@ -21,9 +21,19 @@ export const EMPTY_FILTERS: Filters = { collections: [], scope: null, doc: null,
 export const hasFilter = (f: Filters) =>
   f.collections.length > 0 || !!f.scope || !!f.doc || !!f.person || f.paramparaOnly || f.kinds.length > 0;
 
+/** how to search: in the texts, only in the titles, or by what it means */
+export type SearchMode = "text" | "titles" | "meaning";
+
 interface Props {
   t: T;
   lang: Lang;
+  mode: SearchMode;
+  onMode: (m: SearchMode) => void;
+  /** words that begin with what is typed */
+  prefix: boolean;
+  onPrefix: (on: boolean) => void;
+  sort: Sort;
+  onSort: (s: Sort) => void;
   result: SearchResult | null;
   hits: Hit[];
   loading: boolean;
@@ -35,7 +45,7 @@ interface Props {
   onFilters: (f: Filters) => void;
   hasQuery: boolean;
   generation: number;
-  /** above the records and texts: the Tīrthas and Hari-kathā that say it too */
+  /** after the records and texts: the Tīrthas and Hari-kathā that say it too */
   extra?: React.ReactNode;
 }
 
@@ -130,15 +140,47 @@ export function Results(p: Props) {
   const label = collectionLabel;
   const open = groups.find((g) => g.parts.length > 1 && groupSome(g));
   const scoped = !!filters.scope || !!filters.doc || !!filters.person;
+  // the collections in one row (24-12-2026), the chosen ones first; «Más» has them all, and the other filters
+  const [more, setMore] = useState(false);
+  const shown = more ? groups : [...groups.filter(groupSome), ...groups.filter((g) => !groupSome(g))];
+  const hidden = (filters.paramparaOnly ? 1 : 0) + filters.kinds.length + (hasQuery && p.prefix ? 1 : 0);
+  const extraRef = useRef<HTMLDivElement>(null);
+  const sortBy = (
+    <select className="sort-by" value={p.sort} title={t.sortBy} onChange={(e) => p.onSort(e.target.value as Sort)}>
+      <option value="relevance">{t.sortRelevance}</option>
+      <option value="person">{t.sortPerson}</option>
+      <option value="title">{t.sortTitle}</option>
+    </select>
+  );
 
   return (
     <div className="results">
       <div className="filters">
-        <div className="facets">
+        {hasQuery && (
+        <div className="search-how">
+          <div className="seg small search-mode" data-n={3} data-on={p.mode === "meaning" ? 2 : p.mode === "titles" ? 1 : 0}>
+            <span className="seg-ink" />
+            {(
+              [
+                ["text", t.modeText, undefined],
+                ["titles", t.modeTitles, undefined],
+                ["meaning", t.modeMeaning, t.modeMeaningHint],
+              ] as [SearchMode, string, string | undefined][]
+            ).map(([m, name, hint]) => (
+              <button key={m} className={p.mode === m ? "on" : ""} title={hint} onClick={() => p.onMode(m)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          {sortBy}
+        </div>
+        )}
+        <div className="facet-line">
+        <div className={`facets ${more ? "" : "one-row"}`}>
           <button className={`facet ${filters.collections.length === 0 ? "on" : ""}`} onClick={() => onFilters({ ...filters, collections: [] })}>
             {t.allCollections}
           </button>
-          {groups.map((g) =>
+          {shown.map((g) =>
             g.parts.length === 1 && g.parts[0].name === g.name ? (
               <button
                 key={g.name}
@@ -165,8 +207,14 @@ export function Results(p: Props) {
             ),
           )}
         </div>
+          <button className={`facet more ${more ? "open" : ""} ${hidden ? "some" : ""}`} aria-expanded={more} title={t.moreFilters} onClick={() => setMore(!more)}>
+            {more ? t.less : t.more}
+            {hidden > 0 && !more && <span className="n">{hidden}</span>}
+            <ChevronDown size={13} />
+          </button>
+        </div>
         {open && (
-          <div className="facets parts">
+          <div className={`facets parts ${more ? "" : "one-row"}`}>
             <span className="parts-name">{label(open.name)}:</span>
             {open.parts.map((x) => (
               <button
@@ -180,6 +228,7 @@ export function Results(p: Props) {
             ))}
           </div>
         )}
+        {more && (
         <div className="facets kinds">
           <button
             className={`facet ${filters.paramparaOnly ? "on" : ""}`}
@@ -205,7 +254,15 @@ export function Results(p: Props) {
               {label}
             </button>
           ))}
+          {hasQuery && (
+            <label className={`toggle ${p.prefix ? "on" : ""}`} title={t.prefixHint}>
+              <input type="checkbox" checked={p.prefix} onChange={(e) => p.onPrefix(e.target.checked)} />
+              <span className="switch" />
+              {t.prefix}
+            </label>
+          )}
         </div>
+        )}
         {scoped && (
           <div className="filter-row">
             {filters.person && (
@@ -227,13 +284,18 @@ export function Results(p: Props) {
               <span className="pill">{t.inMs(result.millis)}</span>
             </>
           )}
+          {hasQuery && (
+            <button className="link-btn small also-jump" onClick={() => extraRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+              {t.alsoJump}
+            </button>
+          )}
+          {!hasQuery && sortBy}
           <span className={`loading-bar ${loading ? "on" : ""}`} />
         </div>
       </div>
 
       <div className="result-list" ref={listRef}>
         {result?.error && <div className="error-box">{result.error}</div>}
-        {hasQuery && p.extra}
         {!result && [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} />)}
         {result && !result.error && hits.length === 0 && result.persons.length === 0 && !loading && (
           <div className="empty-state small">
@@ -305,6 +367,7 @@ export function Results(p: Props) {
             {t.loadMore} · {hits.length.toLocaleString(lang)} / {result.total.toLocaleString(lang)}
           </button>
         )}
+        {hasQuery && <div ref={extraRef}>{p.extra}</div>}
       </div>
     </div>
   );

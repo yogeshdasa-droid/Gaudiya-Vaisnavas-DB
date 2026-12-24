@@ -1,0 +1,1431 @@
+/* ================================================================ Audios (18-11-2026, Audios.tsx) */
+.audios {
+  height: 100%;
+  overflow: auto;
+  padding: 26px 34px 110px;
+}
+.au-head .au-head-btns {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.au-folder {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.au-empty {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  margin-bottom: 16px;
+}
+.au-filters .anth-search .icon-btn {
+  padding: 2px;
+}
+.au-check {
+  cursor: pointer;
+  font-size: 13px;
+}
+.au-check input {
+  margin: 0;
+}
+.au-body {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.au-facets {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 50px;
+  max-height: calc(100vh - 190px);
+  overflow: auto;
+  padding-right: 4px;
+}
+.au-facets section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.au-facets h3 {
+  margin: 0 0 3px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-family: var(--font-serif);
+  font-size: 16px;
+  text-align: center;
+}
+.au-facet {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--sunken);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.au-facet:hover {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.au-facet.on {
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+}
+.au-facet .n {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.au-facet.on .n {
+  color: inherit;
+  opacity: 0.85;
+}
+.au-facet.sub {
+  padding: 4px 12px 4px 26px;
+  font-size: 13px;
+  background: transparent;
+}
+.au-facet.sub.on {
+  background: var(--accent);
+}
+.au-lang {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-bottom: 3px;
+}
+.au-years {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+.au-years .au-facet {
+  padding: 5px 9px;
+  font-size: 13px;
+}
+.au-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.au-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.au-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 8px;
+}
+.au-row:hover {
+  background: var(--hover);
+}
+.au-row.on {
+  background: var(--selected);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.au-play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-top: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.au-play:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+  border-color: var(--accent);
+}
+.au-play:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.au-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.au-row-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.au-has-text {
+  margin-left: 6px;
+  vertical-align: -1px;
+  color: var(--accent-text);
+}
+.au-row-meta {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.au-row.small .au-play {
+  width: 26px;
+  height: 26px;
+}
+.au-lang-chip {
+  color: var(--text-2);
+}
+.au-lang-chip.l-en {
+  color: #2f6db5;
+}
+.au-lang-chip.l-hi {
+  color: #b5562f;
+}
+.au-lang-chip.l-bn {
+  color: #2f8a5b;
+}
+.au-lang-chip.l-mixEn,
+.au-lang-chip.l-mixInd {
+  color: #8a5bb5;
+}
+.au-more {
+  align-self: center;
+  margin-top: 10px;
+}
+
+/* one recording, like a transcription page */
+.au-page {
+  max-width: 980px;
+}
+.au-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+.au-crumbs {
+  font-size: 14px;
+  color: var(--muted);
+}
+.au-crumbs .link-btn {
+  color: var(--accent-text);
+}
+.au-title {
+  margin: 10px 0;
+  font-family: var(--font-serif);
+  font-size: 30px;
+  line-height: 1.2;
+  color: var(--text);
+}
+.au-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  color: var(--text-2);
+}
+.au-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+button.au-chip:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.au-chip.on {
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+}
+.au-file {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.au-card {
+  padding: 16px 20px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 22px;
+}
+.au-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.au-card-head .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent-text);
+}
+.au-card-label {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.au-listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.au-error {
+  color: #c0392b;
+  margin: 8px 0 0;
+}
+.au-transport {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.au-transport.big {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--sunken);
+  gap: 8px;
+}
+.au-transport .au-15 {
+  font-size: 11.5px;
+  font-weight: 600;
+  width: auto;
+  padding: 0 4px;
+}
+.au-pp {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+  cursor: pointer;
+}
+.au-transport.big .au-pp {
+  width: 42px;
+  height: 42px;
+}
+.au-time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  min-width: 38px;
+  text-align: center;
+}
+.au-seek {
+  flex: 1;
+  min-width: 80px;
+  accent-color: var(--accent);
+}
+.au-rate {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 4px;
+}
+.au-bar {
+  width: min(900px, calc(100vw - 24px));
+}
+.au-bar .au-transport {
+  flex: 1;
+}
+.au-bar .audio-title {
+  max-width: 260px;
+}
+.au-sameday {
+  margin-bottom: 22px;
+}
+.au-sameday h3,
+.au-written h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  color: var(--accent-text);
+}
+.au-written-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px 14px;
+  margin-bottom: 10px;
+}
+.au-written-head .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-text);
+}
+.au-day-texts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.au-picker {
+  margin-bottom: 14px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.au-picker .anth-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.au-picker input {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.au-picker-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow: auto;
+  margin-top: 6px;
+}
+.au-picker-list button {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.au-picker-list button:hover {
+  background: var(--hover);
+}
+.au-text {
+  padding: 0;
+  max-width: none;
+}
+@media (max-width: 820px) {
+  .au-body {
+    grid-template-columns: 1fr;
+  }
+  .au-facets {
+    position: static;
+    max-height: none;
+  }
+}
+
+/* Audios: the title can be changed; the written lecture over the lotus of a temple floor or on the parchment
+   (18-11-2026, Whisper). The lotus (TempleMandala.ts) stays still while the text goes over it. */
+.au-title-btn {
+  margin-left: 8px;
+  vertical-align: middle;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.au-title:hover .au-title-btn,
+.au-title-btn:focus-visible {
+  opacity: 0.75;
+}
+.au-title-edit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+}
+.au-title-edit input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 700;
+}
+.au-written h2 {
+  font-family: "Great Vibes", var(--font-serif), cursive;
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1.1;
+  color: #c79a4a;
+}
+.au-bg-pick {
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.au-bg-pick button {
+  padding: 3px 11px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.au-bg-pick button.on {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.au-written .reader-body.au-text.serif {
+  font-family: var(--font-serif);
+  line-height: 1.75;
+}
+.au-written .reader-body.au-text.au-temple {
+  position: relative;
+  padding: 44px 64px 56px;
+  border: 1px solid #e4ddd0;
+  border-radius: 14px;
+  color: #2b2620;
+  background:
+    var(--au-mandala) center / min(80vh, 760px) no-repeat fixed,
+    radial-gradient(130% 80% at 50% 40%, #fdfcf9 0%, #f3efe7 100%);
+  box-shadow: 0 10px 30px rgba(60, 40, 20, 0.12);
+}
+:root[data-theme="dark"] .au-written .reader-body.au-text.au-temple {
+  border-color: #34312c;
+  color: #e9e3d8;
+  background:
+    var(--au-mandala-dark) center / min(80vh, 760px) no-repeat fixed,
+    radial-gradient(130% 80% at 50% 40%, #24221f 0%, #191816 100%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .au-written .reader-body.au-text.au-temple {
+    border-color: #34312c;
+    color: #e9e3d8;
+    background:
+      var(--au-mandala-dark) center / min(80vh, 760px) no-repeat fixed,
+      radial-gradient(130% 80% at 50% 40%, #24221f 0%, #191816 100%);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  }
+}
+.au-written .reader-body.au-text.parchment {
+  margin: 0 auto;
+}
+@media (max-width: 700px) {
+  .au-written .reader-body.au-text.au-temple {
+    padding: 26px 20px 34px;
+  }
+}
+
+/* Audios: the lists on the left open and close (18-11-2026) */
+.au-facets h3 {
+  padding: 0;
+}
+.au-facet-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.au-facet-head:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.au-caret {
+  flex: none;
+  transition: transform 0.15s;
+}
+.au-facets section.open .au-caret {
+  transform: rotate(90deg);
+}
+.au-facet-active {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 400;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.au-facets section.closed h3 {
+  margin-bottom: 0;
+}
+
+/* the small lotus of a recording with a written lecture (18-11-2026) */
+.lotus-mark {
+  flex: none;
+  vertical-align: -3px;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.25));
+}
+.au-row-title .lotus-mark {
+  width: 17px;
+  height: 17px;
+}
+
+/* a lecture of that day with its x: «not of this recording» (18-11-2026) */
+.au-day-chip {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.au-day-chip > button {
+  padding: 3px 4px 3px 11px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.au-day-chip > .au-chip-x {
+  display: grid;
+  place-items: center;
+  padding: 3px 8px 3px 4px;
+  opacity: 0.55;
+}
+.au-day-chip > .au-chip-x:hover {
+  opacity: 1;
+  color: #c0392b;
+}
+.au-day-chip.on > .au-chip-x:hover {
+  color: inherit;
+}
+
+/* Audios: favourite and listened (18-11-2026) */
+.au-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.au-row:hover .au-mark,
+.au-mark.on,
+.au-mark:focus-visible {
+  opacity: 1;
+}
+.au-mark:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.au-fav.on {
+  color: #e0a526;
+}
+.au-fav.on svg,
+.au-mark-chip.on .lucide-star {
+  fill: currentColor;
+}
+.au-heard.on {
+  color: #3f9a62;
+}
+.au-row.heard .au-row-title {
+  color: var(--text-2);
+  font-weight: 500;
+}
+.au-star-ico {
+  color: #e0a526;
+}
+.au-mark-chip {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-2);
+}
+.au-mark-chip.on {
+  background: var(--accent-soft);
+  box-shadow: none;
+  color: var(--accent-text);
+}
+
+/* a time written in the lecture: plays the recording from there (18-11-2026) */
+.au-time-link {
+  display: inline;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.au-time-link:hover {
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+}
+.reader-body.parchment .au-time-link {
+  background: rgba(122, 69, 18, 0.12);
+  color: #7a4512;
+}
+
+/* marked moments (18-11-2026) */
+.au-marks {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.au-marks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.au-mark-here {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.au-mark-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 4px;
+  border-radius: 6px;
+}
+.au-mark-row:hover {
+  background: var(--hover);
+}
+.au-mark-row .au-time-link {
+  min-width: 52px;
+  text-align: center;
+}
+.au-note {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+.au-note-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.au-mark-x {
+  opacity: 0;
+}
+.au-mark-row:hover .au-mark-x {
+  opacity: 0.7;
+}
+.au-bar-mark {
+  position: relative;
+}
+.au-flash {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Audios: an eye for each language next to the title (18-11-2026) */
+.au-eyes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 18px;
+  align-self: center;
+}
+.au-eye {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.au-eye span {
+  text-decoration: line-through;
+  text-decoration-color: currentColor;
+}
+.au-eye.on {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.au-eye.on span {
+  text-decoration: none;
+}
+.au-eye:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* ── Home › «Today, in other years» (18-11-2026) ── */
+.today-years h2 .ty-count {
+  margin-left: auto;
+  font-weight: 400;
+}
+.ty-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.ty-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), transform 0.15s var(--ease);
+}
+.ty-person:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.ty-photo {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: var(--sunken);
+  color: var(--muted);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--saffron);
+}
+.ty-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ty-person-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ty-person-text em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.ty-person-text strong {
+  font-family: var(--font-serif);
+  font-weight: 600;
+}
+.ty-years {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  max-height: 440px;
+  overflow-y: auto;
+}
+.ty-year {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 12px;
+  padding: 10px 14px;
+}
+.ty-year + .ty-year {
+  border-top: 1px solid var(--border);
+}
+.ty-year-label {
+  display: flex;
+  flex-direction: column;
+  padding-top: 3px;
+}
+.ty-year-label strong {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--accent-text);
+  line-height: 1.1;
+}
+.ty-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ty-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 2px 4px;
+  min-width: 0;
+}
+.ty-item:hover,
+.ty-item.on {
+  background: var(--hover);
+}
+.ty-play {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--accent-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+.ty-play:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.ty-play.off {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  cursor: default;
+}
+.ty-link {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ty-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ty-link em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ty-link:hover span {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.ty-more {
+  align-self: flex-start;
+  margin: 2px 0 0 38px;
+}
+
+/* ── Audios › «Calendar of the lectures» (18-11-2026) ── */
+.au-facets.au-grid-box {
+  position: static;
+  max-height: none;
+  overflow: visible;
+  margin-bottom: 14px;
+  padding-right: 0;
+}
+.lg {
+  overflow-x: auto;
+  padding: 4px 2px 6px;
+}
+.lg-grid {
+  display: grid;
+  grid-template-columns: 52px repeat(12, minmax(30px, 1fr)) 48px;
+  gap: 3px;
+  max-width: 820px;
+}
+.lg-mhead {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  text-transform: capitalize;
+}
+.lg-year {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  text-align: right;
+  padding: 0 6px 0 0;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.lg-year:hover,
+.lg-year.on {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.lg-cell {
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  padding: 0;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--accent) calc(var(--lv) * 100%), var(--sunken));
+  color: transparent;
+  cursor: pointer;
+  transition: transform 0.1s var(--ease);
+}
+.lg-cell:not(.empty):hover {
+  transform: scale(1.12);
+  color: var(--text);
+  border-color: var(--accent);
+  z-index: 1;
+}
+.lg-cell.empty {
+  background: var(--sunken);
+  border-color: var(--border);
+  opacity: 0.6;
+  cursor: default;
+}
+.lg-cell.on {
+  border-color: var(--text);
+  color: var(--text);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.lg-cell:not(.empty) span {
+  mix-blend-mode: normal;
+}
+.lg-total {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  align-self: center;
+  padding-left: 6px;
+}
+.lg-legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.lg-legend .lg-cell {
+  display: inline-block;
+  width: 16px;
+  height: 12px;
+  cursor: default;
+}
+.lg-month {
+  margin-top: 10px;
+  max-width: 820px;
+}
+.lg-month h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-family: var(--font-serif);
+  text-transform: capitalize;
+}
+.lg-month h4 .muted {
+  text-transform: none;
+  font-family: var(--font-ui);
+  font-weight: 400;
+}
+.lg-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: none;
+  border-radius: 6px;
+  padding: 4px 6px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lg-text:hover {
+  background: var(--hover);
+}
+.lg-text em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  width: 18px;
+  text-align: right;
+  flex-shrink: 0;
+}
+.lg-text span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Portraits in the lotus of a temple floor (Ajustes › General › Retratos; 18-11-2026). The frame is the mandala of
+   TempleMandala.ts (--temple-frame), the photo a circle over its middle with the white petals around it. ── */
+:root[data-portrait="lotus"] .person-view .person-cover {
+  width: 172px;
+  height: 172px;
+  aspect-ratio: 1 / 1;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--temple-frame) center / 100% 100% no-repeat;
+  color: var(--muted);
+}
+:root[data-portrait="lotus"] .person-view .ency .infobox .person-cover {
+  width: 100%;
+  height: auto;
+  background: var(--temple-frame) center / 100% 100% no-repeat;
+}
+:root[data-portrait="lotus"] .person-view .person-cover > img,
+:root[data-portrait="lotus"] .person-view .person-cover > .no-photo,
+:root[data-portrait="lotus"] .person-view .person-cover > .cover-overlay {
+  width: 47%;
+  height: 47%;
+  place-self: center;
+  border-radius: 50%;
+}
+:root[data-portrait="lotus"] .person-view .person-cover > img {
+  object-fit: cover;
+  object-position: 50% 22%;
+  box-shadow: 0 0 0 2.5px #d98a2a, 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+:root[data-portrait="lotus"] .person-view .person-cover > .no-photo {
+  overflow: hidden;
+  box-shadow: 0 0 0 3px #c98a2e;
+}
+:root[data-portrait="lotus"] .tree-row .row-av {
+  width: 24px;
+  height: 24px;
+  margin: -3px 4px -3px -3px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 0;
+  overflow: visible;
+  box-shadow: none;
+  background: var(--lotus-mini) center / 100% 100% no-repeat;
+}
+:root[data-portrait="lotus"] .tree-row .row-av > * {
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+/* ── Audios: the photo of the recording's place (Tīrthas) behind its player (18-11-2026) ── */
+.au-card.has-pic {
+  position: relative;
+  min-height: 170px;
+  background:
+    linear-gradient(90deg, var(--surface) 30%, color-mix(in srgb, var(--surface) 70%, transparent) 55%, color-mix(in srgb, var(--surface) 10%, transparent) 100%),
+    var(--pic) right 30% / cover no-repeat,
+    var(--surface);
+}
+.au-card.has-pic .au-card-head {
+  gap: 12px;
+}
+.au-pic-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+.au-pic-place:hover {
+  background: rgba(0, 0, 0, 0.75);
+}
+.au-card.has-pic .au-card-head .link-btn {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  backdrop-filter: blur(4px);
+}
+.au-card.has-pic .au-card-head .au-pic-place + .link-btn {
+  margin-left: 0;
+}
+
+/* ── Audios: the length of each recording and the order of the list (18-11-2026) ── */
+.au-list-head .au-sort {
+  margin-left: auto;
+  margin-right: 8px;
+}
+.au-sort button {
+  font-size: 12.5px;
+}
+.au-sort button:disabled {
+  opacity: 0.45;
+  cursor: progress;
+}
+.au-dur {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Audios: own lists (18-11-2026) ── */
+.au-own-lists {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.au-own-lists .au-facet span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.au-lists-empty {
+  margin: 4px 8px 6px;
+  line-height: 1.4;
+}
+.au-lists-new {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 8px;
+}
+.au-list-name {
+  margin: 4px 0;
+  padding: 6px 9px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+}
+.au-addlist-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.au-addlist.on {
+  color: var(--accent-text);
+}
+.au-order {
+  color: var(--muted);
+}
+.au-list-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 250px;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--panel-solid, var(--surface));
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+.au-list-menu-head {
+  padding: 4px 6px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.au-list-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13.5px;
+}
+.au-list-menu-row:hover {
+  background: var(--hover);
+}
+.au-list-menu-row span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.au-list-menu-row em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+}
+.au-list-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.au-list-title h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 20px;
+}
+.au-list-title .au-list-name {
+  flex: 0 1 280px;
+}
+.au-list-title-btns {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 4px;
+}
+
+/* ── Record › recordings that name this person (18-11-2026) ── */
+.person-audios summary dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pa-group {
+  margin: 8px 0 12px;
+}
+.pa-group h4 {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.pa-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  border-radius: 8px;
+}
+.pa-row:hover,
+.pa-row.on {
+  background: var(--hover);
+}
+.pa-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pa-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-main:hover .pa-title {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.pa-lec {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.pa-lec:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}

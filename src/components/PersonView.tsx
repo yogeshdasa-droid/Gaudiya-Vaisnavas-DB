@@ -5,6 +5,7 @@ import { ArrowUp, Trees, BookOpen, Library, MapPin, ChevronDown, ChevronLeft, Ch
 import { api, FAVORITES, fileUrl, GANODDESA, VRAJA_LILA, imageCaption, isNamesake, LifeSpan, MAIN_TEXT, NAMESAKES, Place, Person, PersonDoc, PersonListItem, SectionText, TocEntry, TREE_KINDS, TreeKind, DocListItem } from "../api";
 import { formatSize, Lang, T } from "../i18n";
 import { ask, CollectionChip } from "./ui";
+import { isStale } from "../edit";
 import { ReaderStyle, SectionView } from "./Reader";
 import { boldPerson, type NameIndex } from "../personLinks";
 import { coverHidden, NoPhoto } from "./Logo";
@@ -15,6 +16,9 @@ import { placesOfPerson } from "../places";
 import { journeysOf } from "./journeys";
 import { linkKind, linkLabel, linkOpenTarget, splitNotes } from "../notesLinks";
 import { moveId, useReorder } from "./reorder";
+import { usePref } from "../prefs";
+
+const NO_ORDER: number[] = [];
 
 /** Titles that come and go after a name: "Rupa" = "Rupa Gosvami". */
 const TITLES = new Set(
@@ -507,29 +511,12 @@ export function PersonView(p: Props) {
       p.onToast(String(e));
     }
   };
-  // the order of the texts, dragged by hand (kept in this computer); «join» follows it
-  const [docOrder, setDocOrder] = useState<number[]>([]);
-  useEffect(() => {
-    try {
-      setDocOrder(JSON.parse(localStorage.getItem(`docOrder:${p.id}`) ?? "[]"));
-    } catch {
-      setDocOrder([]);
-    }
-  }, [p.id]);
-  const orderedDocs = person
-    ? [...person.docs].sort((a, b) => {
-        const ia = docOrder.indexOf(a.id), ib = docOrder.indexOf(b.id);
-        return (ia < 0 ? Infinity : ia) - (ib < 0 ? Infinity : ib);
-      })
-    : [];
+  // the order of the texts, dragged by hand (kept with the data); «join» follows it
+  const [docOrder, setDocOrder] = usePref(`docOrder:${p.id}`, NO_ORDER);
+  const place = (id: number) => (docOrder.includes(id) ? docOrder.indexOf(id) : 1e9);
+  const orderedDocs = person ? [...person.docs].sort((a, b) => place(a.id) - place(b.id)) : [];
   const docDrag = useReorder("doc", (from, onto) => {
-    const ids = moveId(orderedDocs.map((d) => d.id), from, onto);
-    setDocOrder(ids);
-    try {
-      localStorage.setItem(`docOrder:${p.id}`, JSON.stringify(ids));
-    } catch {
-      /* not kept: the order still works now */
-    }
+    setDocOrder(moveId(orderedDocs.map((d) => d.id), from, onto));
   });
   const joinMe = async () => {
     if (person && (await ask(t.joinOneConfirm(person.name))))
@@ -630,11 +617,12 @@ export function PersonView(p: Props) {
     const lines = c.raw.text.split("\n");
     const rest = [...lines.slice(0, c.from), ...lines.slice(c.to)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
     try {
-      await api.saveSection(inline.docId, c.ord, rest);
+      await api.saveText(inline.docId, { ordinal: c.ord, text: rest, base: c.raw.text }, null);
       p.onToast(t.cardDeleted(n));
       setTextReload((x) => x + 1);
     } catch (e) {
-      p.onToast(String(e));
+      p.onToast(isStale(e) ? t.staleReload : String(e));
+      if (isStale(e)) setTextReload((x) => x + 1);
     }
   };
   const parts = inline && !cards && !isMain && inline.total > 1 && inline.toc.length > 1 ? inline : null;
@@ -1074,6 +1062,8 @@ export function PersonView(p: Props) {
                   )}
                 </div>
               )}
+                {/* with no picture, only a small portrait: the details at once (24-12-2026) */}
+                <div className={person.hasPhoto || cover ? "" : "portrait-line"}>
                 <div className="person-cover-wrap">
                   <button className="person-cover" title={t.choosePhoto} onClick={choosePhoto}>
                     {person.hasPhoto ? (
@@ -1108,6 +1098,7 @@ export function PersonView(p: Props) {
                     <span className="muted small">{t.pastePhotoHint}</span>
                   </div>
                 )}
+                </div>
                   {hasFacts ? (
                 <dl>
                   {facts

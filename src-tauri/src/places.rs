@@ -1,6 +1,7 @@
 //! Holy places (format 7): where each village or town is, what there is
 //! there, and the records tied to it (their śrīpāṭa, samādhi, birth…).
 
+use crate::store::{keep_last_id, new_id, Base, STALE};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
@@ -170,20 +171,29 @@ fn write(tx: &Connection, id: i64, f: &PlaceFields) -> Res<()> {
     Ok(())
 }
 
-/// Saves a place: a new one when `id` is None. What there was is kept as a version.
+/// The same, whatever there was before.
+#[cfg(test)]
 pub fn save(conn: &mut Connection, id: Option<i64>, f: &PlaceFields) -> Res<i64> {
+    edit(conn, id, f, &Base::Any)
+}
+
+/// Saves a place (a new one when `id` is None) if it is still as it was when the user started to edit it (see
+/// `store::Base`). What there was is kept as a version.
+pub fn edit(conn: &mut Connection, id: Option<i64>, f: &PlaceFields, base: &Base<PlaceFields>) -> Res<i64> {
     let tx = conn.transaction().map_err(e)?;
     let id = match id {
         Some(id) => {
-            if fields_of(&tx, id).optional().map_err(e)?.is_none() {
-                return Err("Ese lugar ya no existe".into());
+            let now = fields_of(&tx, id).optional().map_err(e)?.ok_or("Ese lugar ya no existe")?;
+            if matches!(base, Base::Was(was) if *was != now) {
+                return Err(STALE.into());
             }
             keep_place_version(&tx, id).map_err(e)?;
             id
         }
         None => {
-            tx.execute("INSERT INTO places(name) VALUES(?1)", [f.name.trim()]).map_err(e)?;
-            tx.last_insert_rowid()
+            let id = new_id(&tx, "places").map_err(e)?;
+            tx.execute("INSERT INTO places(id, name) VALUES(?1, ?2)", params![id, f.name.trim()]).map_err(e)?;
+            id
         }
     };
     write(&tx, id, f)?;
@@ -196,6 +206,8 @@ pub fn delete(conn: &mut Connection, id: i64) -> Res<()> {
     let tx = conn.transaction().map_err(e)?;
     keep_place_version(&tx, id).map_err(e)?;
     tx.execute("DELETE FROM place_persons WHERE place_id = ?1", [id]).map_err(e)?;
+    // (its number is not given to another one: its pictures are still there for when it comes back)
+    keep_last_id(&tx, "places").map_err(e)?;
     tx.execute("DELETE FROM places WHERE id = ?1", [id]).map_err(e)?;
     tx.commit().map_err(e)
 }
@@ -383,6 +395,26 @@ mod tests {
         remove_image(&c, now.images[0].id).unwrap();
         assert!(list(&c).unwrap()[0].images.is_empty());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn numbers_and_changes_made_meanwhile() {
+        let mut c = conn();
+        let a = save(&mut c, None, &jaji()).unwrap();
+        let b = save(&mut c, None, &PlaceFields { name: "Kheturī".into(), ..Default::default() }).unwrap();
+        set_photo(&c, b, ("image/png".into(), vec![1])).unwrap();
+        delete(&mut c, b).unwrap();
+        // the last one deleted: its number (with its picture) is not for the next one
+        let new = save(&mut c, None, &PlaceFields { name: "Śrīkhaṇḍa".into(), ..Default::default() }).unwrap();
+        assert!(new > b && !list(&c).unwrap().iter().any(|p| p.has_photo));
+
+        let opened = fields_of(&c, a).unwrap();
+        let mine = PlaceFields { about: "Mío".into(), ..opened.clone() };
+        edit(&mut c, Some(a), &PlaceFields { region: "Rāḍha".into(), ..opened.clone() }, &Base::Was(opened.clone())).unwrap();
+        assert_eq!(edit(&mut c, Some(a), &mine, &Base::Was(opened)).unwrap_err(), STALE);
+        assert_eq!(fields_of(&c, a).unwrap().region, "Rāḍha");
+        edit(&mut c, Some(a), &mine, &Base::Over).unwrap();
+        assert_eq!(fields_of(&c, a).unwrap().about, "Mío");
     }
 
     #[test]

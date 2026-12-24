@@ -8,7 +8,8 @@ archivo o de la versión). Se separó de la guía, sin cambiar nada, el 23-12-20
 
 ## A. Resumen por versiones
 
-- **23-12-2026 — v0.20.34**: repaso general. Leer ya no espera a nadie (readers.rs), nunca más de 3 copias de seguridad, índice de significado cinco veces más pequeño, cronologías en medio segundo, números de ficha que no se repiten, deshacer uniones completo; notas acortadas (este archivo). Medidas en DESARROLLO.md §7. 76 pruebas.
+- **24-12-2026 — v0.21.0**: auditoría y mejoras. Linaje arreglado y a toda la ventana; papelera de fichas con «Deshacer»; aviso si algo cambió mientras se editaba; copia antes de cambiar el formato y pantalla de rescate; páginas web guardadas, aisladas; «#1139» y el nombre exacto abren la ficha con Enter; panel lateral que se aparta solo; órdenes hechos a mano dentro de la base de datos; una sola ventana; piezas externas al día; `cargo clippy` a cero. 90 pruebas de Rust y 27 de la interfaz.
+- **23-12-2026 — v0.20.34**: repaso general. Leer ya no espera a nadie (readers.rs), nunca más de 3 copias de seguridad, índice de significado cinco veces más pequeño, cronologías en medio segundo, números de ficha que no se repiten, deshacer uniones completo; notas acortadas (este archivo). Medidas en la parte B. 76 pruebas.
 - **22-12-2026 — v0.20.33**: sin cambios de código; 8 fichas nuevas de discípulos de Bhaktisiddhānta Sarasvatī (datos). 65 pruebas.
 - **22-12-2026 — v0.20.32**: la letra capital del lector Kindle ya no coge «(» ni comillas; libros de Calibre cargados «con forma» (datos). 65 pruebas.
 - **09-12-2026 — v0.20.31**: la Library ya no se rompe al abrir un PDF de su carpeta; duración de los MP4; libros de Calibre «solo PDF» abren en su PDF. 65 pruebas.
@@ -503,6 +504,30 @@ archivo o de la versión). Se separó de la guía, sin cambiar nada, el 23-12-20
 ---
 
 ## B. Novedades de cada versión, en detalle
+
+### Novedades de la 0.20.34 (23-12-2026) — repaso general de velocidad y seguridad
+Medido con una copia de la base de datos real, en este PC:
+
+| | Antes | Ahora |
+|---|---|---|
+| Buscar «krsna» / «of the» | 530 / 1.044 ms | 170 / 510 ms |
+| Abrir una ficha durante una búsqueda | 530 ms | 5 ms |
+| 20 fotos durante una búsqueda | 1.264 ms | 74 ms |
+| Diez cosas a la vez (al arrancar) | 1.075 ms | 366 ms |
+| Cronologías de la línea de tiempo | 5,4 s | 0,5 s |
+| Índice de significado: archivo / memoria | 1.595 MB / 1,2 GB | 321 MB / 0,3 GB |
+
+- **Leer no espera** (`readers.rs`): antes todo pasaba por una sola conexión.
+- **Copias, nunca más de 3 en total** (`backup.rs`): se comprueba la nueva, y entonces se borran las que sobran. Si la nueva
+  es de repente menos de la mitad que otra anterior, la grande se queda (por si se han perdido datos, como el 26-10-2026).
+  Restaurar ya no puede dejar la app sin base de datos si se va la luz a medias (`backup::mend`).
+- **Significado** (`semantic.rs`): un byte por número en vez de cuatro (mismos resultados, diferencia < 0,001), se convierte
+  solo la primera vez (unos 20 s), suelta la memoria a los 10 min y no relee la biblioteca si nada ha cambiado.
+- **Cronologías** (`chronicle.rs`): solo se leen enteros los textos que pueden serlo. **PDF de Calibre**: se recuerda dónde está.
+- **Lector** (`Reader.tsx`): abre el texto sin esperar a buscar su PDF; al ir de un sitio a otro ya no puede llegar tarde lo anterior.
+- **Arreglos**: los números de ficha y de texto no se reutilizan; deshacer una unión recupera también notas, grupos y
+  carpeta; la carpeta de la Library se borra con su ficha; las fotos enormes se guardan reducidas, y «Ocupar menos espacio»
+  reduce las que ya había y ahora sí devuelve el sitio al disco.
 
 ### Novedades de la 0.20.33 (22-12-2026) — sin cambios de código
 - Misma app que la 0.20.32 (versión pedida por Whisper para publicar el trabajo del día). **Datos:** 8 fichas nuevas de discípulos de Bhaktisiddhānta Sarasvatī (#2453–#2460: Kusuma Śramaṇa, Vikāsa Hṛṣīkeśa, Bhūdeva Śrautī, Viveka Bhāratī, Gabhastinemi, Narahari Sevā-vigraha, Sundara-gopāla, Vijñāna Āśrama) con Texto principal #7037–#7044, líneas śikṣā/sannyāsa y enlaces en 9 textos — `scripts/datos/calibre/fichas-discipulos-3.mjs`.

@@ -4,9 +4,16 @@
 // ends, even with the page closed) never write over each other.
 import { useEffect, useState } from "react";
 import { api, AudioList, AudioTexts } from "./api";
+import { dicts } from "./i18n";
+import { storedLang } from "./persisted";
+
+/** Nothing is saved until what there is has been read: saving writes everything, and it would leave only the new entry. */
+const notLoaded = (onError?: (e: unknown) => void) => onError?.(dicts[storedLang()].audioNotLoaded);
 
 let data: AudioTexts = {};
 let loaded: Promise<void> | null = null;
+/** what there is has been read */
+let ready = false;
 let saving: Promise<void> = Promise.resolve();
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
@@ -16,6 +23,7 @@ function load(): Promise<void> {
     loaded = api.audioTexts().then(
       (d) => {
         data = d;
+        ready = true;
         emit();
       },
       () => {
@@ -33,8 +41,9 @@ function save(onError?: (e: unknown) => void) {
 /** the key of a recording: its file name in lower case */
 export const audioKey = (relOrName: string) => (relOrName.split("/").pop() ?? relOrName).toLowerCase();
 
-/** everything at once (a whole new object) */
+/** everything at once (a whole new object, made from the one there is) */
 export function setAudioData(next: AudioTexts, onError?: (e: unknown) => void) {
+  if (!ready) return notLoaded(onError);
   data = next;
   emit();
   save(onError);
@@ -43,6 +52,7 @@ export function setAudioData(next: AudioTexts, onError?: (e: unknown) => void) {
 /** changes one recording's entry (an empty entry is removed) */
 export async function updateAudio(key: string, f: (e: AudioTexts[string]) => AudioTexts[string], onError?: (e: unknown) => void) {
   await load();
+  if (!ready) return notLoaded(onError);
   const e = f({ ...(data[key] ?? {}) });
   const next = { ...data };
   const clean = Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined && v !== false && !(Array.isArray(v) && !v.length)));
@@ -67,6 +77,7 @@ export function useAudioData(): AudioTexts {
 
 let lists: AudioList[] = [];
 let listsLoaded: Promise<void> | null = null;
+let listsReady = false;
 let listsSaving: Promise<void> = Promise.resolve();
 const listSubs = new Set<() => void>();
 
@@ -75,6 +86,7 @@ function loadLists(): Promise<void> {
     listsLoaded = api.audioLists().then(
       (d) => {
         lists = Array.isArray(d) ? d : [];
+        listsReady = true;
         listSubs.forEach((f) => f());
       },
       () => {
@@ -87,6 +99,7 @@ function loadLists(): Promise<void> {
 /** all the lists at once (a whole new array) */
 export async function setAudioLists(next: AudioList[], onError?: (e: unknown) => void) {
   await loadLists();
+  if (!listsReady) return notLoaded(onError);
   lists = next;
   listSubs.forEach((f) => f());
   const snapshot = lists;
@@ -96,6 +109,7 @@ export async function setAudioLists(next: AudioList[], onError?: (e: unknown) =>
 /** changes the lists from what they are now */
 export async function updateLists(f: (ls: AudioList[]) => AudioList[], onError?: (e: unknown) => void) {
   await loadLists();
+  if (!listsReady) return notLoaded(onError);
   await setAudioLists(f(lists), onError);
 }
 

@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { CalendarDays, Clock, Database, Headphones, Library, MapPin, FileText, HardDrive, Sparkles, Star, Upload, Users } from "lucide-react";
+import { useMemo } from "react";
+import { CalendarDays, Clock, Database, Headphones, Library, MapPin, FileText, HardDrive, Sparkles, Star, Upload, UserRound, Users } from "lucide-react";
 import { Bookmark, DocListItem, fileUrl, hueOf, isFavorite, PersonListItem, Place, SearchResult, Status } from "../api";
 import { Lang, T } from "../i18n";
 import { AnimatedNumber } from "./ui";
@@ -8,9 +8,14 @@ import { Calendar } from "./Calendar";
 import { TodayYears } from "./TodayYears";
 import type { RailZone } from "./Rail";
 import { moveId, useReorder } from "./reorder";
+import { usePref } from "../prefs";
 
+const NO_ORDER: number[] = [];
+
+/** «Recently opened»: a text (docId) or a record (personId) */
 export interface RecentDoc {
-  docId: number;
+  docId?: number;
+  personId?: number;
   title: string;
   collection: string;
 }
@@ -88,15 +93,9 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
   const person = useMemo(() => ofTheDay([...persons].filter((p) => p.tree).sort((a, b) => a.id - b.id)), [persons]);
   const place = useMemo(() => ofTheDay([...places].filter((p) => p.about.trim()).sort((a, b) => a.id - b.id)), [places]);
   // the records marked with the star, to reach them at once
-  // first in the order dragged by hand (kept in this computer), the rest by generation in the Guru Paramparā
+  // first in the order dragged by hand (kept with the data), the rest by generation in the Guru Paramparā
   // (how many gurus above: Mahāprabhu before the Gosvāmīs… Prabhupāda last), then by name
-  const [favOrder, setFavOrder] = useState<number[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("favOrder") ?? "[]");
-    } catch {
-      return [];
-    }
-  });
+  const [favOrder, setFavOrder] = usePref("favOrder", NO_ORDER);
   const favorites = useMemo(() => {
     const byId = new Map(persons.map((p) => [p.id, p]));
     const depth = (p: PersonListItem) => {
@@ -112,13 +111,7 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
       .map((x) => x.p);
   }, [persons, favOrder]);
   const favDrag = useReorder("fav", (from, onto) => {
-    const ids = moveId(favorites.map((f) => f.id), from, onto);
-    setFavOrder(ids);
-    try {
-      localStorage.setItem("favOrder", JSON.stringify(ids));
-    } catch {
-      /* not kept: the order still works now */
-    }
+    setFavOrder(moveId(favorites.map((f) => f.id), from, onto));
   });
   const firstLine = (s: string) => {
     const one = s.split("\n")[0].trim();
@@ -157,6 +150,34 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
               </button>
             ))}
           </div>
+        )}
+
+        {/* going on where it was left: first of all (24-12-2026), records too */}
+        {recent.length > 0 && (
+          <section className="home-recent">
+            <h2>
+              <Clock size={14} /> {t.recent}
+              <button className="link-btn small home-clear" onClick={onClearRecent} title={t.recentClearHint}>
+                {t.recentClear}
+              </button>
+            </h2>
+            <div className="mini-list">
+              {recent.slice(0, 6).map((r) =>
+                r.personId ? (
+                  <button key={`p${r.personId}`} data-ctx="person" data-id={r.personId} onClick={() => onRecent(r)} title={r.title}>
+                    <UserRound size={13} />
+                    <span>{persons.find((p) => p.id === r.personId)?.name ?? r.title}</span>
+                  </button>
+                ) : (
+                  <button key={`d${r.docId}`} onClick={() => onRecent(r)} title={`${r.title}\n${r.collection}`} style={{ "--h": hueOf(r.collection) } as React.CSSProperties}>
+                    <i className="dot" />
+                    <span>{r.title}</span>
+                    <em>{r.collection}</em>
+                  </button>
+                ),
+              )}
+            </div>
+          </section>
         )}
 
         <LotusDivider />
@@ -254,25 +275,6 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
 
         <LotusDivider />
         <div className="home-cols">
-          {recent.length > 0 && (
-            <section>
-              <h2>
-                <Clock size={14} /> {t.recent}
-                <button className="link-btn small home-clear" onClick={onClearRecent} title={t.recentClearHint}>
-                  {t.recentClear}
-                </button>
-              </h2>
-              <div className="mini-list">
-                {recent.slice(0, 5).map((r) => (
-                  <button key={r.docId} onClick={() => onRecent(r)} style={{ "--h": hueOf(r.collection) } as React.CSSProperties}>
-                    <i className="dot" />
-                    <span>{r.title}</span>
-                    <em>{r.collection}</em>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
           {bookmarks.length > 0 && (
             <section>
               <h2>

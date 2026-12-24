@@ -23,7 +23,7 @@ static CACHE: Mutex<Option<(PathBuf, Connection)>> = Mutex::new(None);
 fn with_cache<T>(db_path: &Path, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Option<T> {
     let mut guard = CACHE.lock().ok()?;
     let path = cache_path(db_path);
-    if guard.as_ref().map_or(true, |(p, _)| *p != path) {
+    if guard.as_ref().is_none_or(|(p, _)| *p != path) {
         let conn = Connection::open(&path).ok()?;
         conn.pragma_update(None, "journal_mode", "WAL").ok()?;
         conn.pragma_update(None, "synchronous", "NORMAL").ok()?;

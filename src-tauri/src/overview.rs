@@ -52,7 +52,7 @@ pub fn overview(conn: &Connection) -> rusqlite::Result<Vec<OverviewPerson>> {
         let (app, dis) = (s(2)?, s(3)?);
         let born = year_of(&app);
         // as in the timeline: a passing before the birth is a misreading
-        let died = year_of(&dis).filter(|d| born.map_or(true, |b| *d >= b && *d - b <= 130));
+        let died = year_of(&dis).filter(|d| born.is_none_or(|b| *d >= b && *d - b <= 130));
         let id: i64 = r.get(0)?;
         let day = |kind: &str, t: &str| from_calendar.get(&(id, kind)).copied().or_else(|| parse_day(t).map(|d| (d.month, d.tithi)));
         Ok(OverviewPerson {

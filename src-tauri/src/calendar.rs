@@ -322,10 +322,9 @@ fn gregorian(text: &str) -> Option<(i32, u32, u32)> {
         (x[1].parse().ok()?, month_number(&x[2]), x[3].parse().ok()?)
     } else if let Some(x) = b.captures(text) {
         (x[2].parse().ok()?, month_number(&x[1]), x[3].parse().ok()?)
-    } else if let Some(x) = c.captures(text) {
-        (x[1].parse().ok()?, month_number(&x[2]), x[3].parse().ok()?)
     } else {
-        return None;
+        let x = c.captures(text)?;
+        (x[1].parse().ok()?, month_number(&x[2]), x[3].parse().ok()?)
     };
     ((1752..=2200).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d)).then_some((y, m, d))
 }
@@ -886,7 +885,7 @@ pub fn timeline(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<LifeSpan>> 
         let (id, name, app, dis, parampara, has_photo) = row?;
         let born = year_of(&app);
         // a passing before the birth is a misreading
-        let died = year_of(&dis).filter(|d| born.map_or(true, |b| *d >= b && *d - b <= 130));
+        let died = year_of(&dis).filter(|d| born.is_none_or(|b| *d >= b && *d - b <= 130));
         if born.is_some() || died.is_some() {
             out.push(LifeSpan { id, name, born, died, parampara, has_photo });
         }

@@ -523,7 +523,14 @@ export function PersonLibrary({
               // a written lecture in Markdown (Obsidian): read like the app's texts, in the reading style chosen
               <TextFile key={e.rel} id={id} rel={e.rel} url={url} readerStyle={readerStyle} fontSize={fontSize} />
             ) : (
-              <iframe key={e.rel + (shown.at ?? "")} className="lib-frame" src={e.kind === "book" && shown.at ? `${url}#page=${shown.at}` : url} title={tt.title} />
+              // (a page saved from the internet: only read, its programs do not run; the PDF viewer needs them)
+              <iframe
+                key={e.rel + (shown.at ?? "")}
+                className="lib-frame"
+                src={e.kind === "book" && shown.at ? `${url}#page=${shown.at}` : url}
+                title={tt.title}
+                {...(e.kind === "page" ? { sandbox: "allow-popups" } : {})}
+              />
             )
           )}
         </div>

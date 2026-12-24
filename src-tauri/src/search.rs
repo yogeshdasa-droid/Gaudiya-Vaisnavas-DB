@@ -188,6 +188,8 @@ pub struct PersonHit {
     pub name: String,
     pub snippet: String,
     pub tree: bool,
+    /// called exactly what was typed, or the record of that number: Enter opens it
+    pub exact: bool,
 }
 
 #[derive(Serialize)]
@@ -377,26 +379,41 @@ pub fn search(conn: &Connection, p: &SearchParams) -> rusqlite::Result<SearchRes
 
     // The records' own fields are searched too (short texts live in their
     // notes): only on the first page of a text search over everything.
-    let mut persons = Vec::new();
+    let mut persons: Vec<PersonHit> = Vec::new();
     let unfiltered = p.collections.is_empty() && p.dir.as_deref().unwrap_or("").is_empty() && p.doc_id.is_none() && p.person_id.is_none() && p.kinds.is_empty();
     if let (Some(expr), false, 0, true) = (&parsed.fts, p.titles_only, p.offset, unfiltered) {
         let tree = if p.parampara_only { " AND p.id IN (SELECT person_id FROM person_tree)" } else { "" };
         let mut st = conn.prepare(&format!(
             "SELECT p.id, p.name, p.appearance, p.disappearance, p.place, p.guru, p.disciples, p.works, p.notes,
-                    p.id IN (SELECT person_id FROM person_tree)
+                    p.id IN (SELECT person_id FROM person_tree), p.key = ?2
              FROM persons_fts JOIN persons p ON p.id = persons_fts.rowid
              WHERE persons_fts MATCH ?1{tree}
-             ORDER BY 10 DESC, bm25(persons_fts, 8.0, 1.0) LIMIT 100"
+             ORDER BY p.key = ?2 DESC, 10 DESC, bm25(persons_fts, 8.0, 1.0) LIMIT 100"
         ))?;
-        let rows = st.query_map([expr], |r| {
+        // whoever is called exactly that goes first («rupa gosvami» → Śrīla Rūpa Gosvāmī)
+        let wanted = crate::store::person_key(&p.query.replace('"', " "));
+        let rows = st.query_map(params![expr, wanted], |r| {
             let fields: Vec<String> = (2..9).map(|i| r.get::<_, String>(i)).collect::<Result<_, _>>()?;
-            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, fields, r.get::<_, bool>(9)?))
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, fields, r.get::<_, bool>(9)?, r.get::<_, bool>(10)?))
         })?;
         for row in rows {
-            let (id, name, fields, tree) = row?;
+            let (id, name, fields, tree, exact) = row?;
             let all = fields.into_iter().filter(|f| !f.trim().is_empty()).collect::<Vec<_>>().join(" · ");
             let (snippet, n) = text::snippet(&all, &parsed.terms, 30);
-            persons.push(PersonHit { id, name, snippet: if n > 0 { snippet } else { String::new() }, tree });
+            persons.push(PersonHit { id, name, snippet: if n > 0 { snippet } else { String::new() }, tree, exact });
+        }
+    }
+
+    // «#1139»: the record of that number, before anything the number may be in
+    if let (0, false, Some(id)) = (p.offset, p.doc_id.is_some() || p.person_id.is_some(), record_number(&p.query)) {
+        let found = conn
+            .query_row("SELECT name, id IN (SELECT person_id FROM person_tree) FROM persons WHERE id = ?1", [id], |r| {
+                Ok(PersonHit { id, name: r.get(0)?, snippet: String::new(), tree: r.get(1)?, exact: true })
+            })
+            .optional()?;
+        if let Some(hit) = found {
+            persons.retain(|x| x.id != id);
+            persons.insert(0, hit);
         }
     }
 
@@ -409,6 +426,11 @@ pub fn search(conn: &Connection, p: &SearchParams) -> rusqlite::Result<SearchRes
         millis: started.elapsed().as_millis(),
         error: None,
     })
+}
+
+/// The number of a record written as Whisper names them: «#1139».
+fn record_number(query: &str) -> Option<i64> {
+    query.trim().strip_prefix('#').map(str::trim).filter(|n| !n.is_empty() && n.len() < 10 && n.bytes().all(|b| b.is_ascii_digit()))?.parse().ok()
 }
 
 /// Ids of the texts the search filters let through (for the search by meaning).
@@ -862,6 +884,29 @@ pub fn add_bookmark(conn: &Connection, doc_id: i64, ordinal: i64, note: &str) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_and_the_exact_name_go_first() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        let mut p = |name: &str, notes: &str| {
+            crate::store::new_person(&mut conn, &crate::store::PersonFields { name: name.into(), notes: notes.into(), ..Default::default() }).unwrap()
+        };
+        let long = p("Bhakti Śrīrūpa Siddhāntī Gosvāmī Mahārāja", "Rūpa Rūpa Rūpa Gosvāmī.");
+        let rupa = p("Śrīla Rūpa Gosvāmī", "");
+        let other = p("Jīva Gosvāmī", "Nephew of Rūpa Gosvāmī.");
+        crate::store::move_person(&mut conn, long, Some(crate::store::TreePlace { parent: None, before: None })).unwrap();
+        let ask = |q: &str| -> Vec<i64> {
+            let p: SearchParams = serde_json::from_value(serde_json::json!({ "query": q })).unwrap();
+            search(&conn, &p).unwrap().persons.iter().map(|x| x.id).collect()
+        };
+        assert_eq!(ask("rupa gosvami")[0], rupa, "whoever is called just that, before those of the tree");
+        assert_eq!(ask(&format!("#{other}"))[0], other);
+        assert_eq!(ask(&format!(" # {other} "))[0], other);
+        assert!(!ask("#999").contains(&999));
+        assert_eq!(record_number("#12a"), None);
+        assert_eq!(record_number("12"), None);
+    }
 
     /// Whisper (05-11-2026): the texts of the records first, the books that are no one's last,
     /// even when the book matches better.

@@ -74,7 +74,7 @@ impl Detector {
             return Sk::No;
         }
         let n = b.chars().count();
-        if b.chars().next().map_or(false, |c| c.is_ascii_uppercase()) && n > 3 && !b.contains('-') {
+        if b.chars().next().is_some_and(|c| c.is_ascii_uppercase()) && n > 3 && !b.contains('-') {
             return Sk::No;
         }
         if b.contains('-') || n <= 3 {
@@ -128,15 +128,15 @@ impl Detector {
             return None;
         }
         let mut t: Vec<&str> = run.split_whitespace().collect();
-        let starts_bad = |w: &str| w.chars().next().map_or(false, |c| is_capital(c) || c.is_ascii_digit() || c == '(');
-        while t.first().map_or(false, |w| starts_bad(w)) {
+        let starts_bad = |w: &str| w.chars().next().is_some_and(|c| is_capital(c) || c.is_ascii_digit() || c == '(');
+        while t.first().is_some_and(|w| starts_bad(w)) {
             t.remove(0);
         }
         // a label before the verse («dāsa: …», «Śikṣāṣṭaka: …») and a citation after it («… (Gītā 18.66)», «— Śrī …»)
         if let Some(p) = t.iter().take(4).position(|w| w.ends_with(':')) {
             t.drain(..=p);
         }
-        if let Some(p) = t.iter().position(|w| (w.starts_with('(') && w.chars().nth(1).map_or(false, is_capital)) || *w == "—" || *w == "–") {
+        if let Some(p) = t.iter().position(|w| (w.starts_with('(') && w.chars().nth(1).is_some_and(is_capital)) || *w == "—" || *w == "–") {
             t.truncate(p);
         }
         for w in t.iter_mut() {
@@ -145,9 +145,9 @@ impl Detector {
         let ends_bad = |w: &str| {
             !w.contains('|')
                 && !w.contains('।')
-                && (w.chars().all(|c| c.is_ascii_digit() || "()-–.,;:".contains(c)) || w.chars().next().map_or(false, is_capital))
+                && (w.chars().all(|c| c.is_ascii_digit() || "()-–.,;:".contains(c)) || w.chars().next().is_some_and(is_capital))
         };
-        while t.last().map_or(false, |w| ends_bad(w)) {
+        while t.last().is_some_and(|w| ends_bad(w)) {
             t.pop();
         }
         if t.len() < 8 || t.len() > 90 {
@@ -168,7 +168,7 @@ impl Detector {
                 return None;
             }
         }
-        let upper = t.iter().filter(|w| w.chars().next().map_or(false, is_capital)).count();
+        let upper = t.iter().filter(|w| w.chars().next().is_some_and(is_capital)).count();
         if upper * 5 > t.len() {
             return None;
         }
@@ -251,7 +251,7 @@ pub fn build(conn: &mut Connection) -> rusqlite::Result<BuildInfo> {
     // 3. group the spellings of the same verse (long shared pieces of folded letters; refrains do not join)
     let items: Vec<(String, Entry)> = by_f.into_iter().filter(|(_, e)| !e.best.contains(" · ")).collect();
     let mut parent: Vec<usize> = (0..items.len()).collect();
-    fn find(p: &mut Vec<usize>, mut i: usize) -> usize {
+    fn find(p: &mut [usize], mut i: usize) -> usize {
         while p[i] != i {
             p[i] = p[p[i]];
             i = p[i];
@@ -405,7 +405,7 @@ pub fn status(conn: &Connection) -> Status {
     let verses = crate::db::get_meta(conn, "verse_index").ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(0);
     let sig = crate::db::get_meta(conn, "verse_index_sig").ok().flatten();
     let at: i64 = crate::db::get_meta(conn, "verse_index_at").ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(0);
-    Status { verses, stale: sig.as_deref().map_or(false, |b| b != signature(conn).as_str()), age_hours: if at > 0 { (now_secs() - at).max(0) / 3600 } else { 0 } }
+    Status { verses, stale: sig.as_deref().is_some_and(|b| b != signature(conn).as_str()), age_hours: if at > 0 { (now_secs() - at).max(0) / 3600 } else { 0 } }
 }
 
 /// verses that contain these words (with or without diacritics, a piece of a verse is enough), most widespread first

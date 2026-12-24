@@ -12,7 +12,7 @@ use crate::store;
 use regex::Regex;
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{hash_map, HashMap};
 use std::sync::OnceLock;
 
 type Res<T> = Result<T, String>;
@@ -152,10 +152,9 @@ fn event_person(text: &str) -> Option<(&'static str, String)> {
         ("death", c[1].to_string())
     } else if let Some(c) = death_after().captures(text) {
         ("death", c[1].to_string())
-    } else if let Some(c) = born_after().captures(text) {
-        ("birth", c[1].to_string())
     } else {
-        return None;
+        let c = born_after().captures(text)?;
+        ("birth", c[1].to_string())
     };
     // the name: up to a comma, a bracket or words that start something else
     let mut name = rest.as_str();
@@ -234,10 +233,10 @@ pub fn entries(conn: &Connection) -> Res<Vec<Entry>> {
                 };
                 let person = match person_id {
                     Some(id) => {
-                        if !names.contains_key(&id) {
+                        if let hash_map::Entry::Vacant(slot) = names.entry(id) {
                             let n: Option<String> =
                                 conn.query_row("SELECT name FROM persons WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(e)?;
-                            names.insert(id, n.unwrap_or_default());
+                            slot.insert(n.unwrap_or_default());
                         }
                         names.get(&id).cloned()
                     }
@@ -331,11 +330,11 @@ pub fn gather(conn: &Connection, side: &Connection) -> Res<usize> {
         if !(if field == "appearance" { &f.appearance } else { &f.disappearance }).trim().is_empty() {
             continue;
         }
-        if !titles.contains_key(&x.doc_id) {
+        if let hash_map::Entry::Vacant(slot) = titles.entry(x.doc_id) {
             let t: String = conn.query_row("SELECT title FROM docs WHERE id = ?1", [x.doc_id], |r| r.get(0)).map_err(e)?;
             // "Vaiṣṇava Digdarsani" → "Digdarśanī"
             let short = if fold_text(&t).contains("digdarsani") { "Digdarśanī".to_string() } else { t };
-            titles.insert(x.doc_id, short);
+            slot.insert(short);
         }
         let value = date_value(&x, &titles[&x.doc_id]);
         let head = match x.saka {

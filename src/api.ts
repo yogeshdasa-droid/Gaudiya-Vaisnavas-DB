@@ -39,7 +39,7 @@ export interface SearchResult {
   total: number;
   hits: Hit[];
   /** records that say it in their notes, dates, works… (first page only) */
-  persons: { id: number; name: string; snippet: string; tree: boolean }[];
+  persons: { id: number; name: string; snippet: string; tree: boolean; /** Enter opens it */ exact: boolean }[];
   facets: { name: string; count: number }[];
   terms: Term[];
   millis: number;
@@ -433,6 +433,19 @@ export interface Trashed {
   deleted: string;
 }
 
+/** A record in the bin (id: its number). */
+export interface GonePerson {
+  id: number;
+  name: string;
+  deleted: string;
+}
+
+/** Why the database could not be opened (Rescue.tsx). */
+export interface StartupProblem {
+  kind: "newer" | "damaged" | "copy" | "other";
+  message: string;
+}
+
 export interface ImportSource {
   path: string;
   collection: string;
@@ -502,6 +515,12 @@ export interface ReviewDoc {
 
 export const api = {
   status: () => invoke<Status>("get_status"),
+  startupProblem: () => invoke<StartupProblem | null>("startup_problem"),
+  /** the database cannot be opened: that copy takes its place; returns where the file there was has been put */
+  rescueWithCopy: (path: string) => invoke<string>("rescue_with_copy", { path }),
+  /** what the user has arranged by hand (prefs.ts) */
+  getPrefs: () => invoke<Record<string, string>>("get_prefs"),
+  setPref: (name: string, value: string | null) => invoke<void>("set_pref", { name, value }),
   importSources: (options: ImportOptions) => invoke<void>("import_sources", { options }),
   rebuildSearch: () => invoke<void>("rebuild_search"),
   defaultSources: () => invoke<DefaultSource[]>("default_sources"),
@@ -524,8 +543,13 @@ export const api = {
   getPerson: (id: number) => invoke<Person>("get_person", { id }),
   searchPersons: (query: string) => invoke<number[]>("search_persons", { query }),
   newPerson: (fields: PersonFields) => invoke<number>("new_person", { fields }),
-  updatePerson: (id: number, fields: PersonFields) => invoke<void>("update_person", { id, fields }),
+  /** `base`: the fields as they were when the edition began (it fails with "stale" if they are others now: edit.ts) */
+  updatePerson: (id: number, fields: PersonFields, base?: PersonFields, over?: boolean) => invoke<void>("update_person", { id, fields, base, over }),
+  /** to the bin */
   deletePerson: (id: number) => invoke<void>("delete_person", { id }),
+  listGone: () => invoke<GonePerson[]>("list_gone"),
+  restorePerson: (id: number) => invoke<void>("restore_person", { id }),
+  purgePersons: (ids: number[]) => invoke<void>("purge_persons", { ids }),
   mergePersons: (into: number, from: number[]) => invoke<void>("merge_persons", { into, from }),
   movePerson: (id: number, place: TreePlace) => invoke<void>("move_person", { id, place }),
   setTreeKind: (id: number, kind: TreeKind) => invoke<void>("set_tree_kind", { id, kind }),
@@ -562,6 +586,9 @@ export const api = {
   createDoc: (personId: number | null, title: string, collection: string) =>
     invoke<number>("create_doc", { personId, title, collection }),
   saveSection: (docId: number, ordinal: number, text: string) => invoke<void>("save_section", { docId, ordinal, text }),
+  /** a part of a text and its title, date… at once (all of it is saved or nothing); `base`: the part as it was, as in updatePerson */
+  saveText: (docId: number, part: { ordinal: number; text: string; base: string } | null, meta: DocMeta | null, over = false) =>
+    invoke<void>("save_text", { docId, ordinal: part?.ordinal, text: part?.text, base: part?.base, meta, over }),
   /** a section's text exactly as given (no re-cutting at its headings; the earlier version is kept) */
   setSectionText: (docId: number, ordinal: number, text: string) => invoke<void>("set_section_text", { docId, ordinal, text }),
   moveText: (docId: number, fragment: string, toPerson: number, title: string) => invoke<number>("move_text", { docId, fragment, toPerson, title }),
@@ -641,7 +668,7 @@ export const api = {
   markDistinct: (ids: number[]) => invoke<void>("mark_distinct", { ids }),
   listDistinct: () => invoke<[number, number][]>("list_distinct"),
   listPlaces: () => invoke<Place[]>("list_places"),
-  savePlace: (id: number | null, fields: PlaceFields) => invoke<number>("save_place", { id, fields }),
+  savePlace: (id: number | null, fields: PlaceFields, base?: PlaceFields, over?: boolean) => invoke<number>("save_place", { id, fields, base, over }),
   deletePlace: (id: number) => invoke<void>("delete_place", { id }),
   setPlacePhoto: (id: number, path: string) => invoke<void>("set_place_photo", { id, path }),
   removePlacePhoto: (id: number) => invoke<void>("remove_place_photo", { id }),

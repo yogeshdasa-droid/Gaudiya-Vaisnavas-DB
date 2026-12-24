@@ -403,9 +403,14 @@ pub fn respond(path: &Path, range: Option<&str>) -> tauri::http::Response<Vec<u8
             if f.read_to_end(&mut data).is_err() {
                 return fail(500);
             }
-            return tauri::http::Response::builder()
+            let mut answer = tauri::http::Response::builder();
+            if matches!(ext.as_str(), "htm" | "html" | "svg") {
+                // a page saved from the internet is only read: its programs do not run, and it cannot reach this program
+                answer = answer.header("Content-Security-Policy", "sandbox allow-popups");
+            }
+            return answer
                 .header("Access-Control-Allow-Origin", "*")
-            .header("Content-Type", mime)
+                .header("Content-Type", mime)
                 .header("Accept-Ranges", "bytes")
                 .header("Cache-Control", "no-store")
                 .body(data)
@@ -719,6 +724,10 @@ mod tests {
         assert_eq!(r.status(), 206);
         assert_eq!(r.body().len(), 10);
         assert_eq!(r.headers()["Content-Range"], "bytes 10-19/1000");
+        // a saved page runs none of its programs; the rest is as always
+        let page = respond(&resolve(&f, "Lectures/X.htm").unwrap(), None);
+        assert_eq!(page.headers()["Content-Security-Policy"], "sandbox allow-popups");
+        assert!(!r.headers().contains_key("Content-Security-Policy"));
         // never outside the folder
         assert!(resolve(&f, "../../Windows/win.ini").is_none());
         // subtitles as WebVTT

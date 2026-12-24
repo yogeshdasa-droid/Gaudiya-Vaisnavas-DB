@@ -4,6 +4,7 @@ import { api, EMPTY_PLACE, OverviewPerson, PersonListItem, Place, PlaceText, sor
 import { AboutText, PlaceTextDialog } from "./PlaceView";
 import { buildNameIndex } from "../personLinks";
 import { ask } from "./ui";
+import { saveOver } from "../edit";
 import { StatTiles } from "./Home";
 import { namesPlace, placeKeys, textKeys } from "../places";
 import { Lang, T } from "../i18n";
@@ -98,6 +99,7 @@ export function Panorama({
   onPerson,
   places,
   onPlace,
+  map,
   focus,
   journey,
   status,
@@ -114,6 +116,8 @@ export function Panorama({
   /** a place's texts were changed from the map's side panel */
   onPlacesChanged: () => void;
   onToast: (m: string) => void;
+  /** opened from «Tīrthas»: the map, with every record (a number for each request) */
+  map?: number;
   /** opened from a place: the map, with every record, at that place */
   focus?: { id: number; n: number };
   /** opened from a record's «See journeys»: the map, with that journey */
@@ -141,13 +145,18 @@ export function Panorama({
   };
   useEffect(() => void api.overview().then(setAll, () => setAll([])), [reload]);
   useEffect(() => {
+    if (!map) return;
+    setTabState("map");
+    setScope("all");
+  }, [map]);
+  useEffect(() => {
     if (!focus) return;
     setTabState("map");
     setScope("all");
   }, [focus?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (journey) setTabState("map");
-  }, [journey?.n]);
+  }, [journey?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => (all ?? []).filter((p) => scope === "all" || (scope === "tree") === p.tree), [all, scope]);
 
   return (
@@ -1059,7 +1068,7 @@ function MapPlaceTexts({
     const next = i === null ? [...texts, x] : texts.map((y, j) => (j === i ? x : y));
     const { id: _id, modified: _m, hasPhoto: _h, images: _i, ...fields } = place;
     try {
-      await api.savePlace(place.id, { ...fields, texts: next });
+      if (!(await saveOver(t.staleAsk, (over) => api.savePlace(place.id, { ...fields, texts: next }, fields, over)))) return onToast(t.staleKept);
       setEditing(null);
       // a new text is shown open
       if (i === null) setOpen((o) => new Set(o).add(texts.length));
@@ -1360,7 +1369,7 @@ function PlacesMap({
     const la = J.stages.map((s) => s.lat);
     const lo = J.stages.map((s) => s.lon);
     setGoto({ box: [Math.min(...la) - 0.6, Math.max(...la) + 0.6, Math.min(...lo) - 0.6, Math.max(...lo) + 0.6], n: Date.now() });
-  }, [J]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [J]);  
   const toStage = (k: number) => {
     if (!J) return;
     const s = J.stages[k];

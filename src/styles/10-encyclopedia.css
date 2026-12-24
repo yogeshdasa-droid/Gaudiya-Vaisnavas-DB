@@ -1,0 +1,1423 @@
+/* ===================================================================================================================
+   The record as an encyclopedia article (12-11-2026, Whisper: «más formal y serio; al darle a una ficha esté todo
+   disponible»): a plain header, an infobox with the photo and the facts on the right, the text open in the wide
+   column, and the rest (disciples, notes, links, other versions, pictures) as sections divided by thin rules.
+   =================================================================================================================== */
+.person-view .person-inner.ency {
+  container-type: inline-size;
+  max-width: 1240px;
+  padding: 22px 34px 80px;
+}
+.person-view .ency .person-head {
+  display: block;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-strong);
+  animation: none;
+}
+.person-view .ency .person-title h1 {
+  font-family: var(--font-serif);
+  font-size: 31px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin: 4px 0 2px;
+}
+.person-view .ency .person-title .aka {
+  font-family: var(--font-serif);
+  font-style: italic;
+  color: var(--muted);
+}
+.person-view .ency .parampara-seal {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  box-shadow: none;
+}
+.person-view .ency .person-actions {
+  gap: 4px;
+  margin-top: 10px;
+}
+.person-view .ency .person-actions .btn {
+  box-shadow: none;
+}
+.person-view .ency .person-actions .btn:not(.ghost) {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+.person-view .ency .tags .tag {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+/* the body: the article and, on the right, the infobox (stays in sight while reading) */
+.ency-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  gap: 30px;
+  align-items: start;
+  margin-top: 20px;
+}
+.ency-main {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+.person-view .ency .infobox {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: 14px;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--surface);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.person-view .ency .infobox .person-cover-wrap {
+  position: relative;
+  margin: 0 0 10px;
+}
+.person-view .ency .infobox .person-cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  max-height: 340px;
+  border-radius: 2px;
+  box-shadow: none;
+  background: var(--sunken);
+  color: var(--muted);
+}
+.person-view .ency .infobox dl {
+  margin: 0;
+}
+.ib-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+.ib-row:first-child {
+  border-top: 0;
+}
+.ib-row dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ib-row dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ib-row .count {
+  font-weight: 400;
+}
+.person-view .ency .ib-count {
+  display: block;
+  padding: 0;
+  text-align: left;
+}
+/* names and places in the infobox and in the sections: links in the text, not pills */
+.person-view .ency :is(.infobox, .ency-sec) .name-link {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--accent-text);
+  font-size: inherit;
+  font-weight: 500;
+  white-space: normal;
+  text-align: left;
+}
+.person-view .ency :is(.infobox, .ency-sec) .name-link:hover {
+  background: none;
+  text-decoration: underline;
+}
+.person-view .ency .infobox .lunar {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* the text: no card, read as the article itself */
+.person-view .ency .inline-doc {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+.person-view .ency .inline-sticky {
+  background: var(--bg);
+}
+.person-view .ency .inline-head {
+  padding: 4px 0 8px;
+  background: none;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.person-view .ency .inline-head .tc-title {
+  font-weight: 600;
+  color: var(--text);
+}
+.person-view .ency .inline-head .main-fold {
+  display: none;
+}
+.person-view .ency .inline-doc .reader-body.book {
+  max-width: 74ch;
+  padding: 16px 0 30px;
+}
+.person-view .ency .reader-body.book :is(h1, h2, h3, h4) {
+  color: var(--text);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
+}
+.person-view .ency .book-layout.with-nav {
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 22px;
+}
+.person-view .ency .book-nav {
+  top: 70px;
+  padding-left: 0;
+}
+.person-view .ency > section > h2,
+.person-view .ency .ency-main > section > h2,
+.person-view .ency .ency-sec > h2,
+.person-view .ency .ency-sec > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.person-view .ency .ency-main > section {
+  margin-top: 26px;
+}
+.person-view .ency .ency-main > section + section,
+.person-view .ency .ency-sec {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.person-view .ency .ency-sec {
+  margin-top: 26px;
+}
+.person-view .ency .ency-sec .notes {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.person-view .ency .disciple-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.person-view .ency .disciple-group {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 10px;
+}
+.person-view .ency .disciple-kind {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.person-view .ency .disciple-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+/* narrow: the infobox goes above the article */
+@container (max-width: 860px) {
+  .ency-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .person-view .ency .infobox {
+    grid-column: 1;
+    grid-row: 1;
+    position: static;
+    max-height: none;
+  }
+  .ency-main {
+    grid-row: 2;
+  }
+  .person-view .ency .infobox .person-cover {
+    max-width: 200px;
+  }
+}
+/* the index of the text: a line above it, as in an encyclopedia (beside it there is no room with the infobox) */
+.person-view .ency .book-layout.with-nav {
+  display: block;
+}
+.person-view .ency .book-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  position: static;
+  max-height: none;
+  overflow: visible;
+  padding: 10px 0 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.person-view .ency .book-nav .outline-title {
+  margin: 0 4px 0 0;
+}
+.person-view .ency .book-nav button {
+  display: inline;
+  width: auto;
+  padding: 0;
+  border: 0;
+  color: var(--accent-text);
+}
+.person-view .ency .book-nav button:hover {
+  text-decoration: underline;
+}
+/* the main text needs no heading of its own: it is the article */
+.person-view .ency .ency-main > section:has(.inline-doc) > h2 {
+  display: none;
+}
+.person-view .ency .ency-main > section:has(.inline-doc) {
+  margin-top: 0;
+}
+.person-view .ency .inline-head {
+  flex-wrap: nowrap;
+}
+.person-view .ency .inline-head .tc-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.person-view .ency .inline-actions {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.person-view .ency .inline-actions .btn {
+  padding: 2px 8px;
+  font-size: 12px;
+  box-shadow: none;
+}
+.person-view .ency .inline-doc .reader-body.book {
+  font-size: 17px;
+}
+/* «See all (124)» under the folded disciples; the notes opened above the text */
+.person-view .ency .disc-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.person-view .ency .notes-open {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
+}
+.person-view .ency .notes-open > h2 {
+  justify-content: space-between;
+}
+.person-view .ency .person-actions .btn.on {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+/* infobox: each tīrtha on a line of its own, its role after it in grey */
+.person-view .ency .infobox .ib-row dd .name-link {
+  display: block;
+  width: 100%;
+}
+.person-view .ency .infobox .ib-row dd .name-link svg {
+  display: inline;
+  vertical-align: -1px;
+  margin-right: 3px;
+}
+.person-view .ency .infobox .ib-row dd .name-link .muted {
+  font-weight: 400;
+  font-size: 12px;
+}
+/* «Other versions» below the text: one quiet line */
+.person-view .ency .other-versions {
+  margin-top: 6px;
+  border: 0;
+  background: none;
+}
+.person-view .ency .other-versions > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.person-view .ency .other-versions > summary .muted {
+  font-weight: 400;
+}
+
+/* Captions under the pictures of a place (what each one shows) */
+.gallery-cap {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.gallery-cap-edit {
+  margin-top: 4px;
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 11.5px;
+}
+.zoom {
+  flex-direction: column;
+  gap: 10px;
+}
+.zoom img {
+  max-height: 86vh;
+}
+.zoom-cap {
+  color: #eee;
+  font-size: 14px;
+  max-width: 80vw;
+  text-align: center;
+}
+
+/* Paramparās in «Linaje» and lit in the Paramparā Tree (13-11-2026) */
+.lin-pp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 6px;
+}
+.lin-pp label,
+.tree-pp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.lin-pp select,
+.tree-pp select {
+  max-width: 320px;
+}
+.lin-pp-about {
+  max-width: 900px;
+  margin: 0 0 8px;
+}
+.tree-node.lin-node.pp-step rect {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+.tree-link.pp-list {
+  stroke-dasharray: 2 5;
+  opacity: 0.7;
+}
+.tree-node.pp-dim {
+  opacity: 0.18;
+}
+.tree-link.pp-dim {
+  opacity: 0.1;
+}
+.tree-node.pp-hi rect {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+/* «Linaje»: disciples with no disciples, one under the other in a box (13-11-2026) */
+.lin-list .lin-row text {
+  font-size: 11.5px;
+}
+.lin-list .lin-row text.tree-kind {
+  font-size: 10px;
+}
+.lin-list .lin-row {
+  cursor: pointer;
+}
+.lin-list .lin-row.hot .tree-list-row {
+  fill: var(--accent-soft, rgba(255, 200, 60, 0.18));
+}
+
+/* A record's library: a folder of the PC (13-11-2026) */
+.lib-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 18px 26px 90px;
+}
+.lib-head {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+.lib-head h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
+  font-family: "Literata", Georgia, serif;
+  font-weight: 600;
+}
+.lib-photo {
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.lib-folder {
+  word-break: break-all;
+}
+/* «Recently opened» on the home page: «Clear» at the end of its title */
+.home-clear {
+  margin-left: auto;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+/* favourite records: the star by the name, and the photos on the home page */
+.fav-star {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  margin-left: 4px;
+  vertical-align: middle;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s, color 0.15s, transform 0.15s;
+}
+.fav-star:hover {
+  opacity: 1;
+  transform: scale(1.1);
+}
+.fav-star.on {
+  color: var(--accent);
+  opacity: 1;
+}
+.fav-star.on svg {
+  fill: currentColor;
+}
+.fav-grid {
+  display: grid;
+  /* 8 in a row on the home page (Whisper, 21-11-2026; before 6), fewer if the window is narrow */
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 14px 12px;
+}
+.fav-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: center;
+}
+.fav-photo {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.fav-card:hover .fav-photo {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.fav-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  display: block;
+}
+.fav-name {
+  font-size: 11.5px;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* a web page inside the window (WebPage.tsx): the box the browser view (web.rs) is laid over */
+.web-box {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.web-note {
+  margin: 24px;
+}
+/* the record's links at the top of its library */
+.lib-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.lib-links-head {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.lib-link {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.lib-link a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 4px 3px 10px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.lib-link a:hover {
+  text-decoration: underline;
+}
+.lib-link-x {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 3px 7px 3px 2px;
+  cursor: pointer;
+  opacity: 0;
+}
+.lib-link:hover .lib-link-x {
+  opacity: 1;
+}
+.lib-link-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.lib-link-form input {
+  min-width: 140px;
+}
+.lib-link-form input.target {
+  flex: 1 1 260px;
+}
+.lib-empty {
+  padding: 24px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  max-width: 640px;
+}
+.lib-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  margin: 6px 0 10px;
+}
+.lib-search input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 14px;
+  color: inherit;
+}
+.lib-hits {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 18px;
+  max-height: 420px;
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+.lib-hit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: inherit;
+  cursor: pointer;
+}
+.lib-hit:hover {
+  background: var(--hover, rgba(127, 127, 127, 0.12));
+}
+.lib-hit-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.lib-snippet mark {
+  background: var(--accent-soft, rgba(255, 200, 60, 0.3));
+  color: inherit;
+  border-radius: 2px;
+}
+.lib-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 6px 0 14px;
+}
+.lib-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lib-group {
+  margin-bottom: 18px;
+}
+/* a written lecture (.md) of a library, in the reader's look */
+.lib-text {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.lib-text .reader-body {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 24px 28px 60px;
+}
+/* a lecture's pictures: under their «![[…]]» line (editor look) or in their place */
+.lib-text img[data-attach] {
+  display: block;
+  max-width: min(100%, 560px);
+  height: auto;
+  margin: 8px 0 12px;
+  border-radius: 6px;
+}
+.lib-text img[data-attach].missing,
+.lib-text img[data-attach]:not([src]) {
+  display: none;
+}
+/* a lecture's recordings («![[talk.mp3]]»): a player under the line */
+.lib-text audio[data-attach] {
+  display: block;
+  width: min(100%, 560px);
+  height: 40px;
+  margin: 8px 0 12px;
+}
+.lib-text audio[data-attach].missing {
+  display: none;
+}
+/* the record's «Library» button, in orange so that it is seen (Whisper, 13-11-2026) */
+.btn.lib-btn,
+.person-view .ency .person-actions .btn.lib-btn:not(.ghost) {
+  background: #e8731c;
+  border-color: #e8731c;
+  color: #fff;
+}
+.btn.lib-btn:hover,
+.person-view .ency .person-actions .btn.lib-btn:not(.ghost):hover {
+  background: #f08a35;
+  border-color: #f08a35;
+  color: #fff;
+}
+/* the filter by title, at the end of the tabs; «See all N» under a folder cut short */
+.lib-filter {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  color: var(--muted);
+}
+.lib-filter input {
+  width: 190px;
+  border: none;
+  background: none;
+  color: var(--text);
+  outline: none;
+  font: inherit;
+  font-size: 13px;
+}
+.lib-more {
+  margin-top: 8px;
+}
+.lib-dir {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 10px 0 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+}
+.lib-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 2px 14px;
+}
+.lib-items.images {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+.lib-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13.5px;
+}
+.lib-item:hover {
+  background: var(--hover, rgba(127, 127, 127, 0.12));
+}
+.lib-item.on {
+  background: var(--accent-soft, rgba(255, 200, 60, 0.18));
+}
+.lib-ico {
+  display: inline-flex;
+  color: var(--accent-text, var(--accent));
+  flex: none;
+}
+.lib-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-size {
+  flex: none;
+}
+.lib-tag {
+  flex: none;
+  font-size: 10px;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--muted);
+}
+/* books with their cover (Calibre folders) */
+.lib-items.covers {
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 16px 14px;
+}
+.lib-book {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lib-book-cover {
+  display: block;
+  aspect-ratio: 2 / 3;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--border);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.12s;
+}
+.lib-book:hover .lib-book-cover {
+  transform: translateY(-2px);
+}
+.lib-book-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.lib-book-title {
+  font-size: 12.5px;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lib-thumb {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: none;
+  cursor: zoom-in;
+  aspect-ratio: 1;
+}
+.lib-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.lib-viewer {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 64px);
+  min-height: 0;
+}
+.lib-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.lib-viewer-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lib-frame {
+  flex: 1;
+  width: 100%;
+  border: none;
+  background: #fff;
+}
+.lib-video,
+.lib-image {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+.lib-video video,
+.lib-image img {
+  max-width: 100%;
+  max-height: 100%;
+}
+.audio-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 30px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(980px, calc(100vw - 24px));
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+.audio-bar audio {
+  height: 34px;
+  width: 360px;
+}
+.audio-title {
+  max-width: 300px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Videos of a library as cards with a picture of each one (14-11-2026, VideoThumb.tsx) */
+.lib-items.videos {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 18px 16px;
+}
+.lib-vcard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lib-vcard-pic {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-soft, rgba(127, 127, 127, 0.12));
+  border: 1px solid var(--border);
+  transition: transform 0.12s;
+}
+.lib-vcard:hover .lib-vcard-pic {
+  transform: translateY(-2px);
+}
+.lib-video-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--muted, #888);
+}
+.lib-video-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.lib-video-thumb .pulse {
+  animation: lib-thumb-pulse 1.4s ease-in-out infinite;
+}
+@keyframes lib-thumb-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.lib-vcard-play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  opacity: 0.85;
+}
+.lib-vcard:hover .lib-vcard-play {
+  opacity: 1;
+  background: var(--accent, #0067c0);
+}
+.lib-vcard-cc {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+}
+
+/* The texts of a place in the map's side panel (14-11-2026, Panorama.tsx MapPlaceTexts) */
+.map-place-texts {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.map-place-texts h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.map-place-text {
+  width: 100%;
+}
+.map-place-text-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.map-place-text-head .link-like {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+}
+.map-place-text-head svg {
+  transition: transform 0.12s;
+  flex: none;
+}
+.map-place-text-head svg.rot90 {
+  transform: rotate(90deg);
+}
+.map-place-text .notes {
+  margin: 4px 0 6px 18px;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+/* «Volver» at the top of a text: back to the record (or wherever it was opened from) */
+.reader-back {
+  margin-bottom: 8px;
+  padding: 3px 10px;
+  font-size: 13px;
+}
+/* the texts of a record can be dragged into another order (the order used to join them) */
+.text-card.can-drag {
+  cursor: grab;
+}
+.text-card.dragging {
+  opacity: 0.4;
+}
+
+/* the enlarged picture of a record: arrows to go through the gallery */
+.zoom-nav {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 51;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  cursor: pointer;
+}
+.zoom-nav:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+.zoom-nav.prev {
+  left: 24px;
+}
+.zoom-nav.next {
+  right: 24px;
+}
+.zoom-count {
+  margin-right: 10px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+/* «Imágenes» and «Biblioteca» above the record's picture */
+.infobox-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+/* two buttons side by side, the same width; one alone takes the whole row */
+.infobox-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+}
+.infobox-row > .btn {
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.infobox-row > .btn svg {
+  flex-shrink: 0;
+}
+
+/* «Imágenes» above the record's photo: pink, as full as the orange «Biblioteca» */
+.btn.gallery-btn {
+  background: #d6457e;
+  border-color: #d6457e;
+  color: #fff;
+}
+.btn.gallery-btn:hover {
+  background: #e25c92;
+  border-color: #e25c92;
+  color: #fff;
+}
+.btn.gallery-btn .pill {
+  background: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+
+/* the favourites on the home page can be dragged into another order */
+.fav-card[data-reorder] {
+  cursor: grab;
+}
+/* where the dragged card will go */
+.fav-card.drop-here,
+.text-card.drop-here {
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+}
+.fav-card.dragging {
+  opacity: 0.4;
+}
+
+/* ================================================================ record names in calligraphy (15-11-2026)
+   Ajustes › General › «Nombre de las fichas»: <html data-title-font="normal|script|classic">.
+   Both fonts are inside the app (offline) and have every IAST letter (ṇ ṣ ṛ ṭ ḍ ḥ ṃ ś ā ī ū); licence OFL. */
+@font-face {
+  font-family: "Great Vibes";
+  src: url("../assets/fonts/GreatVibes-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("../assets/fonts/CormorantGaramond-Italic.ttf") format("truetype");
+  font-weight: 300 700;
+  font-style: italic;
+  font-display: swap;
+}
+:root[data-title-font="script"] .person-view .person-name,
+.title-font-opt.script {
+  font-family: "Great Vibes", var(--font-serif), cursive;
+  font-weight: 400;
+  font-style: normal;
+  letter-spacing: 0;
+}
+:root[data-title-font="script"] .person-view .person-name {
+  font-size: 1.55em;
+  line-height: 1.15;
+}
+:root[data-title-font="classic"] .person-view .person-name,
+.title-font-opt.classic {
+  font-family: "Cormorant Garamond", var(--font-serif), serif;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+:root[data-title-font="classic"] .person-view .person-name {
+  font-size: 1.22em;
+  line-height: 1.15;
+}
+.title-font-opt.script {
+  font-size: 1.35em;
+}
+.title-font-opt.classic {
+  font-size: 1.15em;
+}
+
+/* «Gaṇoddeśa» above the record's photo (15-11-2026): who the person is in Kṛṣṇa-līlā; violet, beside the pink
+   «Imágenes» and the orange «Biblioteca» */
+.btn.gano-btn {
+  background: #7b4fc9;
+  border-color: #7b4fc9;
+  color: #fff;
+}
+.btn.gano-btn:hover {
+  background: #8f66d8;
+  border-color: #8f66d8;
+  color: #fff;
+}
+
+/* ================================================================ the «Gaṇoddeśa» texts (15-11-2026)
+   Always with the markdown drawn (no #, **), a faint rosette of our own (Mandala.tsx) coming in from the left — half
+   of it outside — and the title and headings in calligraphy. */
+.reader.gano-view {
+  overflow: hidden;
+  isolation: isolate;
+}
+.gano-mandala {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: min(92vh, 900px);
+  height: min(92vh, 900px);
+  left: calc(min(92vh, 900px) / -2);
+  top: 50%;
+  transform: translateY(-46%);
+  color: #8a7a9c;
+  opacity: 0.16;
+}
+:root[data-theme="dark"] .gano-mandala {
+  color: #b8a6d6;
+  opacity: 0.09;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .gano-mandala {
+    color: #b8a6d6;
+    opacity: 0.09;
+  }
+}
+.gano-view .reader-head {
+  background: transparent;
+  text-align: center;
+}
+.reader.gano-view .reader-head .reader-title h1 {
+  font-family: "Great Vibes", var(--font-serif), cursive;
+  font-weight: 400;
+  font-size: 46px;
+  line-height: 1.15;
+  letter-spacing: 0;
+  margin-top: 10px;
+  color: #6a45b0;
+}
+:root[data-theme="dark"] .gano-view .reader-title h1 {
+  color: #c4aef0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .gano-view .reader-title h1 {
+    color: #c4aef0;
+  }
+}
+.gano-view .reader-title .meta {
+  justify-content: center;
+}
+.gano-view .reader-body h1,
+.gano-view .reader-body h2,
+.gano-view .reader-body h3 {
+  font-family: "Cormorant Garamond", var(--font-serif), serif;
+  font-style: italic;
+  font-weight: 600;
+  font-size: 1.55em;
+  letter-spacing: 0;
+  text-align: center;
+  color: #6a45b0;
+  border: 0;
+}
+.gano-view .reader-body h2::after,
+.gano-view .reader-body h3::after {
+  content: "❦";
+  display: block;
+  font-style: normal;
+  font-size: 0.55em;
+  opacity: 0.55;
+  margin-top: 2px;
+}
+:root[data-theme="dark"] .gano-view .reader-body h1,
+:root[data-theme="dark"] .gano-view .reader-body h2,
+:root[data-theme="dark"] .gano-view .reader-body h3 {
+  color: #c4aef0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .gano-view .reader-body h1,
+  :root:not([data-theme="light"]) .gano-view .reader-body h2,
+  :root:not([data-theme="light"]) .gano-view .reader-body h3 {
+    color: #c4aef0;
+  }
+}
+.gano-view .reader-body blockquote {
+  background: transparent;
+  border-left-color: #a58bd6;
+  font-style: italic;
+}
+/* the text without its card, so the ornament shows through; its own «# title» is already the big one above */
+.reader.gano-view .reader-scroll > .reader-body.serif {
+  background: transparent;
+  border-color: transparent;
+}
+.gano-view .reader-body .sec:first-of-type > h1:first-child {
+  display: none;
+}
+
+/* Home: the name in calligraphy and a lotus instead of the yellow square (15-11-2026, Whisper) */
+.hero-icon.hero-lotus,
+:root[data-skin="fluent"] .hero-icon.hero-lotus {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(242, 201, 92, 0.18) 0%, transparent 70%);
+  box-shadow: none;
+  padding: 2px;
+}
+.hero-lotus svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 4px 10px rgba(236, 143, 165, 0.35));
+}
+.hero h1.hero-title,
+:root[data-skin="fluent"] .hero h1.hero-title {
+  font-family: "Great Vibes", var(--font-serif);
+  font-weight: 400;
+  font-size: 50px;
+  letter-spacing: 0;
+  line-height: 1.1;
+  color: #e8b94a;
+}
+:root[data-theme="light"] .hero h1.hero-title {
+  color: #9a6a12;
+}
+
+/* «Vraja-Nitya-līlā» (15-11-2026, Whisper): the pastimes of the person in Vraja from the Gopāla-campū and the
+   Ujjvala-nīlamaṇi-kiraṇa — a blue button under the violet «Gaṇoddeśa», and its texts read like those, in blue */
+.btn.vraja-btn {
+  background: #2f6fb8;
+  border-color: #2f6fb8;
+  color: #fff;
+}
+.btn.vraja-btn:hover {
+  background: #4384cc;
+  border-color: #4384cc;
+  color: #fff;
+}
+.vraja-view .gano-mandala {
+  color: #6f8fb5;
+}
+.reader.vraja-view .reader-head .reader-title h1,
+.vraja-view .reader-body h1,
+.vraja-view .reader-body h2,
+.vraja-view .reader-body h3 {
+  color: #2a5f9e;
+}
+.vraja-view .reader-body blockquote {
+  border-left-color: #7fa6d6;
+}
+:root[data-theme="dark"] .vraja-view .gano-mandala {
+  color: #a9c4e6;
+}
+:root[data-theme="dark"] .reader.vraja-view .reader-head .reader-title h1,
+:root[data-theme="dark"] .vraja-view .reader-body h1,
+:root[data-theme="dark"] .vraja-view .reader-body h2,
+:root[data-theme="dark"] .vraja-view .reader-body h3 {
+  color: #9cc3f0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .vraja-view .gano-mandala {
+    color: #a9c4e6;
+  }
+  :root:not([data-theme="light"]) .reader.vraja-view .reader-head .reader-title h1,
+  :root:not([data-theme="light"]) .vraja-view .reader-body h1,
+  :root:not([data-theme="light"]) .vraja-view .reader-body h2,
+  :root:not([data-theme="light"]) .vraja-view .reader-body h3 {
+    color: #9cc3f0;
+  }
+}

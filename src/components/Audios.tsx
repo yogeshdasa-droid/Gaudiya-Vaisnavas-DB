@@ -515,7 +515,7 @@ export function Audios({ kind = "audio", t, lang, docs, readerStyle, fontSize, r
     return () => {
       alive = false;
     };
-  }, [recs]);
+  }, [recs]); // eslint-disable-line react-hooks/exhaustive-deps
   const docsKey = docs.length;
   useEffect(() => {
     let alive = true;
@@ -1837,8 +1837,12 @@ export function AudiosBar({ t, onOpen }: { t: T; onOpen: (rel: string) => void }
         title={flash ?? t.au.markHere}
         onClick={() => {
           const sec = Math.round(s.time);
-          void updateAudio(audioKey(s.track!.rel), (e) => ({ ...e, marks: [...(e.marks ?? []), { t: sec }] }));
-          setFlash(t.au.marked(clock(sec)));
+          let failed = false;
+          void updateAudio(audioKey(s.track!.rel), (e) => ({ ...e, marks: [...(e.marks ?? []), { t: sec }] }), (e) => {
+            failed = true;
+            setFlash(String(e));
+          });
+          if (!failed) setFlash(t.au.marked(clock(sec)));
           window.setTimeout(() => setFlash(null), 2500);
         }}
       >

@@ -4,7 +4,6 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   ArrowLeft,
-  ArrowRight,
   ClipboardPaste,
   Copy,
   Download,
@@ -20,10 +19,6 @@ import {
   UserCheck,
   Link as LinkIcon,
   Link2,
-  List as ListIcon,
-  Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
   ListTree,
   LocateFixed,
   ChevronsUp,
@@ -35,7 +30,6 @@ import {
   Search,
   Settings as Gear,
   Star,
-  Sun,
   TextCursorInput,
   TextSearch,
   Trash2,
@@ -72,6 +66,7 @@ import {
   SearchResult,
   SectionText,
   SemanticDone,
+  StartupProblem,
   Slimmed,
   VersionsCleared,
   Joined,
@@ -83,7 +78,11 @@ import {
 import { dicts, Lang } from "./i18n";
 import { buildNameIndex } from "./personLinks";
 import type { Term } from "./fold";
-import { checkUpdate, installUpdate, Update } from "./update";
+import { checkUpdate, Update } from "./update";
+import { setPref, setPrefsError } from "./prefs";
+import { stored, usePersisted } from "./persisted";
+import { useSidePanel } from "./sidePanel";
+import { enterGoes } from "./enter";
 import { EditDialog, GuruDialog, LinkNameDialog, MoveTextDialog, NameSpot, RelateDialog, ImportDialog, MergeDialog, PersonDialog, PlaceDialog, TrashDialog, VersionsDialog } from "./components/Dialogs";
 import { PlaceView } from "./components/PlaceView";
 import { Home, RecentDoc } from "./components/Home";
@@ -109,20 +108,15 @@ import { showInVamsa, Vamsa } from "./components/Vamsa";
 import { Anthology } from "./components/Anthology";
 import { Audios, AudiosBar } from "./components/Audios";
 import { player as audiosPlayer, setOnStart as setAudiosOnStart } from "./audioPlayer";
-import { APP_NAME, LogoMark, LotusMandala } from "./components/Logo";
+import { LotusMandala } from "./components/Logo";
+import { Rescue } from "./components/Rescue";
+import { StatusBar } from "./components/StatusBar";
+import { Topbar } from "./components/Topbar";
 import { Calendar } from "./components/Calendar";
-import { ask, Kbd, Splitter, ViewGuard, setCollectionLabels } from "./components/ui";
+import { ask, AskText, askText, Splitter, ViewGuard, setCollectionLabels } from "./components/ui";
 
 const PAGE = 50;
 
-function stored<T>(key: string, fallback: T): T {
-  try {
-    const v = localStorage.getItem("bio." + key);
-    return v === null ? fallback : (JSON.parse(v) as T);
-  } catch {
-    return fallback;
-  }
-}
 // «Kindle» is the reading style by default (Whisper, 23-11-2026): once, whoever had another one saved moves to it
 // (it can be changed back in Settings, and the change is not undone again)
 try {
@@ -133,20 +127,8 @@ try {
 } catch {
   /* storage unavailable */
 }
-function usePersisted<T>(key: string, fallback: T) {
-  const [v, setV] = useState<T>(() => stored(key, fallback));
-  useEffect(() => {
-    try {
-      localStorage.setItem("bio." + key, JSON.stringify(v));
-    } catch {
-      /* storage unavailable */
-    }
-  }, [key, v]);
-  return [v, setV] as const;
-}
-
-/** panorama.place: open on the map at that place (`n` tells two requests apart) */
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: { id: number; n: number } } | { kind: "panorama"; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa" } | { kind: "anthology" } | { kind: "katha"; q?: string; n?: number } | { kind: "verses" } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
+/** panorama.place: open on the map at that place (`n` tells two requests apart); panorama.map: on the map, at no place */
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: { id: number; n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa" } | { kind: "anthology" } | { kind: "katha"; q?: string; n?: number } | { kind: "verses" } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
@@ -199,8 +181,6 @@ export default function App() {
   const [sideOpen, setSideOpen] = usePersisted("sideOpen", true);
   // pinned (15-11-2026, Whisper): opening a record does not fold the list away
   const [sidePinned, setSidePinned] = usePersisted("sidePinned", false);
-  const sidePinnedNow = useRef(sidePinned);
-  sidePinnedNow.current = sidePinned;
   const t = dicts[lang];
   // the collections' names on screen in this language (CollectionChip, the search's chips)
   setCollectionLabels({ "Lectures Gurudeva": t.lecturesGurudeva, Anthology: t.anthology });
@@ -228,7 +208,7 @@ export default function App() {
   // a record or text opened from Settings: the tab to come back to
   const [backTo, setBackTo] = useState<SettingsTab | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [toast, setToast] = useState<{ msg: string; id: number } | null>(null);
+  const [toast, setToast] = useState<{ msg: string; id: number; undo?: () => void } | null>(null);
   // the records with a library (a folder of the PC), and the audio of one playing at the bottom
   const [libIds, setLibIds] = useState<number[]>([]);
   // the books each record has in the app: the texts of «Libros/<its name>» (23-11-2026: a Library for every record with books,
@@ -281,17 +261,14 @@ export default function App() {
       return next;
     });
   const [update, setUpdate] = useState<Update | null>(null);
-  const [updatePct, setUpdatePct] = useState<number | null | undefined>(undefined);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   // a tab of Hari-kathā: the written lectures are a panel on the left, the rest pages
   const openKatha = (k: KathaTab) => {
     if (k !== "lectures") return setMain({ kind: k });
-    sideAutoHid.current = false;
-    setSideTab("lectures");
-    setSideOpen(true);
+    openSide("lectures");
   };
   const revealIn = (kind: Reveal["kind"], id: number) => {
-    sideAutoHid.current = false;
+    sideByHand();
     setSideOpen(true);
     setReveal({ kind, id, n: Date.now() });
   };
@@ -349,19 +326,26 @@ export default function App() {
     backStack.current = [...backStack.current, withPosition(prev)].slice(-60);
     fwdStack.current = [];
     setNavTick((n) => n + 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [main]);
+  // the page is still there (what has been deleted since is passed over: it would open empty)
+  const stillThere = useRef<(m: Main) => boolean>(() => true);
+  stillThere.current = (m) =>
+    m.kind === "person" || m.kind === "library"
+      ? !persons.length || persons.some((p) => p.id === m.id)
+      : m.kind === "place"
+        ? !places.length || places.some((p) => p.id === m.id)
+        : m.kind !== "doc" || !docs.length || docs.some((d) => d.id === m.target.docId);
   const travel = useCallback((dir: "back" | "fwd") => {
     const from = dir === "back" ? backStack : fwdStack;
     const to = dir === "back" ? fwdStack : backStack;
+    while (from.current.length && !stillThere.current(from.current[from.current.length - 1])) from.current = from.current.slice(0, -1);
     const m = from.current[from.current.length - 1];
-    if (!m) return;
+    if (!m) return setNavTick((n) => n + 1);
     from.current = from.current.slice(0, -1);
     to.current = [...to.current, withPosition(prevMain.current)];
     travelling.current = true;
     setMain(m.kind === "doc" ? { ...m, target: { ...m.target, nonce: Date.now() } } : m);
     setNavTick((n) => n + 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -392,12 +376,14 @@ export default function App() {
   const wantResults = hasQuery || hasFilter(filters);
   useEffect(() => setResultsOpen(wantResults), [wantResults]);
 
-  const showToast = useCallback((msg: string) => {
+  // `undo`: with a button that undoes it, and longer to have time to press it
+  const showToast = useCallback((msg: string, undo?: () => void) => {
     const id = Date.now();
-    setToast({ msg, id });
-    window.setTimeout(() => setToast((m) => (m?.id === id ? null : m)), 5200);
+    setToast({ msg, id, undo });
+    window.setTimeout(() => setToast((m) => (m?.id === id ? null : m)), undo ? 12000 : 5200);
   }, []);
   const fail = useCallback((e: unknown) => showToast(String(e)), [showToast]);
+  useEffect(() => setPrefsError(fail), [fail]);
 
   // ---- theme
   useEffect(() => {
@@ -448,18 +434,21 @@ export default function App() {
   }, [status]);
 
   // ---- data refresh
-  const [fatal, setFatal] = useState<string | null>(null);
+  // the database could not be opened when the program started (any other error is only told)
+  const [fatal, setFatal] = useState<StartupProblem | null>(null);
   const refreshStatus = useCallback(
     () =>
       api
         .status()
         .then((s) => (setStatus(s), s))
-        .catch((e) => {
-          setFatal(String(e));
+        .catch(async (e) => {
+          const problem = await api.startupProblem().catch(() => null);
+          if (problem) setFatal(problem);
+          else fail(e);
           document.getElementById("splash")?.remove();
           return null;
         }),
-    [],
+    [fail],
   );
   const refreshAll = useCallback(() => {
     refreshStatus();
@@ -549,6 +538,9 @@ export default function App() {
   }, []);
 
   // ---- search (debounced, newest request wins)
+  /** the words the results on screen are of */
+  const resultOf = useRef("");
+  const enterWaits = useRef<string | null>(null);
   const runSearch = useCallback(
     async (offset: number) => {
       const id = ++reqId.current;
@@ -570,7 +562,11 @@ export default function App() {
         });
         if (id !== reqId.current) return;
         setResult(r);
+        resultOf.current = query;
         if (offset === 0) {
+          // Enter was pressed before the answer came
+          if (enterWaits.current === query) openFirstNow.current(r);
+          enterWaits.current = null;
           setHits(r.hits);
           setSelected(-1);
           setGeneration((g) => g + 1);
@@ -610,67 +606,58 @@ export default function App() {
   const openDoc = useCallback((docId: number, ordinal = 0, terms: Term[] = []) => {
     setMain({ kind: "doc", target: { docId, ordinal, terms, nonce: Date.now() } });
   }, []);
-  // In a record the list on the left is not needed (Whisper): opening one folds the
-  // side panel away, and it comes back when the record is left — unless it was opened
-  // or closed by hand meanwhile (the «Vaiṣṇavas» button: one click opens, another closes).
-  const sideAutoHid = useRef(false);
-  const sideOpenNow = useRef(sideOpen);
-  sideOpenNow.current = sideOpen;
+  const { fold: foldSide, byHand: sideByHand } = useSidePanel({
+    page: main.kind,
+    side: sideOpen,
+    setSide: setSideOpen,
+    pinned: sidePinned,
+    results: resultsOpen,
+    setResults: setResultsOpen,
+  });
   const openPerson = useCallback(
     (id: number) => {
-      if (sideOpenNow.current && !sidePinnedNow.current) {
-        sideAutoHid.current = true;
-        setSideOpen(false);
-      }
+      // (also from a record to another: the list gives way)
+      foldSide();
       setMain({ kind: "person", id });
     },
-    [setSideOpen],
+    [foldSide],
   );
+  /** a list of the panel on the left, opened by hand */
+  const openSide = useCallback(
+    (tab: SideTab) => {
+      sideByHand();
+      setSideTab(tab);
+      setSideOpen(true);
+    },
+    [sideByHand, setSideTab, setSideOpen],
+  );
+  // the Tīrthas: their list and the map
+  const openTirthas = useCallback(() => {
+    openSide("places");
+    sideByHand("panorama");
+    setMain({ kind: "panorama", map: Date.now() });
+  }, [openSide, sideByHand]);
   // a web link of a record, inside the window (WebPage.tsx)
   const openWeb = useCallback((url: string, title: string) => setMain({ kind: "web", url, title }), []);
   const toggleSide = useCallback(() => {
-    sideAutoHid.current = false;
+    sideByHand();
     setSideOpen((o) => !o);
-  }, [setSideOpen]);
-  useEffect(() => {
-    // (a record's library, and a web page opened from it, are still the record)
-    if (main.kind !== "person" && main.kind !== "library" && main.kind !== "web" && main.kind !== "doc" && sideAutoHid.current) {
-      sideAutoHid.current = false;
-      setSideOpen(true);
-    }
-  }, [main.kind]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Reading a book or text (Whisper, 23-11-2026: «el libro se ve en una cuarta parte»): the tree and the
-  // list of results fold away while a text is open and come back when it is left (unless the tree is pinned).
-  const docHid = useRef({ side: false, res: false });
-  const resultsOpenNow = useRef(resultsOpen);
-  resultsOpenNow.current = resultsOpen;
-  const wasDoc = useRef(false);
-  useEffect(() => {
-    const isDoc = main.kind === "doc";
-    if (isDoc && !wasDoc.current) {
-      if (sideOpenNow.current && !sidePinnedNow.current) {
-        docHid.current.side = true;
-        setSideOpen(false);
-      }
-      if (resultsOpenNow.current) {
-        docHid.current.res = true;
-        setResultsOpen(false);
-      }
-    } else if (!isDoc && wasDoc.current) {
-      if (docHid.current.side) setSideOpen(true);
-      if (docHid.current.res) setResultsOpen(true);
-      docHid.current = { side: false, res: false };
-    }
-    wasDoc.current = isDoc;
-  }, [main.kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sideByHand, setSideOpen]);
 
-  // «Recently opened» forgets the texts that are no longer there (merged, split, emptied
+  // «Recently opened» forgets the texts and records that are no longer there (merged, split, emptied
   // from the bin): they would only give «Query returned no rows»
   useEffect(() => {
-    if (!docs.length) return;
-    const ids = new Set(docs.map((d) => d.id));
-    setRecent((r) => (r.every((x) => ids.has(x.docId)) ? r : r.filter((x) => ids.has(x.docId))));
-  }, [docs, setRecent]);
+    if (!docs.length || !persons.length) return;
+    const texts = new Set(docs.map((d) => d.id));
+    const people = new Set(persons.map((x) => x.id));
+    const there = (x: RecentDoc) => (x.personId ? people.has(x.personId) : !!x.docId && texts.has(x.docId));
+    setRecent((r) => (r.every(there) ? r : r.filter(there)));
+  }, [docs, persons, setRecent]);
+  const personName = personId === null ? undefined : persons.find((x) => x.id === personId)?.name;
+  useEffect(() => {
+    if (personId === null || !personName) return;
+    setRecent((r) => [{ personId, title: personName, collection: "" }, ...r.filter((x) => x.personId !== personId)].slice(0, 20));
+  }, [personId, personName, setRecent]);
 
   const onDocLoaded = useCallback(
     (d: DocInfo) => {
@@ -700,6 +687,22 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleSide]);
 
+  const openFirst = (r: SearchResult) => {
+    const to = enterGoes(r);
+    if (!to) return;
+    if ("person" in to) {
+      remember();
+      openPerson(to.person);
+    } else if (r === result) openHit(0);
+    else {
+      const h = r.hits[0];
+      remember();
+      setMain({ kind: "doc", target: { docId: h.docId, ordinal: h.ordinal, terms: r.terms, nonce: Date.now() } });
+    }
+  };
+  const openFirstNow = useRef(openFirst);
+  openFirstNow.current = openFirst;
+
   const onSearchKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -707,8 +710,12 @@ export default function App() {
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       openHit(Math.max(0, selected - 1));
-    } else if (e.key === "Enter") openHit(selected < 0 ? 0 : selected);
-    else if (e.key === "Escape") setQuery("");
+    } else if (e.key === "Enter") {
+      // (what is on screen may still be of the words before: then it opens when the answer comes)
+      if (!result || resultOf.current !== query) enterWaits.current = query;
+      else if (selected >= 0) openHit(selected);
+      else openFirst(result);
+    } else if (e.key === "Escape") setQuery("");
   };
 
   // ---- actions
@@ -783,7 +790,7 @@ export default function App() {
     api
       .deletePerson(p.id)
       .then(() => {
-        showToast(t.personDeleted);
+        showToast(t.personDeleted, () => api.restorePerson(p.id).then(() => (openPerson(p.id), refreshAll()), fail));
         setMain({ kind: "home" });
         refreshAll();
       })
@@ -795,7 +802,14 @@ export default function App() {
     api
       .deletePlace(pl.id)
       .then(() => {
-        showToast(t.placeDeleted);
+        // (its last version is the place as it was)
+        const back = async () => {
+          const [last] = await api.listVersions("place", pl.id);
+          if (last) await api.restoreVersion(last.id);
+          setPlaces(await api.listPlaces());
+          openPlace(pl.id);
+        };
+        showToast(t.placeDeleted, () => void back().catch(fail));
         setMain({ kind: "home" });
         refreshAll();
       })
@@ -1005,14 +1019,7 @@ export default function App() {
                 {
                   label: t.myLineSet,
                   icon: Crown,
-                  onClick: () => {
-                    try {
-                      localStorage.setItem("bio.myLine", String(id));
-                    } catch {
-                      /* storage unavailable */
-                    }
-                    window.dispatchEvent(new Event("bio-myline"));
-                  },
+                  onClick: () => setPref("myLine", id),
                 },
               ]
             : []),
@@ -1087,9 +1094,9 @@ export default function App() {
           {
             label: t.renameFolder,
             icon: Pencil,
-            onClick: () => {
-              const name = window.prompt(t.renamePrompt, label);
-              if (name && name.trim() && name !== label) api.renameFolder(dir, name).then(refreshAll, fail);
+            onClick: async () => {
+              const name = await askText(t.renamePrompt, label);
+              if (name && name !== label) api.renameFolder(dir, name).then(refreshAll, fail);
             },
           },
           "sep",
@@ -1152,7 +1159,6 @@ export default function App() {
   const [personReload, setPersonReload] = useState(0);
   const reloadPerson = () => setPersonReload((n) => n + 1);
 
-  const pct = progress && progress.total ? Math.round((progress.done / progress.total) * 100) : null;
   // In a narrow window the side panes give way so the reader always fits:
   // first the results pane shrinks, then the sidebar.
   const [winW, setWinW] = useState(window.innerWidth);
@@ -1176,14 +1182,9 @@ export default function App() {
     gridTemplateColumns: `${sideOpen ? `${side}px 5px ` : ""}${resultsOpen ? `${res}px 5px ` : ""}minmax(0, 1fr)`,
   } as React.CSSProperties;
 
-  if (fatal) {
-    return (
-      <div className="empty-state" style={{ height: "100%", justifyContent: "center" }}>
-        <h2>{APP_NAME}</h2>
-        <p style={{ whiteSpace: "pre-wrap", maxWidth: 520 }}>{fatal}</p>
-      </div>
-    );
-  }
+  if (fatal) return <Rescue t={t} lang={lang} problem={fatal} />;
+  // what is on the page, for the guards: a view that failed is tried again when it changes
+  const at = `${main.kind}:${"id" in main ? main.id : main.kind === "doc" ? main.target.docId : ""}`;
 
   return (
     <div className="app">
@@ -1191,99 +1192,42 @@ export default function App() {
         <Rail
           t={t}
           compact={railCompact}
-          view={main.kind}
+          // (the map opened from «Tīrthas» is theirs, not the Panorama)
+          view={main.kind === "panorama" && main.map ? "places" : main.kind}
           sideTab={sideTab}
           sideOpen={sideOpen}
           layout={railLay}
           onView={(kind) => setMain({ kind })}
           onSide={(tab) => {
-            sideAutoHid.current = false;
-            if (sideOpen && sideTab === tab) setSideOpen(false);
-            else {
-              setSideTab(tab);
-              setSideOpen(true);
-            }
+            if (sideOpen && sideTab === tab && (tab !== "places" || main.kind === "panorama")) toggleSide();
+            else if (tab === "places") openTirthas();
+            else openSide(tab);
           }}
         />
       )}
-      <header className="topbar">
-        <div className="brand">
-          <button className="icon-btn" onClick={toggleSide} title={sideOpen ? t.collapse : t.expand}>
-            {sideOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
-          </button>
-          <button className="logo mark" onClick={() => setMain({ kind: "home" })} title={t.home}>
-            <LogoMark />
-          </button>
-          <span className="brand-name">{APP_NAME}</span>
-          <button className={`icon-btn ${resultsOpen ? "on" : ""}`} onClick={() => setResultsOpen((o) => !o)} title={t.toggleResults}>
-            <ListIcon size={18} />
-          </button>
-          <span className="nav-btns">
-            <button className="icon-btn" disabled={!backStack.current.length} onClick={() => travel("back")} title={t.goBack}>
-              <ArrowLeft size={18} />
-            </button>
-            <button className="icon-btn" disabled={!fwdStack.current.length} onClick={() => travel("fwd")} title={t.goForward}>
-              <ArrowRight size={18} />
-            </button>
-          </span>
-        </div>
-        <div className="searchbox">
-          <Search size={18} />
-          <input
-            ref={searchRef}
-            autoFocus
-            value={query}
-            spellCheck={false}
-            placeholder={t.searchPlaceholder}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={onSearchKey}
-          />
-          {query ? (
-            <button className="icon-btn" onClick={() => setQuery("")} title={t.close}>
-              <X size={16} />
-            </button>
-          ) : (
-            <span className="search-hint">
-              {t.searchHint} <Kbd>Ctrl K</Kbd>
-            </span>
-          )}
-        </div>
-        <div className="search-opts">
-          <div className="seg small" data-n={3} data-on={meaning ? 2 : titlesOnly ? 1 : 0}>
-            <span className="seg-ink" />
-            <button className={!meaning && !titlesOnly ? "on" : ""} onClick={() => (setTitlesOnly(false), setMeaning(false))}>
-              {t.modeText}
-            </button>
-            <button className={!meaning && titlesOnly ? "on" : ""} onClick={() => (setTitlesOnly(true), setMeaning(false))}>
-              {t.modeTitles}
-            </button>
-            <button className={meaning ? "on" : ""} onClick={() => setMeaning(true)} title={t.modeMeaningHint}>
-              {t.modeMeaning}
-            </button>
-          </div>
-          <label className={`toggle ${prefix ? "on" : ""}`} title={t.prefixHint}>
-            <input type="checkbox" checked={prefix} onChange={(e) => setPrefix(e.target.checked)} />
-            <span className="switch" />
-            {t.prefix}
-          </label>
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-            <option value="relevance">{t.sortRelevance}</option>
-            <option value="person">{t.sortPerson}</option>
-            <option value="title">{t.sortTitle}</option>
-          </select>
-        </div>
-        <div className="top-actions">
-          <button className="lang-btn" onClick={() => setLang(lang === "es" ? "en" : "es")} title={t.language}>
-            {lang.toUpperCase()}
-          </button>
-          <button className="icon-btn" onClick={() => setTheme(isDark ? "light" : "dark")} title={t.theme}>
-            {isDark ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-          <button className="icon-btn" onClick={() => setDialog({ kind: "settings", tab: "general" })} title={t.settings}>
-            <Gear size={18} />
-          </button>
-        </div>
-      </header>
+      <Topbar
+        t={t}
+        lang={lang}
+        onLang={() => setLang(lang === "es" ? "en" : "es")}
+        isDark={isDark}
+        onTheme={() => setTheme(isDark ? "light" : "dark")}
+        onSettings={() => setDialog({ kind: "settings", tab: "general" })}
+        onHome={() => setMain({ kind: "home" })}
+        sideOpen={sideOpen}
+        onSide={toggleSide}
+        resultsOpen={resultsOpen}
+        onResults={() => setResultsOpen((o) => !o)}
+        onBack={backStack.current.length ? () => travel("back") : undefined}
+        onForward={fwdStack.current.length ? () => travel("fwd") : undefined}
+        query={query}
+        onQuery={(q) => {
+          setQuery(q);
+          // (folded away while a text is read: what is looked for now has to be seen)
+          if (q.trim()) setResultsOpen(true);
+        }}
+        onKey={onSearchKey}
+        inputRef={searchRef}
+      />
 
       {lotus && (
         <>
@@ -1296,6 +1240,7 @@ export default function App() {
       <main className="panes" style={panesStyle}>
         {sideOpen && (
           <>
+            <ViewGuard at={`${sideTab}:${dataTick}`} message={t.viewFailed} back={t.closePanel} onBack={toggleSide}>
             <Sidebar
               t={t}
               lang={lang}
@@ -1335,13 +1280,21 @@ export default function App() {
               marks={marks}
               onMark={cycleMark}
             />
+            </ViewGuard>
             <Splitter onDrag={(dx) => setSideW((w) => Math.min(480, Math.max(200, w + dx)))} onDoubleClick={() => setSideW(280)} />
           </>
         )}
         {resultsOpen && (
           <>
+            <ViewGuard at={String(generation)} message={t.viewFailed} back={t.closePanel} onBack={() => setResultsOpen(false)}>
             <Results
               t={t}
+              mode={meaning ? "meaning" : titlesOnly ? "titles" : "text"}
+              onMode={(m) => (setTitlesOnly(m === "titles"), setMeaning(m === "meaning"))}
+              prefix={prefix}
+              onPrefix={setPrefix}
+              sort={sort}
+              onSort={setSort}
               lang={lang}
               result={result}
               hits={hits}
@@ -1356,9 +1309,11 @@ export default function App() {
               generation={generation}
               extra={<AlsoIn t={t} query={query} places={places} onPlace={openPlace} onKatha={(q) => setMain({ kind: "katha", q, n: Date.now() })} />}
             />
+            </ViewGuard>
             <Splitter onDrag={(dx) => setResW((w) => Math.min(760, Math.max(300, w + dx)))} onDoubleClick={() => setResW(430)} />
           </>
         )}
+        <ViewGuard key={main.kind} at={at} message={t.viewFailed} back={t.viewFailedBack} onBack={() => setMain({ kind: "home" })}>
         {main.kind === "doc" && (
           <Reader
             key={main.target.docId}
@@ -1409,8 +1364,7 @@ export default function App() {
             onVersions={(person) => setDialog({ kind: "versions", what: "person", target: person.id, label: person.name })}
             onTag={(tg) => {
               setPersonTag(tg);
-              setSideTab("persons");
-              setSideOpen(true);
+              openSide("persons");
             }}
             onAddText={addTextFor}
             onFindMentions={findMentions}
@@ -1476,7 +1430,7 @@ export default function App() {
             bookmarks={bookmarks}
             onCollection={(name) => setFilters({ ...EMPTY_FILTERS, collections: [name] })}
             onPerson={openPerson}
-            onRecent={(r) => openDoc(r.docId)}
+            onRecent={(r) => (r.personId ? openPerson(r.personId) : r.docId && openDoc(r.docId))}
             onBookmark={(b) => b.docId && openDoc(b.docId, b.ordinal)}
             onImportDefaults={importDefaults}
             reload={dataTick}
@@ -1490,13 +1444,11 @@ export default function App() {
             onZone={(z) => {
               if (z === "time") return setMain({ kind: "calendar" });
               if (z === "katha") return setMain({ kind: "katha" });
-              sideAutoHid.current = false;
-              setSideTab(z === "people" ? "persons" : z === "dhama" ? "places" : "library");
-              setSideOpen(true);
+              if (z === "dhama") return openTirthas();
+              openSide(z === "people" ? "persons" : "library");
             }}
           />
         )}
-        <ViewGuard key={main.kind} message={t.viewFailed} back={t.viewFailedBack} onBack={() => setMain({ kind: "home" })}>
           {main.kind === "timeline" && <Timeline t={t} lang={lang} reload={dataTick} persons={persons} onPerson={openPerson} onOpenDoc={openDoc} />}
           {main.kind === "library" && (
             <PersonLibrary
@@ -1532,7 +1484,7 @@ export default function App() {
             <Lineage t={t} lang={lang} persons={persons} onPerson={openPerson} focus={main.focus} onTreePp={(id) => setMain({ kind: "tree", pp: { id, n: Date.now() } })} />
           )}
           {main.kind === "panorama" && (
-            <Panorama t={t} lang={lang} reload={dataTick} persons={persons} onPerson={openPerson} places={places} onPlace={openPlace} focus={main.place} journey={main.journey} status={status} onPlacesChanged={() => api.listPlaces().then(setPlaces).catch(fail)} onToast={showToast} />
+            <Panorama t={t} lang={lang} reload={dataTick} persons={persons} onPerson={openPerson} places={places} onPlace={openPlace} map={main.map} focus={main.place} journey={main.journey} status={status} onPlacesChanged={() => api.listPlaces().then(setPlaces).catch(fail)} onToast={showToast} />
           )}
           {main.kind === "vamsa" && <Vamsa t={t} lang={lang} persons={persons} onPerson={openPerson} onOpenDoc={openDoc} />}
           {(main.kind === "katha" || main.kind === "anthology" || main.kind === "audios" || main.kind === "videos") && (
@@ -1595,90 +1547,7 @@ export default function App() {
           onLibrary={() => setMain({ kind: "library", id: player.id })}
         />
       )}
-      <footer className="statusbar">
-        {status && (
-          <span>
-            {t.personsCount(status.persons)} · {t.documents(status.docs)}
-          </span>
-        )}
-        {progress && (
-          <span className="progress">
-            <span className="spinner" />
-            {progress.phase === "scan"
-              ? t.scanning
-              : progress.phase === "backup"
-                ? t.backingUp
-                : `${
-                    progress.phase === "fts"
-                      ? t.rebuilding
-                      : progress.phase === "export"
-                        ? t.exporting
-                        : progress.phase === "replace"
-                          ? t.replacing
-                          : progress.phase === "slim"
-                            ? t.slimming
-                            : progress.phase === "join"
-                              ? t.joining
-                              : t.importing
-                  } ${progress.done.toLocaleString(lang)} / ${progress.total.toLocaleString(lang)}`}
-            {pct !== null && (
-              <span className="bar">
-                <span style={{ width: `${pct}%` }} />
-              </span>
-            )}
-          </span>
-        )}
-        {!progress && status?.busy && (
-          <span className="progress">
-            <span className="spinner" />
-            {t.busy}
-          </span>
-        )}
-        {semProgress && (
-          <span className="progress" title={t.meaningTitle}>
-            <span className="spinner" />
-            {t.meaningPreparing} {semProgress[0].toLocaleString(lang)} / {semProgress[1].toLocaleString(lang)}
-          </span>
-        )}
-        <span className="spacer" />
-        {update && (
-          <span className="update-note" title={update.installable ? undefined : t.updateHint}>
-            <Download size={13} /> {t.updateAvailable(update.version)} ·{" "}
-            {update.installable ? (
-              updatePct !== undefined ? (
-                <span>{t.updateInstalling(updatePct)}</span>
-              ) : (
-                <button
-                  className="link-btn"
-                  onClick={async () => {
-                    const u = update.installable!;
-                    if (!(await ask(t.updateInstallConfirm(update.version)))) return;
-                    setUpdatePct(null);
-                    installUpdate(u, (f) => setUpdatePct(f === null ? null : Math.round(f * 100))).catch((e) => {
-                      setUpdatePct(undefined);
-                      fail(e);
-                    });
-                  }}
-                >
-                  {t.updateInstall}
-                </button>
-              )
-            ) : (
-              <button className="link-btn" onClick={() => api.openExternal(update.url).catch(fail)}>
-                {t.updateDownload}
-              </button>
-            )}{" "}
-            ·{" "}
-            <button className="link-btn" onClick={() => api.openExternal(update.page).catch(fail)}>
-              {t.updateNotes}
-            </button>
-            <button className="icon-btn" onClick={() => setUpdate(null)}>
-              <X size={12} />
-            </button>
-          </span>
-        )}
-        <span className="muted">{status ? `${Math.round(status.dbSize / 1048576)} MB` : ""}</span>
-      </footer>
+      <StatusBar t={t} lang={lang} status={status} progress={progress} semProgress={semProgress} update={update} onUpdate={setUpdate} onError={fail} />
 
       {dragging && (
         <div className="drop-overlay">
@@ -1838,7 +1707,7 @@ export default function App() {
           onDone={() => {
             const doc = dialog.doc;
             setDialog(null);
-            showToast(t.trashedDone);
+            showToast(t.trashedDone, () => api.restoreDoc(doc.id).then(() => (reloadPerson(), refreshAll()), fail));
             setMain(doc.personId ? { kind: "person", id: doc.personId } : { kind: "home" });
             reloadPerson();
             refreshAll();
@@ -1952,8 +1821,20 @@ export default function App() {
       {toast && (
         <div className="toast" key={toast.id}>
           {toast.msg}
+          {toast.undo && (
+            <button
+              className="toast-undo"
+              onClick={() => {
+                setToast(null);
+                toast.undo!();
+              }}
+            >
+              {t.undo}
+            </button>
+          )}
         </div>
       )}
+      <AskText accept={t.accept} cancel={t.cancel} />
     </div>
   );
 }

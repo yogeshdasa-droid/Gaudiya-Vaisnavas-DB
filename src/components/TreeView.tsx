@@ -430,7 +430,7 @@ export function TreeView({
         el.scrollTop = dir === "lr" ? Math.max(0, (root.y + 10 + root.h / 2) * z - el.clientHeight / 2) : 0;
       }),
     );
-  }, [dir, line, nodes, focus]);
+  }, [dir, line, nodes, focus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const short = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
   // the śikṣā side: śikṣā / associate lines, and the records they join

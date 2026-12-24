@@ -6,6 +6,7 @@
 //! - notes inside one-letter folders (Biografias/A/Abhirama Thakura.md) are
 //!   biographies of the person they are named after;
 //! - with `person_per_file` every imported file is.
+//!
 //! Exact copies of a text already in the database are skipped.
 
 use crate::extract::{self, is_importable, keeps_original};

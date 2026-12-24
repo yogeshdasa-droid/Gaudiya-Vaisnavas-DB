@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **23-12-2026** (versión **0.20.34**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **24-12-2026** (versión **0.21.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -72,7 +72,10 @@ Si no se restaura nada, la primera vez intenta importar las carpetas de `DEFAULT
    `krishna` = `krsna` = `kṛṣṇa`). Si se cambia uno, cambiar el otro igual.
 4. Antes de un cambio masivo sobre los textos guardados, **hacer copia** de la base de datos
    (`backup::make`; desde un script, `scripts/datos/backup.mjs`) y dejarlo apuntado en `meta` para que se haga una sola vez.
-5. Papelera = `docs.deleted` (no borra). «Borrar para siempre» solo desde Ajustes › Papelera.
+5. Papelera: los textos, `docs.deleted`; las fichas, en `history` con `kind = 'gone'` (`store/gone.rs`: la ficha entera, y sus fotos y
+   versiones se quedan bajo su número). «Borrar para siempre» solo desde Ajustes › Papelera.
+6. **Lo que edita el usuario se guarda con lo que había** (`base`): si ha cambiado mientras tanto, el backend responde `stale` y la
+   ventana pregunta (`src/edit.ts`, `store::Base`). Los scripts pueden llamar a `update_person` y `save_place` sin `base`.
 
 ---
 
@@ -85,8 +88,10 @@ herramientas, recargar el PATH:
 $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
 npm install            # solo la primera vez en un equipo nuevo
 npm run app:dev        # abrir la app en modo pruebas (puerto 1421)
-npx tsc --noEmit       # comprobar errores de TypeScript
-cd src-tauri; cargo test   # pruebas automáticas de Rust (76, y 9 «ignored» que se piden aparte)
+npm run typecheck      # errores de TypeScript
+npm run lint           # fallos que TypeScript no ve (ESLint: hooks mal puestos, promesas sueltas…)
+npm test               # pruebas de la interfaz (Vitest, sin ventana: src/**/*.test.ts)
+cd src-tauri; cargo test   # pruebas automáticas de Rust (90, y 9 «ignored» que se piden aparte)
 npm run app:build      # generar el instalador
 ```
 
@@ -100,6 +105,8 @@ npm run app:build      # generar el instalador
   porque la versión instalada ya no abriría la base de datos): copiar `biodata.db` (+ `-wal`/`-shm`)
   a una carpeta y arrancar con `$env:BIO_DB = "C:\carpeta\biodata.db"; npm run app:dev`
   (`BIO_DB` solo funciona en modo pruebas). Las copias automáticas van entonces a `C:\carpeta\copias`.
+- **Una sola ventana a la vez** (`tauri-plugin-single-instance`): abrir la app otra vez trae la que está abierta. Con `BIO_DB` no
+  se aplica, para poder tener la de pruebas al lado de la buena (`$env:BIO_SINGLE='1'` lo activa para probarlo).
 - No lanzar `cargo test` mientras `app:dev` está compilando: a veces el enlazador falla
   («unresolved external symbol»); se arregla con `cargo clean -p gaudiya-vaisnavas-db` y volver a compilar.
 
@@ -165,6 +172,8 @@ src-tauri/src/                       (Rust: datos y lógica)
   store.rs    escritura: textos, secciones, fichas (person_key, unir, etiquetas), papelera, fotos
               y galería, versiones anteriores (history), clean_callouts, tidy_doc_titles,
               «Revisar» (textos vacíos, títulos dudosos), fichas distintas, rebuild_fts
+  store/      partes de store.rs: versions, gone (papelera de fichas), merge (unir y deshacer), tree, marks
+              (marcadores que siguen a su texto), tidy («Revisar», ocupar menos), tests
   import.rs   importador: Calibre (opf + portada + pdf), notas de Obsidian en carpetas A–Z
               (= una ficha cada una), duplicados por huella, «Rupa - v.1» → ficha «Rupa…»
   extract.rs  md / txt / pdf / docx / html y .doc antiguos (texto legible del binario;
@@ -176,24 +185,30 @@ src-tauri/src/                       (Rust: datos y lógica)
   fold.rs     plegado de letras (ver regla 3)
 
 src/                                 (React: la interfaz)
-  App.tsx           estado general, barra superior, atrás/adelante, menú contextual, diálogos
+  App.tsx           estado general, atrás/adelante, menú contextual, diálogos
+  sidePanel.ts      cuándo se apartan y vuelven la lista de la izquierda y los resultados
+  enter.ts          qué abre Enter en el buscador
+  prefs.ts          órdenes hechos a mano, en la base de datos (metas `pref:…`); persisted.ts, los ajustes de esta ventana
+  edit.ts           guardar sin pisar lo que cambió mientras tanto
   api.ts            tipos y llamadas al backend; fileUrl() para bio://
   i18n.ts           todos los textos en español e inglés
   markdown.ts       renderMarkdown (estilos Literata/Inter) y renderSource (estilo «Editor»)
   personLinks.ts    nombres de fichas dentro de los textos → enlaces
   fold.ts           plegado (igual que fold.rs) para resaltar en el lector
-  styles.css        todos los estilos (tema claro/oscuro con variables en :root)
+  styles.css        la lista de los estilos, en su orden (el orden manda): están en styles/, uno por zona
   components/
     Sidebar.tsx     pestañas Fichas / Tīrthas / Deidades / Charlas / Biblioteca / Marcadores
     PersonView.tsx  la ficha: imagen, datos, textos (uno → se muestra dentro), parecidas
     Reader.tsx      lector de un texto (por secciones) y visor del PDF original; SectionView
-    Dialogs.tsx     editar texto, ficha, unir fichas, importar, mandar a la papelera
+    Topbar.tsx, StatusBar.tsx, Rescue.tsx   barra de arriba, línea de abajo, y la pantalla si la base de datos no se abre
+    dialogs/        los diálogos: textos, fichas, tīrthas, versiones (Dialogs.tsx solo los reúne)
     Settings.tsx    Ajustes: General (+ calendario, exportar), Copias de seguridad, Revisar,
                     Carpetas de origen, Papelera, Ayuda (+ buscar actualizaciones)
     Calendar.tsx    calendario de Inicio (hoy y próximos 30 días)
     Tools.tsx       pestañas Reemplazar (y Diacríticos sánscritos) y Significado
     Review.tsx      pestaña Revisar y ayudante de fichas repetidas (dupKey estricto)
     Timeline.tsx, TreeView.tsx   línea de tiempo y árbol dibujado de la Paramparā
+    lineageGraph.ts quién sale en Linaje y dónde (sin ventana, con pruebas)
     Rail.tsx, Lineage.tsx, Vamsa.tsx, Panorama.tsx, PlaceView.tsx, HariKatha.tsx, Anthology.tsx, Audios.tsx,
     Verses.tsx, PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
     Home.tsx, Results.tsx, ContextMenu.tsx, ui.tsx
@@ -227,12 +242,22 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   se abre siempre en su PDF).
 - **Lector**: «Kindle» por defecto; el ojo cambia entre el texto y el PDF (también los de Calibre, que están en el PC y no
   en la base de datos: `bio://…/src/<id>`); «¿Dónde está este libro?». Bloque de verso: `::: verse REF … :::`.
+- **Buscador**: «#1139» o el nombre exacto y Enter abren la ficha; si no, el primer texto. Fichas, luego textos, y al final «También en
+  Tīrthas y Hari-kathā». Texto / Títulos / Significado y el orden, encima de los resultados; los demás filtros, en «Más».
 - **Búsqueda**: por palabras (FTS5, sin diacríticos), por significado (Ollama) y de versos (índice de toda la biblioteca,
   derivado, que se rehace solo).
 - **Audios y vídeos** se leen de la Biblioteca del PC (`library.rs`, biblioteca nº 0 = audios, -1 = vídeos); lo que añade el usuario (título, charla
   escrita, listas) va en las metas `audio_texts` y `audio_lists`.
 - **Ajustes**: apariencia, botones de la barra, calendario (.ics), base de datos y carpeta de Calibre, copias, papelera,
   Reemplazar y diacríticos, Significado, Convertor PDF (Balaram → IAST).
+
+### Si algo va mal (24-12-2026)
+- **La base de datos no se abre**: la app se abre igual con la pantalla de rescate (`main::open_library` dice qué pasa: dañada, de una
+  versión más nueva, no se pudo hacer la copia u otra cosa). «Volver a esta copia» aparta el archivo dañado, no lo borra
+  (`backup::rescue`).
+- **Cambio de formato**: copia «antes de actualizar» primero, y todos los pasos en una sola transacción (o todo o nada).
+- **Una pantalla falla**: `ViewGuard` (`ui.tsx`) deja el resto de la ventana en pie; se vuelve a intentar al cambiar de página.
+- **Páginas web guardadas**: se ven aisladas (`sandbox` en `library.rs` y en el marco): no pueden llamar a los comandos de la app.
 
 ### Archivos junto a la base de datos (se rehacen solos; no van en las copias)
 `biodata-significado.db` (vectores, ≈ 320 MB) · `biodata-biblioteca.db` (miniaturas) · `biodata-mapa.db`
@@ -297,29 +322,16 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
-### Lo último: la 0.20.34 (23-12-2026), repaso general de velocidad y seguridad
-Medido con una copia de la base de datos real, en este PC:
-
-| | Antes | Ahora |
-|---|---|---|
-| Buscar «krsna» / «of the» | 530 / 1.044 ms | 170 / 510 ms |
-| Abrir una ficha durante una búsqueda | 530 ms | 5 ms |
-| 20 fotos durante una búsqueda | 1.264 ms | 74 ms |
-| Diez cosas a la vez (al arrancar) | 1.075 ms | 366 ms |
-| Cronologías de la línea de tiempo | 5,4 s | 0,5 s |
-| Índice de significado: archivo / memoria | 1.595 MB / 1,2 GB | 321 MB / 0,3 GB |
-
-- **Leer no espera** (`readers.rs`): antes todo pasaba por una sola conexión.
-- **Copias, nunca más de 3 en total** (`backup.rs`): se comprueba la nueva, y entonces se borran las que sobran. Si la nueva
-  es de repente menos de la mitad que otra anterior, la grande se queda (por si se han perdido datos, como el 26-10-2026).
-  Restaurar ya no puede dejar la app sin base de datos si se va la luz a medias (`backup::mend`).
-- **Significado** (`semantic.rs`): un byte por número en vez de cuatro (mismos resultados, diferencia < 0,001), se convierte
-  solo la primera vez (unos 20 s), suelta la memoria a los 10 min y no relee la biblioteca si nada ha cambiado.
-- **Cronologías** (`chronicle.rs`): solo se leen enteros los textos que pueden serlo. **PDF de Calibre**: se recuerda dónde está.
-- **Lector** (`Reader.tsx`): abre el texto sin esperar a buscar su PDF; al ir de un sitio a otro ya no puede llegar tarde lo anterior.
-- **Arreglos**: los números de ficha y de texto no se reutilizan; deshacer una unión recupera también notas, grupos y
-  carpeta; la carpeta de la Library se borra con su ficha; las fotos enormes se guardan reducidas, y «Ocupar menos espacio»
-  reduce las que ya había y ahora sí devuelve el sitio al disco.
+### Lo último: 0.21.0 (24-12-2026), auditoría y mejoras
+Sin cambios en las tablas de datos (`DATA_VERSION` sigue en 10). Lo de cada pieza, en §5.
+- **Linaje** no se dibujaba: quien era guru de alguien de su misma fila acababa en una lista sin sitio propio
+  (`lineageGraph.ts`, con su prueba). El dibujo ocupa ahora casi toda la ventana.
+- **No perder nada**: papelera de fichas con «Deshacer», aviso si algo cambió mientras se editaba, copia antes de cambiar el
+  formato, pantalla de rescate si la base de datos no se abre, exportar sin pisar los nombres repetidos.
+- **Pantallas**: buscador con lo de buscar junto a los resultados, panel lateral que se aparta solo, ficha sin foto más corta,
+  «Abiertos recientemente» arriba en Inicio y también con fichas.
+- **Código**: `store.rs`, `Dialogs.tsx` y `styles.css` partidos en carpetas; pruebas de la interfaz (Vitest) y ESLint;
+  `cargo clippy --all-targets` sin ningún aviso (dejarlo así).
 
 ### Abierto
 - **Rellenar fichas** que tienen poco (método en §6). Lo último hecho fue con los discípulos de Bhaktisiddhānta Sarasvatī.

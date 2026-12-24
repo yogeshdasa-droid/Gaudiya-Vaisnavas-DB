@@ -1,6 +1,6 @@
 [package]
 name = "gaudiya-vaisnavas-db"
-version = "0.20.34"
+version = "0.21.0"
 description = "Gaudiya Vaisnavas DB: biografias vaisnavas"
 edition = "2021"
 
@@ -27,6 +27,7 @@ ureq = { version = "2", default-features = false, features = ["json", "tls"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+tauri-plugin-single-instance = "2"
 
 [profile.release]
 opt-level = 3

@@ -7,6 +7,7 @@ import { namesPlace, placeKeys, textKeys } from "../places";
 import { BoldNames, noteMarks, WebLinks } from "./PersonView";
 import { buildNameIndex, type NameIndex } from "../personLinks";
 import { ask, Modal } from "./ui";
+import { saveOver } from "../edit";
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -171,7 +172,7 @@ export function PlaceView({
   const [editing, setEditing] = useState<{ i: number | null } | null>(null);
   const saveTexts = async (next: PlaceText[]) => {
     const { id: _id, modified: _m, hasPhoto: _h, images: _i, ...fields } = place;
-    await api.savePlace(place.id, { ...fields, texts: next });
+    if (!(await saveOver(t.staleAsk, (over) => api.savePlace(place.id, { ...fields, texts: next }, fields, over)))) onToast(t.staleKept);
     onChanged();
   };
   const saveText = async (x: PlaceText) => {

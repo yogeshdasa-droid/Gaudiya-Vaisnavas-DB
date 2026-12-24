@@ -1,8 +1,8 @@
 import { ReactNode, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { ArchiveRestore, ArrowDown, ArrowUp, CalendarDays, Database, FileDown, DatabaseBackup, FolderInput, FolderOpen, HelpCircle, Languages, RefreshCw, Replace, Settings as Gear, Sparkles, Trash2, Undo2, Palette, PanelLeft } from "lucide-react";
-import { api, BackupCopy, BackupSettings, CalendarInfo, DefaultSource, PersonListItem, Status, Trashed } from "../api";
+import { ArchiveRestore, ArrowDown, ArrowUp, CalendarDays, Database, FileDown, DatabaseBackup, FolderInput, FolderOpen, HelpCircle, Languages, RefreshCw, Replace, Settings as Gear, Sparkles, Trash2, Undo2, Palette, PanelLeft, UserRound } from "lucide-react";
+import { api, BackupCopy, BackupSettings, CalendarInfo, DefaultSource, GonePerson, PersonListItem, Status, Trashed } from "../api";
 import { ReviewPane } from "./Review";
 import { FillPane } from "./Fill";
 import { ClearVersionsSection, JoinSection, MeaningPane, ReplacePane, SlimSection } from "./Tools";
@@ -385,14 +385,12 @@ export function Settings(p: Props) {
   const { t, lang, status } = p;
   const [tab, setTab] = useState<SettingsTab>(p.initialTab === "review" || p.initialTab === "fill" ? "general" : p.initialTab);
   const [trash, setTrash] = useState<Trashed[]>([]);
+  const [gone, setGone] = useState<GonePerson[]>([]);
   const [sources, setSources] = useState<DefaultSource[]>([]);
 
   useEffect(() => {
     if (tab === "trash")
-      api
-        .listTrash()
-        .then(setTrash)
-        .catch((e) => p.onToast(String(e)));
+      Promise.all([api.listTrash().then(setTrash), api.listGone().then(setGone)]).catch((e) => p.onToast(String(e)));
     if (tab === "sources")
       api
         .defaultSources()
@@ -634,10 +632,47 @@ export function Settings(p: Props) {
               )}
 
               {tab === "trash" &&
-                (trash.length === 0 ? (
+                (trash.length + gone.length === 0 ? (
                   <p className="muted">{t.noTrash}</p>
                 ) : (
                   <>
+                    {gone.length > 0 && <h3>{t.trashPersons}</h3>}
+                    <div className="lib-list">
+                      {gone.map((x) => (
+                        <div key={x.id} className="lib-item">
+                          <UserRound size={18} />
+                          <div className="lib-info">
+                            <strong>{x.name}</strong>
+                            <code>#{x.id}</code>
+                            <span className="muted small">{x.deleted}</span>
+                          </div>
+                          <button
+                            className="btn ghost"
+                            onClick={guard(async () => {
+                              await api.restorePerson(x.id);
+                              setGone((list) => list.filter((y) => y !== x));
+                              p.onToast(t.restored);
+                              p.onChanged();
+                            })}
+                          >
+                            <Undo2 size={15} /> {t.restore}
+                          </button>
+                          <button
+                            className="icon-btn danger"
+                            title={t.purge}
+                            onClick={guard(async () => {
+                              if (!(await ask(t.purgeConfirm(x.name)))) return;
+                              await api.purgePersons([x.id]);
+                              setGone((list) => list.filter((y) => y !== x));
+                              p.onChanged();
+                            })}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    {gone.length > 0 && trash.length > 0 && <h3>{t.trashTexts}</h3>}
                     <div className="lib-list">
                       {trash.map((x) => (
                         <div key={x.id} className="lib-item">
@@ -679,9 +714,11 @@ export function Settings(p: Props) {
                     <button
                       className="btn ghost"
                       onClick={guard(async () => {
-                        if (!(await ask(t.emptyTrashConfirm(trash.length)))) return;
+                        if (!(await ask(t.emptyTrashConfirm(trash.length + gone.length)))) return;
                         await api.purgeDocs(trash.map((x) => x.id));
+                        await api.purgePersons(gone.map((x) => x.id));
                         setTrash([]);
+                        setGone([]);
                         p.onChanged();
                       })}
                     >
@@ -733,7 +770,7 @@ export function Settings(p: Props) {
 function CalibreCard({ t, onToast }: { t: T; onToast: (msg: string) => void }) {
   const [lib, setLib] = useState<{ path: string; ok: boolean; isDefault: boolean } | null>(null);
   const load = () => api.getCalibreLibrary().then(setLib, (e) => onToast(String(e)));
-  useEffect(() => void load(), []);
+  useEffect(() => void load(), []); // eslint-disable-line react-hooks/exhaustive-deps
   const save = (path: string | null) =>
     api.setCalibreLibrary(path).then(
       () => (onToast(t.calibreSaved), load()),

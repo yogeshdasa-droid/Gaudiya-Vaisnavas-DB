@@ -3,12 +3,15 @@ import { X } from "lucide-react";
 import { hueOf } from "../api";
 
 /** A view that fails shows this note instead of leaving the whole window blank (12-11-2026: the Paramparā Tree
- *  drawn from top to bottom took the window down and nothing could be clicked). Give it a `key` of the view, so that
- *  going to another view starts it again. */
-export class ViewGuard extends Component<{ message: string; back: string; onBack: () => void; children: ReactNode }, { error: string | null }> {
+ *  drawn from top to bottom took the window down and nothing could be clicked). `at` says what is being shown: when
+ *  it changes, the view is tried again. */
+export class ViewGuard extends Component<{ at: string; message: string; back: string; onBack: () => void; children: ReactNode }, { error: string | null }> {
   state = { error: null as string | null };
   static getDerivedStateFromError(e: unknown) {
     return { error: String(e) };
+  }
+  componentDidUpdate(before: { at: string }) {
+    if (before.at !== this.props.at && this.state.error !== null) this.setState({ error: null });
   }
   render() {
     if (this.state.error === null) return this.props.children;
@@ -27,6 +30,68 @@ export class ViewGuard extends Component<{ message: string; back: string; onBack
 /** Asks yes / no and waits for the answer. The dialog plugin turns
  *  window.confirm into a promise: used directly, it always reads as "yes". */
 export const ask = (message: string): Promise<boolean> => Promise.resolve(window.confirm(message) as boolean | Promise<boolean>);
+
+/** Asks for a word (a new name…) in the window itself; null: cancelled. Drawn by AskText, once in App. */
+export const askText = (message: string, value = ""): Promise<string | null> =>
+  new Promise((resolve) => (openAskText ? openAskText({ message, value, resolve }) : resolve(null)));
+type TextQuestion = { message: string; value: string; resolve: (s: string | null) => void };
+let openAskText: ((q: TextQuestion) => void) | null = null;
+
+export function AskText({ accept, cancel }: { accept: string; cancel: string }) {
+  const [q, setQ] = useState<TextQuestion | null>(null);
+  const [text, setText] = useState("");
+  useEffect(() => {
+    openAskText = (x) => {
+      setText(x.value);
+      setQ(x);
+    };
+    return () => void (openAskText = null);
+  }, []);
+  const done = (s: string | null) => {
+    q?.resolve(s);
+    setQ(null);
+  };
+  useEffect(() => {
+    if (!q) return;
+    // before the dialog there may be behind it, which would close too
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      done(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });  
+  if (!q) return null;
+  return (
+    <div className="modal-backdrop ask-text" onMouseDown={() => done(null)}>
+      <form
+        className="modal"
+        onMouseDown={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim()) done(text.trim());
+        }}
+      >
+        <div className="modal-body">
+          <label>
+            <span>{q.message}</span>
+            <input autoFocus value={text} spellCheck={false} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} />
+          </label>
+        </div>
+        <footer className="modal-foot">
+          <span className="grow" />
+          <button type="button" className="btn ghost" onClick={() => done(null)}>
+            {cancel}
+          </button>
+          <button className="btn" disabled={!text.trim()}>
+            {accept}
+          </button>
+        </footer>
+      </form>
+    </div>
+  );
+}
 
 export function Modal({
   title,

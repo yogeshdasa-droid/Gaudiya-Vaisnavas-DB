@@ -1,0 +1,624 @@
+/* ================================================================ panorama */
+.panorama {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 28px 32px 60px;
+}
+.panorama .view-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.panorama h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 28px 0 6px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.panorama h2 .count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.pano-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sunken);
+  border: 1px solid var(--border);
+}
+.pano-tabs button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pano-tabs button.on {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+.pano-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.pano-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.pano-tile strong {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text);
+}
+.pano-tile span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.pano-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pano-bar-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 260px) 1fr minmax(120px, auto) 16px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pano-bar-row:hover:not(:disabled) {
+  background: var(--sunken);
+}
+.pano-bar-row:disabled {
+  cursor: default;
+}
+.pano-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.pano-track {
+  height: 10px;
+  border-radius: 4px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+}
+.pano-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.pano-value {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pano-bar-row .caret {
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.pano-bar-row .caret.open {
+  transform: rotate(90deg);
+}
+.pano-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px 12px 8px;
+}
+.pano-names .name-link {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.pano-names .name-link.strong {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.pano-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 0 28px;
+}
+.pano-two .pano-bar-row {
+  grid-template-columns: 120px 1fr 40px 16px;
+}
+.pano-maps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.map-title {
+  margin: 2px 4px 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.map-frame {
+  fill: none;
+  stroke: var(--accent);
+  stroke-dasharray: 5 4;
+  stroke-opacity: 0.6;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.pano-map {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.map-frame-wrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--map-sea);
+}
+.pano-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  cursor: zoom-in;
+  touch-action: none;
+  user-select: none;
+}
+.pano-map svg.zoomed {
+  cursor: grab;
+}
+.pano-map svg.zoomed:active {
+  cursor: grabbing;
+}
+.map-sea {
+  fill: var(--map-sea);
+}
+.map-land {
+  fill: var(--map-land);
+  stroke: var(--map-border);
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
+}
+.map-lake {
+  fill: var(--map-sea);
+}
+.map-state,
+.map-border,
+.map-river {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.map-state {
+  stroke: var(--map-border);
+  stroke-width: 0.6;
+  stroke-dasharray: 2 3;
+  opacity: 0.7;
+}
+.map-border {
+  stroke: var(--map-border);
+  stroke-width: 1.3;
+  stroke-dasharray: 6 3 1.5 3;
+}
+.map-river {
+  stroke: var(--map-river);
+}
+.map-river.w0 {
+  stroke-width: 0.7;
+}
+.map-river.w1 {
+  stroke-width: 1.2;
+}
+.map-river.w2 {
+  stroke-width: 2;
+}
+.map-river-name {
+  fill: var(--map-river);
+  font-style: italic;
+  font-family: var(--font-serif);
+  paint-order: stroke;
+  stroke: var(--map-land);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+.map-zoom {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.map-region {
+  pointer-events: none;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  fill: var(--muted);
+  opacity: 0.35;
+}
+.map-place {
+  cursor: pointer;
+}
+.map-hit {
+  fill: transparent;
+}
+.map-dot {
+  fill: var(--accent);
+  fill-opacity: 0.6;
+  stroke: var(--map-land);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.map-place:hover .map-dot,
+.map-place.on .map-dot {
+  fill-opacity: 0.95;
+}
+/* the place chosen (clicked, or opened with «See on the map»): red with a ring */
+.map-place.on .map-dot {
+  fill: #e5484d;
+  stroke: #fff;
+  stroke-width: 2.5;
+}
+.map-place.on .map-label {
+  fill: #ff8a8d;
+  font-weight: 700;
+}
+.map-label {
+  fill: var(--text);
+  paint-order: stroke;
+  stroke: var(--map-land);
+}
+.works-list {
+  display: flex;
+  flex-direction: column;
+}
+.works-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 280px) 1fr;
+  gap: 14px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.works-name {
+  justify-self: start;
+  align-self: start;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.works-text {
+  color: var(--text-2);
+}
+/* contemporaries in a record */
+.contemporaries .name-link {
+  white-space: normal;
+}
+.contemporaries summary {
+  list-style: none;
+  cursor: pointer;
+}
+.contemporaries summary::-webkit-details-marker {
+  display: none;
+}
+.contemporaries summary dt::before {
+  content: "▸ ";
+}
+.contemporaries[open] summary dt::before {
+  content: "▾ ";
+}
+.contemporaries .name-link .muted {
+  font-weight: 500;
+}
+
+/* ---- holy places (format 7) */
+.group-head-wrap {
+  position: relative;
+}
+.group-head-wrap .group-head {
+  padding-right: 34px;
+}
+.group-head-wrap .group-add {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+}
+.tree-row.place .place-icon {
+  color: hsl(140 45% 50%);
+}
+.tree-row.place .place-region {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 45%;
+}
+.place-view .place-cover {
+  cursor: pointer;
+  background: linear-gradient(135deg, hsl(140 40% 38%), hsl(170 45% 32%));
+}
+.place-view .place-seal {
+  cursor: default;
+  border-color: color-mix(in srgb, hsl(140 45% 50%) 50%, transparent);
+  background: color-mix(in srgb, hsl(140 45% 50%) 14%, transparent);
+  color: hsl(140 45% 58%);
+}
+.name-link.inline {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent-text);
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+.map-open-place {
+  margin-left: 10px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.lunar-hint.bad {
+  color: var(--danger, #e06c6c);
+}
+
+/* ---- map: drawing / satellite */
+.map-style {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 12px;
+}
+.map-credit {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+svg.satellite .map-sea {
+  fill: #0b1220;
+}
+svg.satellite .map-state {
+  stroke: rgba(255, 255, 255, 0.35);
+}
+svg.satellite .map-border {
+  stroke: rgba(255, 255, 255, 0.7);
+}
+svg.satellite .map-region {
+  fill: rgba(255, 255, 255, 0.55);
+}
+svg.satellite .map-dot {
+  fill-opacity: 0.85;
+  stroke: #fff;
+}
+/* ---- Home: today in one line, things of the day */
+.calendar.compact .cal-today {
+  align-items: center;
+}
+.calendar.compact .cal-events {
+  flex: 1;
+}
+.calendar.compact .cal-open {
+  margin-left: auto;
+}
+.of-day {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+.of-day-card {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.of-day-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.of-day-card .pc-cover {
+  flex-shrink: 0;
+  width: 64px;
+  height: 84px;
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--accent-grad);
+}
+.of-day-card .pc-cover.place {
+  background: linear-gradient(135deg, hsl(140 40% 38%), hsl(170 45% 32%));
+}
+.of-day-card .pc-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.of-day-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.of-day-text em {
+  font-style: normal;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-text);
+}
+.of-day-text strong {
+  font-size: 16px;
+}
+/* a label with an explanation on hover (the relations of a place) */
+.facts dt.has-hint {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+/* district / region points of the map: not holy places */
+.map-place.district .map-dot {
+  fill: #7d98b8;
+}
+.map-place.district.on .map-dot {
+  fill: #e5484d;
+}
+.map-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-left: 6px;
+}
+.legend-dot.district {
+  background: #7d98b8;
+}
+/* a disciple the source does not say whether of dīkṣā or śikṣā: grey */
+.tl-disciple {
+  border-color: var(--muted);
+}
+.tree-link.disciple,
+.tree-link.disciple.strong {
+  stroke: var(--muted);
+}
+/* «Crear ficha con este texto»: where the record comes from, at the top of the form */
+.from-text {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.from-text p {
+  margin: 4px 0 0;
+}
+
+/* under a record's main text: the versions it was written from, closed */
+.other-versions {
+  margin-top: 14px;
+}
+.other-versions > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.other-versions > summary:hover {
+  color: var(--accent-text);
+}
+.other-versions .text-cards {
+  margin-top: 8px;
+}
+
+/* texts of a place (0.13.0) */
+.place-text {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.place-text-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  font-weight: 600;
+  color: var(--text);
+}
+.place-text-head .icon-btn {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.place-text:hover .place-text-head .icon-btn,
+.place-text-head .icon-btn:focus-visible {
+  opacity: 1;
+}
+.place-text .notes {
+  white-space: pre-wrap;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.place-text-form textarea {
+  width: 100%;
+  min-height: 300px;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.55;
+}
+/* the main text of a record, folded until it is opened (0.13.0) */
+.inline-doc.folded .inline-sticky {
+  position: static;
+}
+.main-fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

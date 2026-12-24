@@ -52,8 +52,8 @@ struct AppState {
     busy: Arc<AtomicBool>,
     /// an automatic backup copy is being made
     backing_up: Arc<AtomicBool>,
-    /// the database could not be opened (e.g. it belongs to a newer version)
-    startup_error: Option<String>,
+    /// the database could not be opened (damaged, of a newer version…): the window shows how to go on
+    startup_error: Option<StartupProblem>,
     /// the search by meaning (its own file and thread)
     semantic: Arc<semantic::Shared>,
     /// filling in records with the local AI (its own thread)
@@ -61,6 +61,30 @@ struct AppState {
 }
 
 type CmdResult<T> = Result<T, String>;
+
+/// Why the library could not be opened.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+struct StartupProblem {
+    /// newer: written by a newer version of the program · damaged: the file cannot be read ·
+    /// copy: no copy could be made before changing its format (nothing has been changed) · other
+    kind: &'static str,
+    message: String,
+}
+
+impl StartupProblem {
+    fn new(kind: &'static str, message: impl std::fmt::Display) -> Self {
+        StartupProblem { kind, message: message.to_string() }
+    }
+}
+
+impl From<rusqlite::Error> for StartupProblem {
+    fn from(x: rusqlite::Error) -> Self {
+        use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+        let damaged = matches!(x.sqlite_error_code(), Some(DatabaseCorrupt | NotADatabase));
+        StartupProblem::new(if damaged { "damaged" } else { "other" }, x)
+    }
+}
 
 impl AppState {
     /// The connection that writes. (If something failed while it was in use, what it had half done was undone: it goes on.)
@@ -94,7 +118,7 @@ struct Status {
 #[tauri::command]
 async fn get_status(state: State<'_, AppState>) -> CmdResult<Status> {
     if let Some(e) = &state.startup_error {
-        return Err(e.clone());
+        return Err(e.message.clone());
     }
     state.read(|conn| {
         let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap_or(0);
@@ -102,13 +126,64 @@ async fn get_status(state: State<'_, AppState>) -> CmdResult<Status> {
             docs: count("SELECT COUNT(*) FROM docs WHERE deleted IS NULL"),
             sections: count("SELECT COUNT(*) FROM sections"),
             persons: count("SELECT COUNT(*) FROM persons"),
-            trash: count("SELECT COUNT(*) FROM docs WHERE deleted IS NOT NULL"),
+            trash: count("SELECT (SELECT COUNT(*) FROM docs WHERE deleted IS NOT NULL) + (SELECT COUNT(*) FROM history WHERE kind = 'gone')"),
             files_mb: count("SELECT COALESCE(SUM(length(data)), 0) FROM files") as f64 / 1048576.0,
             busy: state.busy.load(Ordering::SeqCst),
             db_path: state.db_path.to_string_lossy().to_string(),
             db_size: db_size(&state.db_path),
         })
     })
+}
+
+/// Why the library could not be opened (null: it is open).
+#[tauri::command]
+async fn startup_problem(state: State<'_, AppState>) -> CmdResult<Option<StartupProblem>> {
+    Ok(state.startup_error.clone())
+}
+
+/// Opens the library and leaves it ready to use. Returns whether its search tables have to be made again and whether
+/// this is the first time the program starts.
+fn open_library(db_path: &Path) -> Result<(Connection, bool, bool), StartupProblem> {
+    let mut conn = db::open(db_path)?;
+    match db::format_of(&conn)? {
+        // the message says what to do (see db::init)
+        Some(f) if f > db::DATA_VERSION => return Err(StartupProblem::new("newer", db::init(&conn).err().unwrap_or_default())),
+        // the format is about to change: a copy first, or nothing is touched
+        Some(f) if f < db::DATA_VERSION => {
+            backup::make(&conn, db_path, "antes de actualizar").map_err(|x| StartupProblem::new("copy", x))?;
+        }
+        _ => {}
+    }
+    let stale = db::init(&conn).map_err(|x| StartupProblem::new(if x.contains("malformed") { "damaged" } else { "other" }, x))?;
+    let first_run = db::get_meta(&conn, "initial_import")?.is_none();
+    if first_run {
+        db::set_meta(&conn, "initial_import", "1")?;
+        db::set_meta(&conn, "callouts_cleaned", "1")?; // the import cleans them
+        db::set_meta(&conn, "titles_tidied", "1")?; // and tidies the titles
+        db::set_meta(&conn, "keys_v2", "1")?;
+    }
+    let other = |x: String| StartupProblem::new("other", x);
+    if db::get_meta(&conn, "callouts_cleaned")?.is_none() {
+        // One-time cleanup of the notes imported before; a copy of the database is kept next to it first.
+        let copy = db_path.with_file_name("biodata antes de limpiar notas.db");
+        if !copy.exists() {
+            conn.execute("VACUUM INTO ?1", [copy.to_string_lossy()])?;
+        }
+        store::clean_callouts(&mut conn).map_err(other)?;
+        db::set_meta(&conn, "callouts_cleaned", "1")?;
+    }
+    if db::get_meta(&conn, "titles_tidied")?.is_none() {
+        // one-time: titles of old Word files imported before (a few rows)
+        store::tidy_doc_titles(&mut conn).map_err(other)?;
+        db::set_meta(&conn, "titles_tidied", "1")?;
+    }
+    if db::get_meta(&conn, "keys_v2")?.is_none() {
+        // "Srimad …" names: their keys now leave the honorific out
+        store::refresh_person_keys(&mut conn).map_err(other)?;
+        db::set_meta(&conn, "keys_v2", "1")?;
+    }
+    let _ = seed_parampara_once(&mut conn);
+    Ok((conn, stale, first_run))
 }
 
 /// What the database takes on the disk, with what is still to be put in it.
@@ -131,7 +206,9 @@ fn background(app: &AppHandle, job: impl FnOnce(&mut Connection, &AppHandle) -> 
     let db_path = state.db_path.clone();
     let app = app.clone();
     std::thread::spawn(move || {
-        let result = db::open(&db_path).map_err(err).and_then(|mut conn| job(&mut conn, &app));
+        // (a failure of the program half way does not leave it «busy» for ever)
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| db::open(&db_path).map_err(err).and_then(|mut conn| job(&mut conn, &app))))
+            .unwrap_or_else(|_| Err("Algo ha fallado a mitad del trabajo; lo que estaba a medias no se ha guardado.".into()));
         if let Err(e) = result {
             let _ = app.emit("import-error", e);
         }
@@ -280,7 +357,7 @@ async fn join_texts(app: AppHandle, person_id: Option<i64>, order: Option<Vec<i6
 /// How many earlier versions there are, and their size in bytes.
 #[tauri::command]
 async fn versions_size(state: State<'_, AppState>) -> CmdResult<(i64, i64)> {
-    state.read(|c| store::versions_size(c))
+    state.read(store::versions_size)
 }
 
 #[derive(Serialize, Clone)]
@@ -571,7 +648,7 @@ async fn set_calibre_library(state: State<'_, AppState>, path: Option<String>) -
     let value = match path {
         Some(p) => {
             if !Path::new(&p).join("metadata.db").is_file() {
-                return Err(format!("«{p}» no es una biblioteca de Calibre (no tiene metadata.db)").into());
+                return Err(format!("«{p}» no es una biblioteca de Calibre (no tiene metadata.db)"));
             }
             p
         }
@@ -584,7 +661,7 @@ async fn set_calibre_library(state: State<'_, AppState>, path: Option<String>) -
 #[tauri::command]
 async fn reveal_file(path: String) -> CmdResult<()> {
     if !Path::new(&path).exists() {
-        return Err(format!("No existe: {path}").into());
+        return Err(format!("No existe: {path}"));
     }
     #[cfg(windows)]
     {
@@ -627,13 +704,35 @@ async fn new_person(state: State<'_, AppState>, fields: store::PersonFields) -> 
 }
 
 #[tauri::command]
-async fn update_person(state: State<'_, AppState>, id: i64, fields: store::PersonFields) -> CmdResult<()> {
-    store::update_person(&mut state.db(), id, &fields)
+async fn update_person(
+    state: State<'_, AppState>,
+    id: i64,
+    fields: store::PersonFields,
+    base: Option<store::PersonFields>,
+    over: Option<bool>,
+) -> CmdResult<()> {
+    store::edit_person(&mut state.db(), id, &fields, &store::Base::of(base, over))
 }
 
 #[tauri::command]
 async fn delete_person(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     store::delete_person(&mut state.db(), id)
+}
+
+/// The records in the bin.
+#[tauri::command]
+async fn list_gone(state: State<'_, AppState>) -> CmdResult<Vec<store::GonePerson>> {
+    state.read(store::list_gone)
+}
+
+#[tauri::command]
+async fn restore_person(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    store::restore_person(&mut state.db(), id)
+}
+
+#[tauri::command]
+async fn purge_persons(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<()> {
+    store::purge_persons(&mut state.db(), &ids)
 }
 
 #[tauri::command]
@@ -841,6 +940,22 @@ async fn save_section(state: State<'_, AppState>, doc_id: i64, ordinal: i64, tex
     store::save_section(&mut state.db(), doc_id, ordinal, &text)
 }
 
+/// A text as edited in the window: a part of it and its title, date… together, if it is still as it was.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn save_text(
+    state: State<'_, AppState>,
+    doc_id: i64,
+    ordinal: Option<i64>,
+    text: Option<String>,
+    base: Option<String>,
+    over: Option<bool>,
+    meta: Option<store::DocMeta>,
+) -> CmdResult<()> {
+    let section = ordinal.zip(text.as_deref());
+    store::save_text(&mut state.db(), doc_id, section, &store::Base::of(base, over), meta.as_ref())
+}
+
 /// One section's text exactly as given, without cutting it again at its headings (used by the verse scripts).
 #[tauri::command]
 async fn set_section_text(state: State<'_, AppState>, doc_id: i64, ordinal: i64, text: String) -> CmdResult<()> {
@@ -879,12 +994,27 @@ async fn restore_doc(state: State<'_, AppState>, doc_id: i64) -> CmdResult<()> {
 
 #[tauri::command]
 async fn list_trash(state: State<'_, AppState>) -> CmdResult<Vec<store::Trashed>> {
-    state.read(|c| store::list_trash(c))
+    state.read(store::list_trash)
 }
 
 #[tauri::command]
 async fn purge_docs(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<()> {
     store::purge_docs(&mut state.db(), &ids)
+}
+
+// ---------------------------------------------------------------- what the user arranges by hand
+
+#[tauri::command]
+async fn get_prefs(state: State<'_, AppState>) -> CmdResult<std::collections::HashMap<String, String>> {
+    state.read(|c| db::prefs(c).map_err(err))
+}
+
+#[tauri::command]
+async fn set_pref(state: State<'_, AppState>, name: String, value: Option<String>) -> CmdResult<()> {
+    if state.startup_error.is_some() {
+        return Err("La base de datos no está disponible".into());
+    }
+    db::set_pref(&state.db(), &name, value.as_deref()).map_err(err)
 }
 
 // ---------------------------------------------------------------- bookmarks
@@ -992,6 +1122,23 @@ async fn backup_now(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Str
 #[tauri::command]
 async fn delete_copy(state: State<'_, AppState>, path: String) -> CmdResult<()> {
     backup::delete_copy(&state.db_path, &path)
+}
+
+/// The database could not be opened at the start: the copy at `path` takes its place (the damaged file is put aside).
+/// The program starts again afterwards. Returns where the damaged one is.
+#[tauri::command]
+async fn rescue_with_copy(state: State<'_, AppState>, path: String) -> CmdResult<String> {
+    match &state.startup_error {
+        None => return Err("La base de datos está abierta: usa Ajustes › Copias de seguridad".into()),
+        Some(p) if p.kind == "newer" => return Err(p.message.clone()),
+        _ => {}
+    }
+    let src = PathBuf::from(&path);
+    if src == state.db_path {
+        return Err("Ese archivo es la base de datos en uso".into());
+    }
+    backup::check_copy(&src)?;
+    state.readers.alone(|| backup::rescue(&state.db_path, &src)).map(|p| p.to_string_lossy().to_string())
 }
 
 /// Replaces everything with the copy at `path` (what there was is kept as a
@@ -1112,7 +1259,7 @@ async fn lunar_label(text: String) -> CmdResult<Option<String>> {
 
 #[tauri::command]
 async fn list_tags(state: State<'_, AppState>) -> CmdResult<Vec<(String, i64)>> {
-    state.read(|c| store::list_tags(c))
+    state.read(store::list_tags)
 }
 
 #[tauri::command]
@@ -1139,7 +1286,7 @@ async fn image_as_photo(state: State<'_, AppState>, image_id: i64) -> CmdResult<
 
 #[tauri::command]
 async fn review_docs(state: State<'_, AppState>) -> CmdResult<store::Review> {
-    state.read(|c| store::review(c))
+    state.read(store::review)
 }
 
 #[tauri::command]
@@ -1159,19 +1306,25 @@ async fn set_tag(state: State<'_, AppState>, ids: Vec<i64>, tag: String, on: boo
 
 #[tauri::command]
 async fn list_distinct(state: State<'_, AppState>) -> CmdResult<Vec<(i64, i64)>> {
-    state.read(|c| store::list_distinct(c))
+    state.read(store::list_distinct)
 }
 
 // ---------------------------------------------------------------- holy places
 
 #[tauri::command]
 async fn list_places(state: State<'_, AppState>) -> CmdResult<Vec<places::Place>> {
-    state.read(|c| places::list(c))
+    state.read(places::list)
 }
 
 #[tauri::command]
-async fn save_place(state: State<'_, AppState>, id: Option<i64>, fields: places::PlaceFields) -> CmdResult<i64> {
-    places::save(&mut state.db(), id, &fields)
+async fn save_place(
+    state: State<'_, AppState>,
+    id: Option<i64>,
+    fields: places::PlaceFields,
+    base: Option<places::PlaceFields>,
+    over: Option<bool>,
+) -> CmdResult<i64> {
+    places::edit(&mut state.db(), id, &fields, &store::Base::of(base, over))
 }
 
 #[tauri::command]
@@ -1449,7 +1602,7 @@ async fn convert_pdf(path: String, apply_balaram: bool, force: Option<bool>) -> 
 /// Write a UTF-8 text file to disk (used by the PDF Convertor «Export» button).
 #[tauri::command]
 async fn write_text_file(path: String, text: String) -> CmdResult<()> {
-    std::fs::write(&path, text.as_bytes()).map_err(|e| format!("No se pudo escribir {path}: {e}").into())
+    std::fs::write(&path, text.as_bytes()).map_err(|e| format!("No se pudo escribir {path}: {e}"))
 }
 
 /// `bio://localhost/cover/12` and `bio://localhost/original/12` (on Windows
@@ -1520,8 +1673,42 @@ fn serve_file(app: &AppHandle, uri: &str, range: Option<&str>) -> tauri::http::R
     }
 }
 
+/// The files of the library may be read by the program's own window, not by a web page opened inside it.
+fn only_for_us(mut answer: tauri::http::Response<Vec<u8>>, origin: Option<&str>) -> tauri::http::Response<Vec<u8>> {
+    use tauri::http::header::{HeaderValue, ACCESS_CONTROL_ALLOW_ORIGIN, VARY};
+    if answer.headers_mut().remove(ACCESS_CONTROL_ALLOW_ORIGIN).is_some() {
+        let ours = |o: &&str| {
+            ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"].contains(o)
+                || (cfg!(debug_assertions) && *o == "http://localhost:1421")
+        };
+        if let Some(o) = origin.filter(ours).and_then(|o| HeaderValue::from_str(o).ok()) {
+            answer.headers_mut().insert(ACCESS_CONTROL_ALLOW_ORIGIN, o);
+        }
+        answer.headers_mut().insert(VARY, HeaderValue::from_static("Origin"));
+    }
+    answer
+}
+
+/// The library to open: BIO_DB (only in development builds) points at a test copy instead of the real one.
+fn test_library() -> Option<PathBuf> {
+    cfg!(debug_assertions).then(|| std::env::var_os("BIO_DB")).flatten().map(PathBuf::from)
+}
+
 fn main() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // (the test app may be open beside the real one; BIO_SINGLE=1 is there to try this with it)
+    if test_library().is_none() || std::env::var_os("BIO_SINGLE").is_some() {
+        // one window at a time: starting it again brings the open one to the front (the first plugin of all: the
+        // second program ends before it opens the library)
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _dir| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1531,16 +1718,16 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("bio", |ctx, req, responder| {
             let app = ctx.app_handle().clone();
             let uri = req.uri().to_string();
-            let range = req.headers().get("range").and_then(|v| v.to_str().ok()).map(str::to_string);
-            std::thread::spawn(move || responder.respond(serve_file(&app, &uri, range.as_deref())));
+            let header = |name: &str| req.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+            let (range, origin) = (header("range"), header("origin"));
+            std::thread::spawn(move || responder.respond(only_for_us(serve_file(&app, &uri, range.as_deref()), origin.as_deref())));
         })
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            // BIO_DB (only in development builds) points at a test copy instead
-            let test_db = cfg!(debug_assertions).then(|| std::env::var_os("BIO_DB")).flatten();
+            let test_db = test_library();
             let testing = test_db.is_some();
-            let db_path = test_db.map(PathBuf::from).unwrap_or_else(|| dir.join("biodata.db"));
+            let db_path = test_db.unwrap_or_else(|| dir.join("biodata.db"));
             // the copies live in Documents, outside the program's data folder:
             // uninstalling with "delete the application data" must not take them
             if !testing {
@@ -1549,44 +1736,11 @@ fn main() {
                 }
             }
             backup::mend(&db_path);
-            let conn = db::open(&db_path)?;
-            // A database problem is shown in the window instead of closing silently.
-            let init = db::init(&conn);
-            let (startup_error, stale_fts) = match init {
-                Ok(stale) => (None, stale),
-                Err(e) => (Some(e), false),
+            // a database problem is shown in the window, with a way out, instead of closing silently
+            let (conn, stale_fts, first_run, startup_error) = match open_library(&db_path) {
+                Ok((conn, stale, first)) => (conn, stale, first, None),
+                Err(p) => (Connection::open_in_memory()?, false, false, Some(p)),
             };
-            let first_run = startup_error.is_none() && db::get_meta(&conn, "initial_import")?.is_none();
-            if first_run {
-                db::set_meta(&conn, "initial_import", "1")?;
-                db::set_meta(&conn, "callouts_cleaned", "1")?; // the import cleans them
-                db::set_meta(&conn, "titles_tidied", "1")?; // and tidies the titles
-                db::set_meta(&conn, "keys_v2", "1")?;
-            }
-            let mut conn = conn;
-            if startup_error.is_none() && db::get_meta(&conn, "callouts_cleaned")?.is_none() {
-                // One-time cleanup of the notes imported before; a copy of the
-                // database is kept next to it first.
-                let copy = dir.join("biodata antes de limpiar notas.db");
-                if !copy.exists() {
-                    conn.execute("VACUUM INTO ?1", [copy.to_string_lossy()])?;
-                }
-                store::clean_callouts(&mut conn)?;
-                db::set_meta(&conn, "callouts_cleaned", "1")?;
-            }
-            if startup_error.is_none() && db::get_meta(&conn, "titles_tidied")?.is_none() {
-                // one-time: titles of old Word files imported before (a few rows)
-                store::tidy_doc_titles(&mut conn)?;
-                db::set_meta(&conn, "titles_tidied", "1")?;
-            }
-            if startup_error.is_none() && db::get_meta(&conn, "keys_v2")?.is_none() {
-                // "Srimad …" names: their keys now leave the honorific out
-                store::refresh_person_keys(&mut conn)?;
-                db::set_meta(&conn, "keys_v2", "1")?;
-            }
-            if startup_error.is_none() {
-                let _ = seed_parampara_once(&mut conn);
-            }
             let backing_up = Arc::new(AtomicBool::new(false));
             if startup_error.is_none() && !first_run {
                 // the automatic copy, a little after starting so the window opens fast
@@ -1653,6 +1807,14 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_status,
+            startup_problem,
+            rescue_with_copy,
+            get_prefs,
+            set_pref,
+            list_gone,
+            restore_person,
+            purge_persons,
+            save_text,
             import_sources,
             rebuild_search,
             default_sources,
@@ -1800,6 +1962,81 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Gaudiya Vaisnavas DB");
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+
+    fn dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("bio-start-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_damaged_file_is_told_and_not_touched() {
+        let d = dir("damaged");
+        let db = d.join("biodata.db");
+        std::fs::write(&db, b"only some words, nothing like a database in here").unwrap();
+        assert_eq!(open_library(&db).err().unwrap().kind, "damaged");
+        assert!(std::fs::read(&db).unwrap().starts_with(b"only some words"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_newer_file_is_left_alone() {
+        let d = dir("newer");
+        let db = d.join("biodata.db");
+        let (conn, ..) = open_library(&db).unwrap();
+        db::set_meta(&conn, "data", "99").unwrap();
+        drop(conn);
+        let p = open_library(&db).err().unwrap();
+        assert!(p.kind == "newer" && p.message.contains("99"));
+        assert_eq!(db::format_of(&db::open(&db).unwrap()).unwrap(), Some(99));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_before_changing_the_format_or_nothing() {
+        let d = dir("older");
+        let db = d.join("biodata.db");
+        let (conn, _, first) = open_library(&db).unwrap();
+        assert!(first);
+        conn.execute("INSERT INTO persons(name, key) VALUES('Rūpa', 'rup')", []).unwrap();
+        db::set_meta(&conn, "data", "9").unwrap();
+        drop(conn);
+        // where the copies go there is a file: none can be made, so the format stays
+        let copies = backup::copies_dir(&db);
+        std::fs::write(&copies, b"x").unwrap();
+        assert_eq!(open_library(&db).err().unwrap().kind, "copy");
+        assert_eq!(db::format_of(&db::open(&db).unwrap()).unwrap(), Some(9));
+        std::fs::remove_file(&copies).unwrap();
+        let (conn, _, first) = open_library(&db).unwrap();
+        assert!(!first);
+        assert_eq!(db::format_of(&conn).unwrap(), Some(db::DATA_VERSION));
+        let made = backup::list_copies(&db);
+        assert!(made.len() == 1 && made[0].name.contains("antes de actualizar"));
+        assert_eq!(db::format_of(&Connection::open(&made[0].path).unwrap()).unwrap(), Some(9), "the copy is of what there was");
+        // the next time there is nothing to change: no more copies
+        drop(conn);
+        drop(open_library(&db).unwrap());
+        assert_eq!(backup::list_copies(&db).len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn library_files_are_only_for_our_window() {
+        let answer = || tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*").body(Vec::new()).unwrap();
+        let allowed = |origin: Option<&str>| {
+            only_for_us(answer(), origin).headers().get("access-control-allow-origin").map(|v| v.to_str().unwrap().to_string())
+        };
+        assert_eq!(allowed(Some("http://tauri.localhost")).as_deref(), Some("http://tauri.localhost"));
+        assert_eq!(allowed(Some("https://example.com")), None);
+        assert_eq!(allowed(Some("null")), None, "a page kept apart");
+        assert_eq!(allowed(None), None);
+    }
 }
 
 #[cfg(test)]

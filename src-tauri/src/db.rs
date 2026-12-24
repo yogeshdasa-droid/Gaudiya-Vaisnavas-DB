@@ -281,7 +281,20 @@ pub fn init(conn: &Connection) -> Result<bool, String> {
              Abre la versión más reciente del programa."
         ));
     }
-    init_schema(conn).map_err(|e| e.to_string())
+    // all the changes of format or none: a program closed half way leaves the file as it was
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let stale = init_schema(&tx).map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(stale)
+}
+
+/// The format of the data in a file (None: a new one, or not a database of this program).
+pub fn format_of(conn: &Connection) -> rusqlite::Result<Option<u32>> {
+    let there: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta')", [], |r| r.get(0))?;
+    if !there {
+        return Ok(None);
+    }
+    Ok(get_meta(conn, "data")?.and_then(|v| v.parse().ok()))
 }
 
 fn init_schema(conn: &Connection) -> rusqlite::Result<bool> {
@@ -333,6 +346,27 @@ pub fn set_meta(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<(
         [key, value],
     )?;
     Ok(())
+}
+
+// ---------------------------------------------------------------- what the user has arranged by hand
+
+/// The orders made by hand (of the favourites, of a record's texts, «Mi paramparā»…) are kept in `meta` under this,
+/// so that they go in the backup copies (until 24-12-2026 they were only in the window's own memory).
+const PREF: &str = "pref:";
+
+pub fn prefs(conn: &Connection) -> rusqlite::Result<std::collections::HashMap<String, String>> {
+    let mut st = conn.prepare("SELECT substr(key, 6), value FROM meta WHERE key >= 'pref:' AND key < 'pref;'")?;
+    let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect()
+}
+
+/// Keeps one (None: forgets it).
+pub fn set_pref(conn: &Connection, name: &str, value: Option<&str>) -> rusqlite::Result<()> {
+    let key = format!("{PREF}{name}");
+    match value {
+        Some(v) => set_meta(conn, &key, v),
+        None => conn.execute("DELETE FROM meta WHERE key = ?1", [key]).map(|_| ()),
+    }
 }
 
 #[cfg(test)]
@@ -402,6 +436,37 @@ mod tests {
             assert_eq!(n, 0);
         }
         assert_eq!(get_meta(&conn, "data").unwrap().as_deref(), Some("10"));
+    }
+
+    #[test]
+    fn a_change_of_format_is_whole_or_nothing() {
+        let conn = Connection::open_in_memory().unwrap();
+        // `person_links` is not a table here: the format cannot be changed
+        conn.execute_batch(
+            "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO meta VALUES('data', '4');
+             CREATE TABLE person_tree(person_id INTEGER PRIMARY KEY, parent_id INTEGER, pos INTEGER NOT NULL DEFAULT 0);
+             CREATE VIEW person_links AS SELECT 1 AS person_id;",
+        )
+        .unwrap();
+        assert!(init(&conn).is_err());
+        assert_eq!(format_of(&conn).unwrap(), Some(4));
+        let cols: i64 = conn.query_row("SELECT COUNT(*) FROM pragma_table_info('person_tree')", [], |r| r.get(0)).unwrap();
+        assert_eq!(cols, 3, "the tree is as it was");
+        assert_eq!(format_of(&Connection::open_in_memory().unwrap()).unwrap(), None);
+    }
+
+    #[test]
+    fn prefs_are_kept_with_the_data() {
+        let conn = Connection::open_in_memory().unwrap();
+        init(&conn).unwrap();
+        set_pref(&conn, "favOrder", Some("[3,1]")).unwrap();
+        set_pref(&conn, "docOrder:7", Some("[9]")).unwrap();
+        set_pref(&conn, "docOrder:7", Some("[9,8]")).unwrap();
+        set_pref(&conn, "myLine", Some("[]")).unwrap();
+        set_pref(&conn, "myLine", None).unwrap();
+        let p = prefs(&conn).unwrap();
+        assert_eq!(p.len(), 2, "nothing else of `meta`");
+        assert_eq!((p["favOrder"].as_str(), p["docOrder:7"].as_str()), ("[3,1]", "[9,8]"));
     }
 
     #[test]

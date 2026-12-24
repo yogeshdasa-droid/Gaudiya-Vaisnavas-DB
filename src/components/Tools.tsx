@@ -321,7 +321,7 @@ export function ClearVersionsSection({ t, onToast }: { t: T; onToast: (msg: stri
     load();
     const un = listen("versions-cleared", () => load());
     return () => void un.then((f) => f());
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);  
   const run = async () => {
     if (!(await ask(t.clearVersionsConfirm))) return;
     setBusy(true);
