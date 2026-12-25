@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chapterName, indexName, maybeRef, pageRef, readRef, Shelf, shortRef } from "./verseRefs";
+import { chapterName, chapterOf, indexName, isWholeWork, keyOf, maybeRef, pageRef, readRef, Shelf, shortRef } from "./verseRefs";
 
 const ref = (q: string) => {
   const r = readRef(q);
@@ -52,6 +52,11 @@ describe("the works that are in the index of verses", () => {
     expect(indexName("Bhakti-rasāmṛta-sindhu")).toBe("BRS");
     expect(indexName("Padyāvalī")).toBe("Padyāvalī");
     expect(chapterName("BRS", "2", (n) => `Capítulo ${n}`)).toBe("Dakṣiṇa-vibhāga");
+    expect(chapterName("BRS", "1.2", (n) => `Capítulo ${n}`)).toBe("Pūrva-vibhāga · Sādhana-bhakti");
+    expect(chapterName("CB Madhya", "28", (n) => `Capítulo ${n}`)).toBe("Capítulo 28");
+    expect(chapterOf("BRS 1.2.234")).toEqual({ work: "BRS", chapter: "1.2" });
+    expect(chapterOf("CB Madhya 28.200-1")).toEqual({ work: "CB Madhya", chapter: "28" });
+    expect(chapterOf("Caitanya-candrāmṛta 88")).toEqual({ work: "Caitanya-candrāmṛta", chapter: undefined });
     expect(chapterName("CB Madhya", "2", (n) => `Capítulo ${n}`)).toBe("Capítulo 2");
   });
 });
@@ -103,5 +108,18 @@ describe("the shelf of the books of verses", () => {
     expect(shortRef({ work: "CC", part: "Madhya", chapter: 8 })).toBe("CC Madhya 8");
     expect(shortRef({ work: "BG", part: "", chapter: 2 })).toBe("BG 2");
     expect(shortRef({ work: "SB", part: "10" })).toBe("SB 10");
+  });
+});
+
+describe("the page of a verse", () => {
+  it("is that of the work that was asked for, with its own number", () => {
+    const v = { id: 7, called: null, doc_id: 3, ordinal: 1 };
+    expect(keyOf(v)).toEqual({ docId: 3, ordinal: 1 });
+    expect(keyOf({ ...v, called: "BRS 1.2.234" })).toEqual({ id: 7, of: "BRS" });
+    expect(keyOf({ ...v, doc_id: null, ordinal: null })).toEqual({ id: 7 });
+    expect(keyOf({ id: 0, called: null, doc_id: null, ordinal: null })).toBeNull();
+  });
+  it("tells the works that are whole in the books of verses", () => {
+    expect([isWholeWork("SB"), isWholeWork("BRS"), isWholeWork("HBV")]).toEqual([true, false, false]);
   });
 });

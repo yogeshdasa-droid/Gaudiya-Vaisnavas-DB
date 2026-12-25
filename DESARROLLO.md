@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **25-12-2026** (versión **0.27.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **25-12-2026** (versión **0.27.1**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -149,7 +149,9 @@ src-tauri/src/                       (Rust: datos y lógica)
   verse_index.rs  la base de versos de toda la biblioteca (derivada): reunir, guardar, buscar, página de un verso, obras
   verse_read.rs   saca los versos de un texto cualquiera, con su traducción, palabra por palabra, referencia y comentario
   verse_books.rs  los libros que numeran sus versos (Caitanya-bhāgavata) y los significados de SB, CC, BG
+  verse_brs.rs    las tres ediciones del Bhakti-rasāmṛta-sindhu que numeran sus versos (cada una a su manera)
   verse_cites.rs  las referencias, escritas o tecleadas de cualquier manera («Bhag. 10.14.8», «cb madhya 28.200») → una sola
+  verse_tidy.rs   lo que parece un verso y no lo es (índices, palabra por palabra suelta, frases en español) y las traducciones, limpias
   readers.rs  conexiones que solo leen, varias a la vez (`state.read`); la que escribe es `state.db()`
   library.rs  la Library de una ficha (carpeta del PC), los PDF de Calibre y los archivos por trozos
   places.rs   tīrthas: datos, personas, fotos y textos
@@ -272,8 +274,19 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Búsqueda**: por palabras (FTS5, sin diacríticos), por significado (Ollama) y de versos (índice de toda la biblioteca,
   derivado, que se rehace solo).
 - **Versos, la base de versos** (`verse_index.rs`; Whisper, 25-12-2026: «como el Vedabase»): `gather()` lee la biblioteca sin parar a nadie y
-  `write()` guarda; unos 30 segundos. 75.989 versos: los de «Versos» (`sure` 2), los de un libro que los numera (1, el Caitanya-bhāgavata)
-  y los que están en los demás libros (0: Ślokāmṛta, Gauḍīya Gīti-guccha, Arcana-dīpikā…).
+  `write()` guarda; unos 30 segundos. 74.544 versos: los de «Versos» (`sure` 2), los de un libro que los numera (1: el Caitanya-bhāgavata y
+  el Bhakti-rasāmṛta-sindhu) y los que están en los demás libros (0: Ślokāmṛta, Gauḍīya Gīti-guccha, Arcana-dīpikā…).
+  - **Se prepara sola** unos segundos después de abrir la app, si no la hay o se hizo de otra manera (`prepareVerses`, `usePreparing` en
+    `useVerses.ts`). Mientras tanto nada falla: `ready()` da 0 y cada función contesta «nada», los resultados avisan, y al acabar se busca otra vez.
+  - **Versos agrupados** («SB 12.1.6-8»): el libro da una traducción para todos y está en el primero; `group_of` la da a los demás y lo dice.
+  - **Bhakti-rasāmṛta-sindhu** (`verse_brs.rs`), entero, 2.150 versos en sus 23 capítulos, casi todos con traducción: `placed` lee la edición completa
+    (#6065, «||3.1.8||»); `labelled`, la de Śrīla Bon Mahārāja (#6617, 1.1–1.4); `counted`, otra sin diacríticos (#6094, 1.3 y 2.1–2.5). Un número solo se
+    pone si es seguro, y las tres no se contradicen en ninguno. Sus capítulos son las olas («1.2»), y en la página de la obra manda su número (`called`).
+  - **Dos veces el mismo número**: si el otro texto se le parece (35 %) es el mismo verso mal copiado, y se queda el que tiene todas sus sílabas
+    (`in_metre`); si no, es un comentario, y no sale en la obra. Un verso del que «Versos» solo tiene un trozo (Manaḥ-śikṣā 2) se enseña entero, como
+    lo traen los demás textos.
+  - **Una referencia tecleada** (`findRef`) va a la estantería de «Versos» si la obra está entera allí (`isWholeWork`); si no, a la base. Los nombres de las obras
+    con una o dos letras mal se reconocen (`misspelt` en `verse_cites.rs`), y un nombre de persona con un número ya no es una obra (`OF_A_WORK`).
   - **Página de un verso** (`VersePage.tsx`): devanāgarī, transliteración, palabra por palabra, traducción, significado, qué dicen otros libros
     y dónde está; ‹ › van al anterior y al siguiente. Pulsar un verso en cualquier sitio abre su página; pulsar un libro lo abre **en el verso**.
   - El devanāgarī lo escribe `devanagari.ts` a partir de la transliteración (en bengalí no: `isSanskrit`). Todo lo demás es de los libros, con
@@ -440,11 +453,19 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
+### 0.27.1 (25-12-2026), lo que faltaba de los versos
+- Cómo va: §5 (Versos). Archivos nuevos: `verse_brs.rs`, `verse_tidy.rs`. `verse_one` y `verse_steps` admiten la obra que se está leyendo (`work`).
+- Arregla un fallo de la 0.27.0: con la base hecha a la manera anterior, buscar un verso no daba nada hasta abrir «Versos» una vez.
+- No cambia el formato de los datos; la base de versos se rehace sola al arrancar (`MADE` 4). 136 pruebas de Rust + 11 «ignored», 162 de la interfaz.
+- Falta en los datos: la palabra por palabra de los cantos XI y XII del Bhāgavatam (ningún libro de la biblioteca la trae).
+- Idea para seguir: otros libros que numeran sus versos y que aún se leen como texto corrido: Ujjvala-nīlamaṇi (#6499, unos 880), Gopāla-campū
+  (#4330, #4331, #6490, #6491), Gaura-gaṇoddeśa-dīpikā (#3811), Saṅkalpa-kalpavṛkṣa (#6860), Harināma-cintāmaṇi (#6447), Vraja-rīti-cintāmaṇi
+  (#4464), Stava-mālā (#6067). Algunos están escaneados con erratas: mirar cada uno antes.
+
 ### 0.27.0 (25-12-2026), la base de versos, los libros en PDF y más rapidez
 - Cómo va cada cosa: §5 (Versos, «El PDF y la frase que se busca», «Cómo se mantiene rápida»). Comandos nuevos: `verse_one`, `verse_steps`,
   `verse_comment`, `verse_works`, `work_verses`, `verses_typed`, `get_headings`.
 - No cambia el formato de los datos; la base de versos se rehace sola la primera vez (`MADE` 3). 124 pruebas de Rust + 11 «ignored», 160 de la interfaz.
-- Faltan en los datos: cantos XI y XII del Bhāgavatam. Unas pocas listas de primeras líneas todavía pasan por versos.
 
 ### 0.26.1 (25-12-2026), el mapa del Panorama
 - Qué lugar es cada punto: §5 (`placeCalled`, `WHERE` en `places.ts`). No cambia Rust ni el formato de los datos. 102 pruebas de Rust + 10 «ignored», 132 de la interfaz.

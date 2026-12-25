@@ -7,7 +7,7 @@ import type { T } from "../i18n";
 import { renderMarkdown } from "../markdown";
 import { letterSize } from "../reading";
 import { glosses } from "../synonyms";
-import { pageRef, Shelf, VerseKey, VersePlaceOf } from "../verseRefs";
+import { chapterOf, pageRef, Shelf, VerseKey, VersePlaceOf } from "../verseRefs";
 import { PageHead } from "./PageHead";
 import { verseCards } from "./useVerses";
 import { WordForWord } from "./VerseCard";
@@ -36,7 +36,7 @@ export function VersePage({ t, lang, at, shelf, fontSize, crumbs, onVerse, onOpe
   const key = JSON.stringify(at);
   useEffect(() => {
     let alive = true;
-    const read = "id" in at ? api.verseOne(at.id) : verseCards([at]).then((l) => l[0] ?? null);
+    const read = "id" in at ? api.verseOne(at.id, at.of) : verseCards([at]).then((l) => l[0] ?? null);
     read.then((x) => alive && setV(x), () => alive && setV(null));
     return () => void (alive = false);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,14 +46,15 @@ export function VersePage({ t, lang, at, shelf, fontSize, crumbs, onVerse, onOpe
   const [steps, setSteps] = useState<[VerseKey | null, VerseKey | null]>([null, null]);
   useEffect(() => {
     let alive = true;
-    if (place && !v?.work) setSteps([shelf?.next(place, -1) ?? null, shelf?.next(place, 1) ?? null]);
-    else if (v) api.verseSteps(v.id).then(([a, b]) => alive && setSteps([a && { id: a.id }, b && { id: b.id }]), () => {});
+    const of = v?.called ? chapterOf(v.called).work : (v?.work ?? undefined);
+    if (place && !of) setSteps([shelf?.next(place, -1) ?? null, shelf?.next(place, 1) ?? null]);
+    else if (v) api.verseSteps(v.id, of).then(([a, b]) => alive && setSteps([a && { id: a.id, of }, b && { id: b.id, of }]), () => {});
     return () => void (alive = false);
   }, [v, shelf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = (i: 0 | 1) => {
     const to = steps[i];
-    if (to) onVerse("id" in to ? { id: to.id } : { docId: to.docId, ordinal: to.ordinal });
+    if (to) onVerse("id" in to ? to : { docId: to.docId, ordinal: to.ordinal });
   };
   const stepBtns = (
     <>
@@ -85,7 +86,7 @@ export function VersePage({ t, lang, at, shelf, fontSize, crumbs, onVerse, onOpe
         actions={
           <>
             {v && (
-              <button className="btn ghost" title={t.vp.copy} onClick={() => onCopy([v.best, v.translation && plain(v.translation), v.reference && `(${pageRef(v.reference)})`].filter(Boolean).join("\n\n"))}>
+              <button className="btn ghost" title={t.vp.copy} onClick={() => onCopy([v.best, v.translation && plain(v.translation), (v.called ?? v.reference) && `(${pageRef((v.called ?? v.reference)!)})`].filter(Boolean).join("\n\n"))}>
                 <Copy size={15} />
               </button>
             )}
@@ -105,11 +106,15 @@ const plain = (md: string) => md.replace(/[*_]+/g, "").replace(/\s+/g, " ").trim
 function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc }: { t: T; lang: string; v: VerseHit; fontSize: number; onVerse: (v: VerseKey) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void }) {
   // the book, opened at the verse itself
   const open = (s: { doc_id: number; ordinal: number }) => onOpenDoc(s.doc_id, s.ordinal, [phraseTerm(v.best, 4)]);
+  // (as the work that is being read calls it)
+  const name = v.called ?? v.reference;
   const own = useMemo(() => {
-    if (!SANSKRIT.test(v.reference ?? "") && !isSanskrit(v.best)) return null;
-    const n = /(\d+(?:-\d+)?)$/.exec(v.reference ?? "")?.[1];
+    if (!SANSKRIT.test(name ?? "") && !isSanskrit(v.best)) return null;
+    const n = /(\d+(?:-\d+)?)$/.exec(name ?? "")?.[1];
     return devanagari(v.best, n);
-  }, [v]);
+  }, [v, name]);
+  const also = [...(v.called && v.reference && v.doc_id !== null && v.ordinal !== null ? [{ reference: v.reference, doc_id: v.doc_id, ordinal: v.ordinal }] : []), ...v.also];
+  const cited = v.cited.filter((c) => c !== v.called);
   const words = useMemo(() => glosses(v.synonyms ?? "", v.best), [v]);
   // the translations: the one of the language of the app first, whatever book it is from
   const [first, ...rest] = useMemo(() => {
@@ -128,7 +133,7 @@ function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc }: { t: T; lang: strin
     );
   return (
     <article className="verse-sheet" style={{ fontSize: letterSize(fontSize) }}>
-      <h1>{v.reference ? pageRef(v.reference) : t.vp.noRef}</h1>
+      <h1>{name ? pageRef(name) : t.vp.noRef}</h1>
       {own && (
         <div className="vp-deva" lang="sa" title={t.vp.note}>
           {own.map((l, i) => (
@@ -154,6 +159,7 @@ function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc }: { t: T; lang: strin
           <>
             <div className="vp-tr" dangerouslySetInnerHTML={{ __html: renderMarkdown(first.text) }} />
             {first.of && <p className="muted small">{t.versesTrOf(first.of)}</p>}
+            {v.group && first.text === v.translation && <p className="muted small">{t.versesGroup(pageRef(v.group))}</p>}
             {from(first.from)}
           </>
         ) : (
@@ -184,22 +190,22 @@ function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc }: { t: T; lang: strin
           {others.map((c, i) => c && <Comment key={i} t={t} c={c} onOpen={() => open(c.from)} />)}
         </section>
       )}
-      {(v.also.length > 0 || v.cited.length > 0 || v.places.length > 0) && (
+      {(also.length > 0 || cited.length > 0 || v.places.length > 0) && (
         <footer>
-          {v.also.length > 0 && (
+          {also.length > 0 && (
             <p>
               <span className="muted">{t.versesAlso}</span>
-              {v.also.map((a) => (
+              {also.map((a) => (
                 <button key={a.reference} className="link-btn small" onClick={() => onVerse({ docId: a.doc_id, ordinal: a.ordinal })}>
                   {pageRef(a.reference)}
                 </button>
               ))}
             </p>
           )}
-          {v.cited.length > 0 && (
+          {cited.length > 0 && (
             <p>
               <span className="muted">{t.vp.cited}</span>
-              <span>{v.cited.map(pageRef).join(" · ")}</span>
+              <span>{cited.map(pageRef).join(" · ")}</span>
             </p>
           )}
           {v.places.length > 0 && (

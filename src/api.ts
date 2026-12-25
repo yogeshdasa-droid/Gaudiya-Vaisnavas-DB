@@ -707,9 +707,9 @@ export const api = {
   /** the verses at these places of the books of verses: [text, part] */
   verseCards: (places: [number, number][]) => invoke<VerseHit[]>("verse_cards", { places }),
   /** a verse by its number in the index (null: it is not there any more) */
-  verseOne: (id: number) => invoke<VerseHit | null>("verse_one", { id }),
+  verseOne: (id: number, work?: string) => invoke<VerseHit | null>("verse_one", { id, work }),
   /** the verses before and after it, in its work */
-  verseSteps: (id: number) => invoke<[VerseStep | null, VerseStep | null]>("verse_steps", { id }),
+  verseSteps: (id: number, work?: string) => invoke<[VerseStep | null, VerseStep | null]>("verse_steps", { id, work }),
   /** what a book says about a verse, in its own words */
   verseComment: (c: VerseComment) => invoke<string>("verse_comment", { doc: c.from.doc_id, from: [c.from.ordinal, c.at], to: [c.ordinal_to, c.to] }),
   /** the works that are not among the books of verses, and are known from the texts (the Caitanya-bhāgavata…) */
@@ -1031,6 +1031,8 @@ export interface VerseHit {
   translation: string | null;
   /** the translation is of the same verse in this other book */
   translation_of: string | null;
+  /** the verses that the translation is of, when the book has one for several («SB 12.1.6-8») */
+  group: string | null;
   /** the text of the library it is taken from */
   translation_from: VerseSource | null;
   synonyms: string | null;

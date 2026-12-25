@@ -99,6 +99,9 @@
 .res-chips .pick {
   height: 28px;
 }
+.res-preparing {
+  margin: 8px 4px;
+}
 .res-page,
 .res-rec,
 .res-place {

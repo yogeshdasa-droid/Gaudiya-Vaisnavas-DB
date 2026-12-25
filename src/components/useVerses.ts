@@ -1,9 +1,9 @@
 // Looking for verses (25-12-2026): one way for the results of the search box, the page «Versos» and Enter. A reference opens
 // its verse or its chapter; words are looked for in the index of verses of the whole library (each one once, under the book
 // it comes from) and in the translations of the books of verses.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, DocListItem, searchIn, VerseHit } from "../api";
-import { maybeRef, readRef, Shelf, VersePlaceOf, VersesAt } from "../verseRefs";
+import { chapterOf, isWholeWork, maybeRef, readRef, Shelf, VersePlaceOf, VersesAt } from "../verseRefs";
 
 /** the collection of the books of verses (one section for each verse, with its reference as heading) */
 export const VERSES_DIR = "Versos";
@@ -31,15 +31,42 @@ export function useShelf(docs: DocListItem[]): Shelf | null {
 }
 
 let building: Promise<number> | null = null;
+/** it is being made and there was none before: what is looked for in the meantime does not find everything */
+let first = false;
+const told = new Set<() => void>();
+const tell = () => told.forEach((f) => f());
 /** the index of verses made again (some 20 seconds, without holding up the rest): how many it has */
-export const buildIndex = (): Promise<number> => (building ??= api.buildVerseIndex().then((r) => r.verses).finally(() => (building = null)));
+export function buildIndex(none = false): Promise<number> {
+  if (building) return building;
+  first = none;
+  building = api
+    .buildVerseIndex()
+    .then((r) => r.verses)
+    .finally(() => {
+      building = null;
+      first = false;
+      tell();
+    });
+  tell();
+  return building;
+}
+/** the index is being made for the first time (or after an update that makes it in another way) */
+export const usePreparing = () =>
+  useSyncExternalStore(
+    (f) => (told.add(f), () => void told.delete(f)),
+    () => first,
+  );
+/** none yet → built by itself, some seconds after the app starts: the first search already finds it made */
+export async function prepareVerses() {
+  if ((await api.verseIndexStatus()).verses === 0) await buildIndex(true);
+}
 let looked = false;
-/** once for the session, when words are looked for: not built, or out of date for more than a day → built by itself */
+/** once for the session, when verses are looked for: not built, or out of date for more than a day → built by itself */
 async function keepFresh() {
   if (looked) return;
   looked = true;
   const st = await api.verseIndexStatus();
-  if (st.verses === 0 || (st.stale && st.age_hours >= 24)) await buildIndex();
+  if (st.verses === 0 || (st.stale && st.age_hours >= 24)) await buildIndex(st.verses === 0);
 }
 
 export const verseCards = (places: VersePlaceOf[]): Promise<VerseHit[]> => (places.length ? api.verseCards(places.map((p) => [p.docId, p.ordinal])) : Promise.resolve([]));
@@ -59,27 +86,38 @@ export interface FoundVerses {
 }
 const NOTHING: FoundVerses = { list: [], page: null, isRef: false };
 
-/** the verse, or the chapter, of a reference: in the books of verses or, of any other work, in the index (null: it is none) */
+/** the verse, or the chapter, of a reference: in the books of verses or, of a work that is not whole there (the
+ *  Bhakti-rasāmṛta-sindhu has 40 of its verses in them, and hundreds in the other books), in the index. null: it is none. */
 export async function findRef(q: string, docs: DocListItem[]): Promise<FoundVerses | null> {
   const ref = readRef(q);
+  const inIndex = async (): Promise<FoundVerses | null> => {
+    const other = maybeRef(q) ? await api.versesTyped(q) : null;
+    if (!other) return null;
+    // (a chapter: «cb madhya 28», «brs 1.2»; one of the four parts of the Bhakti-rasāmṛta-sindhu, «brs 2», opens the work)
+    const typed = other.nums.join(".");
+    const inside = other.verses.map((v) => chapterOf(v.called ?? v.reference ?? "").chapter);
+    const chapter = inside.includes(typed);
+    const some = !chapter && inside.some((c) => c?.startsWith(`${typed}.`));
+    // (a verse that no book has: the page of its work, with those there are)
+    const page = chapter ? { of: other.work, chapter: typed } : some || !other.verses.length ? { of: other.work } : null;
+    return { list: other.verses, page, isRef: true };
+  };
+  const whole = ref !== null && isWholeWork(ref.work);
+  const other = whole ? null : await inIndex();
+  if (other?.list.length) return other;
   if (ref) {
     const shelf = await loadShelf(docs);
     const list = await verseCards(shelf.find(ref));
     const page = ref.verse === undefined ? shelf.page(ref) : null;
     if (list.length || page) return { list, page, isRef: true };
   }
-  const other = maybeRef(q) ? await api.versesTyped(q) : null;
-  if (!other) return ref && { ...NOTHING, isRef: true };
-  const chapter = other.nums.length === 1 && other.verses.some((v) => /\d\.\d/.test(v.reference ?? ""));
-  // (a verse that no book has: the page of its work, with those there are)
-  const page = chapter ? { of: other.work, chapter: String(other.nums[0]) } : other.verses.length ? null : { of: other.work };
-  return { list: other.verses, page, isRef: true };
+  return other ?? (whole ? await inIndex() : null) ?? (ref && { ...NOTHING, isRef: true });
 }
 
 async function look(q: string, docs: DocListItem[]): Promise<FoundVerses> {
+  keepFresh().catch(() => {});
   const ref = await findRef(q, docs);
   if (ref) return ref;
-  keepFresh().catch(() => {});
   const [index, inBooks] = await Promise.all([api.searchVerseIndex(q, MAX).catch(() => []), searchIn(q, VERSES_DIR, MAX)]);
   // what the index has not given: words of a translation, or a verse too short for it
   const seen = new Set(index.flatMap((v) => [`${v.doc_id}:${v.ordinal}`, ...v.also.map((a) => `${a.doc_id}:${a.ordinal}`)]));
@@ -88,9 +126,11 @@ async function look(q: string, docs: DocListItem[]): Promise<FoundVerses> {
   return { list: [...index, ...rest.filter((v) => !v.id || !ids.has(v.id))], page: null, isRef: false };
 }
 
-/** the verses of what is typed, a little after the typing stops. While they are looked for, the ones before are not shown. */
-export function useVerses(query: string, docs: DocListItem[]): FoundVerses & { busy: boolean } {
+/** the verses of what is typed, a little after the typing stops. While they are looked for, the ones before are not shown.
+ *  `preparing`: the index is still being made; when it is ready they are looked for again. */
+export function useVerses(query: string, docs: DocListItem[]): FoundVerses & { busy: boolean; preparing: boolean } {
   const q = query.trim();
+  const preparing = usePreparing();
   const [found, setFound] = useState<FoundVerses & { of: string }>({ ...NOTHING, of: "" });
   const turn = useRef(0);
   useEffect(() => {
@@ -102,7 +142,7 @@ export function useVerses(query: string, docs: DocListItem[]): FoundVerses & { b
         .then((r) => n === turn.current && setFound({ ...r, of: q }));
     }, 250);
     return () => window.clearTimeout(h);
-  }, [q, docs]);
+  }, [q, docs, preparing]);
   const now = q.length >= 2 && found.of === q;
-  return { ...(now ? found : NOTHING), busy: q.length >= 2 && !now };
+  return { ...(now ? found : NOTHING), busy: q.length >= 2 && !now, preparing: preparing && q.length >= 2 };
 }

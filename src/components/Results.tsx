@@ -38,7 +38,7 @@ interface Props {
   tab: ResultTab | null;
   onTab: (k: ResultTab) => void;
   query: string;
-  verses: FoundVerses & { busy: boolean };
+  verses: FoundVerses & { busy: boolean; preparing: boolean };
   places: Place[];
   onVerse: (v: VerseKey) => void;
   /** a chapter or a canto of «Versos» */
@@ -431,10 +431,11 @@ export function Results(p: Props) {
         {result && !result.error && !loading && !verses.busy && (texts ? hits.length === 0 : !count[tab]) && (!mixed || (!persons.length && nothing && !count.places && !audios.length && !videos.length)) && (tab !== "talks" || (!audios.length && !videos.length)) && (tab !== "verses" || nothing) && (
           <div className="empty-state small">
             <SearchX size={34} />
-            <p>{tab === "verses" ? t.versesNothing : t.noResults}</p>
+            <p>{tab === "verses" ? (verses.preparing ? t.versesNotYet : t.versesNothing) : t.noResults}</p>
             <p className="muted small">{tab === "verses" ? t.versesHelp2 : t.noResultsHint}</p>
           </div>
         )}
+        {(mixed || tab === "verses") && verses.preparing && <p className="muted small res-preparing">{t.versesPreparing}</p>}
         {mixed && (
           <div className="res-some">
             {/* a reference typed: its verse, first of all */}

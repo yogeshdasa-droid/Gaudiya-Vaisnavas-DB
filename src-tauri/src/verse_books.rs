@@ -1,8 +1,10 @@
 //! The books that say which verse each one is: the Bhāgavatam and the Gītā with their purports («### SB 3.3.1»), the
 //! Caitanya-bhāgavata («CB Ādi khaṇḍa 1.1 · TEXT 1 · …») and the Caitanya-caritāmṛta, that has no numbers but gives the
-//! word for word of each verse (it is known by the verse itself). What they say goes on from a part of the text to the
+//! word for word of each verse (it is known by the verse itself). The Bhakti-rasāmṛta-sindhu has its own reader
+//! (verse_brs.rs). What they say goes on from a part of the text to the
 //! next one, so they are read as a whole.
 
+use crate::verse_brs;
 use crate::verse_index::letters;
 use regex::Regex;
 use std::collections::HashMap;
@@ -30,7 +32,7 @@ static ENGLISH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:the|of|
 static PURPORT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\*?\*?(?:Purport|PURPORT|COMMENTARY|Commentary)\b\*?\*?[.:]?\*?\*?\s*").unwrap());
 
 /// the paragraphs of a text: [from, to)
-fn paragraphs(s: &str, from: usize) -> Vec<(usize, usize)> {
+pub fn paragraphs(s: &str, from: usize) -> Vec<(usize, usize)> {
     let mut out = vec![];
     let mut at = 0;
     for p in s.split("\n\n") {
@@ -79,7 +81,8 @@ const WHOLE: usize = 20;
 pub fn read<S: AsRef<str>>(title: &str, secs: &[(i64, S)], seeds: &HashMap<String, String>) -> Vec<Block> {
     let named = secs.iter().map(|s| LABEL.find_iter(s.1.as_ref()).count()).sum::<usize>() >= WHOLE;
     let glossed = !named && letters(title).contains("caitanyacaritam");
-    if !named && !glossed {
+    let numbered = !named && verse_brs::is_it(title);
+    if !named && !glossed && !numbered {
         return vec![];
     }
     let mut all = String::new();
@@ -106,6 +109,9 @@ pub fn read<S: AsRef<str>>(title: &str, secs: &[(i64, S)], seeds: &HashMap<Strin
             (from, from + t.len())
         })
     };
+    if numbered {
+        return verse_brs::blocks(&all, &spot, &end);
+    }
     if glossed {
         return by_their_gloss(&all, seeds, &spot, &end, &trimmed);
     }
@@ -131,7 +137,7 @@ pub fn read<S: AsRef<str>>(title: &str, secs: &[(i64, S)], seeds: &HashMap<Strin
 
 /// A line that is not of the verse: with words of English in it, or beginning as a sentence does (the verses of these
 /// books are in small letters).
-fn in_english(s: &str) -> bool {
+pub fn in_english(s: &str) -> bool {
     let words = s.split_whitespace().count();
     let n = ENGLISH.find_iter(s).count();
     let sentence = s.chars().find(|c| c.is_alphabetic()).is_some_and(char::is_uppercase) && words >= 4;

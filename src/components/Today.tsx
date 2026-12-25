@@ -9,7 +9,7 @@ import { plainText } from "../markdown";
 import { placesOfPerson } from "../places";
 import type { Term } from "../fold";
 import type { VerseKey } from "../verseRefs";
-import { inTheirs } from "./useVerses";
+import { inTheirs, usePreparing } from "./useVerses";
 import { useAudioData } from "../audioData";
 import { formatLecDate } from "./Anthology";
 import { coverHidden, NoPhoto } from "./Logo";
@@ -74,14 +74,21 @@ export function Today({ t, lang, persons, places, docs, reload, onPerson, onPlac
 
   const [person, setPerson] = useState<Person | null>(null);
   const [verse, setVerse] = useState<{ verse: VerseHit; theirs: boolean } | null>(null);
+  // (the base of verses may still be on its way: when it is ready, the verse comes)
+  const preparing = usePreparing();
   useEffect(() => {
     setPerson((p) => (p?.id === id ? p : null));
     if (id === null) return;
     let alive = true;
     api.getPerson(id).then((p) => alive && setPerson(p), () => {});
-    api.verseOfDay(id, today()).then((v) => alive && setVerse(v), () => {});
     return () => void (alive = false);
   }, [id, reload]);
+  useEffect(() => {
+    if (id === null || preparing) return;
+    let alive = true;
+    api.verseOfDay(id, today()).then((v) => alive && setVerse(v), () => {});
+    return () => void (alive = false);
+  }, [id, reload, preparing]);
 
   // their talks: a moment later, so as not to hold up the first screen
   const links = useAudioData();

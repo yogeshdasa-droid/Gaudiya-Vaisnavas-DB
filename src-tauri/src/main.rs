@@ -25,9 +25,11 @@ mod store;
 mod text;
 mod tiles;
 mod verse_books;
+mod verse_brs;
 mod verse_cites;
 mod verse_index;
 mod verse_read;
+mod verse_tidy;
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -624,10 +626,10 @@ async fn verse_cards(state: State<'_, AppState>, places: Vec<(i64, i64)>) -> Cmd
     state.read(|c| verse_index::at(c, &places).map_err(err))
 }
 
-/// A verse by its number in the index (its own page).
+/// A verse by its number in the index (its own page); `work`: read as one of that work.
 #[tauri::command]
-async fn verse_one(state: State<'_, AppState>, id: i64) -> CmdResult<Option<verse_index::VerseHit>> {
-    state.read(|c| verse_index::one(c, id).map_err(err))
+async fn verse_one(state: State<'_, AppState>, id: i64, work: Option<String>) -> CmdResult<Option<verse_index::VerseHit>> {
+    state.read(|c| verse_index::one_in(c, id, work.as_deref()).map_err(err))
 }
 
 /// What a book says about a verse: from a place of the text to another ([part, letter]).
@@ -638,8 +640,8 @@ async fn verse_comment(state: State<'_, AppState>, doc: i64, from: (i64, i64), t
 
 /// The verses before and after one of the index, in its work.
 #[tauri::command]
-async fn verse_steps(state: State<'_, AppState>, id: i64) -> CmdResult<(Option<verse_index::VerseStep>, Option<verse_index::VerseStep>)> {
-    state.read(|c| verse_index::steps(c, id).map_err(err))
+async fn verse_steps(state: State<'_, AppState>, id: i64, work: Option<String>) -> CmdResult<(Option<verse_index::VerseStep>, Option<verse_index::VerseStep>)> {
+    state.read(|c| verse_index::steps_in(c, id, work.as_deref()).map_err(err))
 }
 
 /// The works whose verses are known from the texts that quote them, or from the book itself (the Caitanya-bhāgavata…).

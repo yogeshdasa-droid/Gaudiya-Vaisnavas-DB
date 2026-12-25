@@ -126,6 +126,56 @@ const WORKS: &[(&str, &str)] = &[
     ("gitamahatmya", "Gītā-māhātmya"),
     ("srimadbhagavat", "SB"),
     ("shrimadbhagavat", "SB"),
+    // (25-12-2026: the works that some book quotes with their number)
+    ("krsnahnikakaumudi", "Kṛṣṇāhnika-kaumudī"),
+    ("sangitamadhava", "Saṅgīta-mādhava"),
+    ("alankarakaustubha", "Alaṅkāra-kaustubha"),
+    ("vrajavilasastava", "Vraja-vilāsa-stava"),
+    ("utkalikavallari", "Utkalikā-vallarī"),
+    ("haribhaktikalpalatika", "Hari-bhakti-kalpa-latikā"),
+    ("krsnamrtamaharnava", "Kṛṣṇāmṛta-mahārṇava"),
+    ("danakelicintamani", "Dāna-keli-cintāmaṇi"),
+    ("navadvipadhamamahatmya", "Navadvīpa-dhāma-māhātmya"),
+    ("naradapurana", "Nāradīya Purāṇa"),
+    ("nrsimhapurana", "Nṛsiṁha Purāṇa"),
+    ("markandeyapurana", "Mārkaṇḍeya Purāṇa"),
+    ("kenaupanisad", "Kena Upaniṣad"),
+    ("manusmrti", "Manu-saṁhitā"),
+    ("prapannajivanamrta", "Prapanna-jīvanāmṛta"),
+    ("sahityadarpana", "Sāhitya-darpaṇa"),
+    ("bhaktiratnakara", "Bhakti-ratnākara"),
+    ("govindavirudavali", "Govinda-virudāvalī"),
+    ("madhurastaka", "Madhurāṣṭaka"),
+    ("madhavamahotsava", "Mādhava-mahotsava"),
+    ("prameyaratnavali", "Prameya-ratnāvalī"),
+    ("premavivarta", "Prema-vivarta"),
+    ("anandavrndavanacampu", "Ānanda-vṛndāvana-campū"),
+    ("gopalacampu", "Gopāla-campū"),
+    ("svaniyamadasaka", "Sva-niyama-daśaka"),
+    ("svasankalpaprakasa", "Sva-saṅkalpa-prakāśa-stotra"),
+    ("radhakrpakataksa", "Rādhā-kṛpā-kaṭākṣa-stava-rāja"),
+    ("govindadamodarastotra", "Govinda-dāmodara-stotra"),
+    ("visakhanandadastotra", "Viśākhānandada-stotra"),
+    ("visakhanandabhidastotra", "Viśākhānandada-stotra"),
+    ("catupuspanjali", "Cāṭu-puṣpāñjali"),
+    ("mukundamuktavali", "Mukunda-muktāvalī"),
+    ("lalitastaka", "Lalitāṣṭaka"),
+    ("radhikastaka", "Rādhikāṣṭaka"),
+    ("yamunastaka", "Yamunāṣṭaka"),
+    ("amnayasutra", "Āmnāya-sūtra"),
+    ("kramadipika", "Krama-dīpikā"),
+    ("sadhanadipika", "Sādhana-dīpikā"),
+    ("yogasutra", "Yoga-sūtra"),
+    ("naradabhaktisutra", "Nārada-bhakti-sūtra"),
+    ("harinamamrta", "Hari-nāmāmṛta-vyākaraṇa"),
+];
+
+/// What the name of a work has (and «Lord Kṛṣṇa 14», «Rādhā 4», «Bhaktivinoda Ṭhākura 6» have not).
+const OF_A_WORK: &[&str] = &[
+    "purana", "upanisad", "sutra", "stotra", "stava", "astaka", "samhita", "tantra", "campu", "mala", "dipika", "candrika", "kaumudi", "sandarbha", "bhasya", "gita", "carita",
+    "vilasa", "ratna", "mahatmya", "latika", "cintamani", "parva", "kavya", "khanda", "sataka", "dasaka", "rahasya", "paddhati", "prakarana", "taru", "lahari", "vijnapti", "tattva",
+    "smrti", "yamala", "agama", "veda", "nataka", "kaustubha", "darpana", "vivarta", "mahotsava", "pranama", "avali", "kalpa", "amrta", "sindhu", "tika", "panjika", "vyakarana",
+    "brahmana", "tapani", "siksa", "bheda", "tosani", "varsini", "bodhini", "samputa", "sangraha", "mudgara", "sambhava", "vedanta", "siddhanta",
 ];
 
 /// The abbreviations: a word that is only that.
@@ -144,7 +194,36 @@ fn known(name: &str) -> Option<&'static str> {
         return Some(shown);
     }
     let mut words = name.split(|c: char| !(c.is_alphabetic() || c == '\u{301}')).filter(|w| !w.is_empty()).map(letters);
-    words.find_map(|w| SHORT.iter().find(|(key, _)| *key == w).map(|(_, shown)| *shown))
+    // («B.R.S.»)
+    let short = |w: &str| SHORT.iter().find(|(key, _)| *key == w).map(|(_, shown)| *shown);
+    short(&l).or_else(|| words.find_map(|w| short(&w))).or_else(|| misspelt(&l))
+}
+
+/// «Viṣṇu Purānṇa», «Bhakti-rasāmṛta-sindu», «El Hari-bhakti-vilsa»: a work whose name has a letter or two wrong.
+fn misspelt(l: &str) -> Option<&'static str> {
+    if !(9..60).contains(&l.len()) {
+        return None;
+    }
+    let l = l.as_bytes();
+    let mut best: Option<(usize, &'static str)> = None;
+    for (key, shown) in WORKS.iter().filter(|(key, _)| key.len() >= 10 && key.len() <= l.len() + 2) {
+        let most = if key.len() >= 16 { 2 } else { 1 };
+        // (letters that change from the name to some piece of what is written)
+        let mut row = vec![0usize; l.len() + 1];
+        for (i, a) in key.bytes().enumerate() {
+            let mut before = row[0];
+            row[0] = i + 1;
+            for (j, b) in l.iter().enumerate() {
+                let here = (before + usize::from(a != *b)).min(row[j] + 1).min(row[j + 1] + 1);
+                before = std::mem::replace(&mut row[j + 1], here);
+            }
+        }
+        let wrong = row.into_iter().min().unwrap_or(9);
+        if wrong <= most && best.is_none_or(|b| wrong < b.0) {
+            best = Some((wrong, shown));
+        }
+    }
+    best.map(|b| b.1)
 }
 
 /// Whether it is one of the works known by name, and not some words that looked like one.
@@ -205,6 +284,9 @@ pub fn read(raw: &str) -> Option<Cite> {
     if nums.is_empty() || year || no || l.len() < 7 || words.len() > 6 || name.chars().count() > 60 || !(name.contains('-') || words.len() > 1) || !name.chars().all(|c| c.is_alphabetic() || " -’'.,\u{301}\u{303}".contains(c)) || !name.chars().any(|c| !c.is_ascii() || c == '-') {
         return None;
     }
+    if !OF_A_WORK.iter().any(|w| l.contains(w)) {
+        return None;
+    }
     if !words.iter().all(|w| w.chars().next().is_some_and(|c| c.is_uppercase()) || matches!(*w, "of" | "the" | "de" | "la")) {
         return None;
     }
@@ -252,6 +334,27 @@ mod tests {
 
     fn shown(s: &str) -> Option<String> {
         read(s).map(|c| c.shown())
+    }
+
+    #[test]
+    fn a_work_with_a_letter_or_two_wrong() {
+        for (raw, want) in [
+            ("Viṣṇu Purānṇa 3.8.9", Some("Viṣṇu Purāṇa 3.8.9")),
+            ("Bhakti-rasāmṛta-sindu 1.2.234", Some("BRS 1.2.234")),
+            ("El Hari-bhakti-vilsa 11.4", Some("HBV 11.4")),
+            ("Alaṁkāra-Kaustubha 5.2", Some("Alaṅkāra-kaustubha 5.2")),
+            ("Śrīmad-Bhgavatam 10.14.8", Some("SB 10.14.8")),
+            ("B.R.S. 1.2.234", Some("BRS 1.2.234")),
+            // other works, that look like it
+            ("Nārada Purāṇa 1.41", Some("Nāradīya Purāṇa 1.41")),
+            ("Ādi Purāṇa 3.2", Some("Ādi Purāṇa 3.2")),
+            ("Agni Purāṇa 3.2", Some("Agni Purāṇa 3.2")),
+            // somebody, or a place
+            ("Lord Kṛṣṇa 14", None),
+            ("Bhaktivinoda Ṭhākura 6", None),
+        ] {
+            assert_eq!(shown(raw).as_deref(), want, "{raw}");
+        }
     }
 
     #[test]

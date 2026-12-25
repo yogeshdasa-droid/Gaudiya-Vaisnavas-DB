@@ -5,7 +5,7 @@ import type { T } from "../i18n";
 import { renderMarkdown, verseHtml } from "../markdown";
 import { usePersisted } from "../persisted";
 import { glosses } from "../synonyms";
-import { pageRef, VerseKey } from "../verseRefs";
+import { keyOf, pageRef, VerseKey } from "../verseRefs";
 
 /** «tataḥ — thereafter; saḥ — the Lord» */
 export const WordForWord = ({ words, className }: { words: [string, string][]; className: string }) => (
@@ -39,12 +39,13 @@ export function VerseCard({ t, v, compact, brief, short, on, onVerse, onOpenDoc 
 }) {
   // the word for word, in sight from the start; folded in one verse, the ones that come after are folded too
   const [words, setWords] = usePersisted("verseWords", true);
-  const at: VerseKey | null = v.doc_id !== null && v.ordinal !== null ? { docId: v.doc_id, ordinal: v.ordinal } : v.id ? { id: v.id } : null;
+  const at = keyOf(v);
   const verse = <div className="reader-body" dangerouslySetInnerHTML={{ __html: verseHtml([v.called, v.reference].filter((r) => r !== null).map(pageRef).join(" · "), v.best) }} />;
   const translation = v.translation && (
     <div className="verse-tr">
       <div className="reader-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(v.translation) }} />
       {v.translation_of && !brief && !short && <p className="muted small">{t.versesTrOf(v.translation_of)}</p>}
+      {v.group && !brief && <p className="muted small">{t.versesGroup(pageRef(v.group))}</p>}
       {v.translation_from && !brief && !short && (
         <p className="muted small">
           {t.vp.from} «{v.translation_from.title}»

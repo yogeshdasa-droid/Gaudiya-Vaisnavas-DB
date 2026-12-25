@@ -93,8 +93,16 @@ export interface VersePlaceOf {
   ordinal: number;
 }
 /** a verse: its place in the books of verses or, if it is in none of them, its number in the index of verses */
-export type VerseKey = VersePlaceOf | { id: number };
+export type VerseKey = VersePlaceOf | { id: number; /** read as one of this work, that has it with its own number («BRS») */ of?: string };
 /** what «Versos» shows: a work, a canto or a chapter of the books of verses; a verse; or a work known by the other books */
+/** the page of a verse: read as one of the work that was asked for, if it has there another name; from its book, if it is one of verses */
+export function keyOf(v: { id: number; called: string | null; doc_id: number | null; ordinal: number | null }): VerseKey | null {
+  if (v.called) return { id: v.id, of: chapterOf(v.called).work };
+  if (v.doc_id !== null && v.ordinal !== null) return { docId: v.doc_id, ordinal: v.ordinal };
+  return v.id ? { id: v.id } : null;
+}
+/** the works that are whole in the books of verses (WHOLE_WORKS in verse_index.rs) */
+export const isWholeWork = (work: WorkId) => ["SB", "BG", "CC", "NOI", "ISO", "SIKS"].includes(work);
 export type VersesAt = ShelfAt | { one: VerseKey } | { of: string; chapter?: string };
 export const sameVerses = (a?: VersesAt, b?: VersesAt): boolean => {
   const key = (x?: VersesAt) => (!x ? "" : "one" in x ? JSON.stringify(x.one) : "of" in x ? `${x.of}|${x.chapter ?? ""}` : `${x.work}|${x.part}|${x.chapter ?? ""}`);
@@ -153,8 +161,28 @@ export function workName(work: string): string {
 }
 /** how the index of verses calls a work of «Versos»: «BRS», «Hari-bhakti-vilāsa» → «HBV» */
 export const indexName = (name: string): string => Object.keys(NAMES).find((k) => NAMES[k] === name) ?? name;
-/** the first number of a reference: a chapter, and in the Bhakti-rasāmṛta-sindhu one of its four parts */
-export const chapterName = (work: string, n: string, chapter: (n: number) => string): string => (work === "BRS" && VIBHAGAS[Number(n) - 1] ? `${VIBHAGAS[Number(n) - 1]}-vibhāga` : Number(n) ? chapter(Number(n)) : n);
+/** the waves (laharī) of the four parts of the Bhakti-rasāmṛta-sindhu */
+const LAHARIS = [
+  ["Sāmānya-bhakti", "Sādhana-bhakti", "Bhāva-bhakti", "Prema-bhakti"],
+  ["Vibhāva", "Anubhāva", "Sāttvika-bhāva", "Vyabhicāri-bhāva", "Sthāyi-bhāva"],
+  ["Śānta-rasa", "Prīta-rasa", "Preyo-rasa", "Vatsala-rasa", "Madhura-rasa"],
+  ["Hāsya-rasa", "Adbhuta-rasa", "Vīra-rasa", "Karuṇa-rasa", "Raudra-rasa", "Bhayānaka-rasa", "Bībhatsa-rasa", "Maitrī-vaira-sthiti", "Rasābhāsa"],
+];
+/** the chapter of a reference: «Capítulo 8»; in the Bhakti-rasāmṛta-sindhu its part and its wave, «1.2» → «Pūrva-vibhāga · Sādhana-bhakti» */
+export function chapterName(work: string, n: string, chapter: (n: number) => string): string {
+  if (work === "BRS") {
+    const [part, wave] = n.split(".").map(Number);
+    if (VIBHAGAS[part - 1]) return [`${VIBHAGAS[part - 1]}-vibhāga`, LAHARIS[part - 1][wave - 1]].filter(Boolean).join(" · ");
+  }
+  return Number(n) ? chapter(Number(n)) : n;
+}
+/** the work and the chapter of a reference of the index: «BRS 1.2.234» → BRS and «1.2», «CB Madhya 28.200» → CB Madhya and «28» */
+export function chapterOf(reference: string): { work: string; chapter?: string } {
+  const m = /^(.*?)\s*(\d[\d.]*)?(?:-\d+)?$/.exec(reference);
+  const work = m?.[1] ?? "";
+  const nums = m?.[2]?.split(".") ?? [];
+  return { work, chapter: nums.length < 2 ? undefined : work === "BRS" && nums.length > 2 ? nums.slice(0, 2).join(".") : nums[0] };
+}
 /** the title of the page of a verse: «ŚB 3.3.1», «Caitanya-bhāgavata Madhya 28.200» */
 export function pageRef(reference: string): string {
   if (reference.startsWith("SB ")) return `Ś${reference.slice(1)}`;

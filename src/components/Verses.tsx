@@ -7,7 +7,7 @@ import { VersePage } from "./VersePage";
 import { buildIndex, inTheirs, useShelf, VERSES_DIR, verseCards } from "./useVerses";
 import { api, DocListItem, VerseHit, VerseWork } from "../api";
 import { T } from "../i18n";
-import { chapterName, indexName, Shelf, ShelfAt, ShelfChapter, ShelfPart, shortRef, titleOf, VerseKey, VersesAt, workName, workOf } from "../verseRefs";
+import { chapterName, chapterOf, indexName, Shelf, ShelfAt, ShelfChapter, ShelfPart, shortRef, titleOf, VerseKey, VersesAt, workName, workOf } from "../verseRefs";
 
 /** the chapter of the verses that are said to be of a work, and not where in it */
 const NO_NUMBER = "–";
@@ -38,10 +38,10 @@ export function Verses({ t, lang, docs, at, fontSize, onAt, onOpenDoc, onFind, o
   const [indexN, setIndexN] = useState<number | null>(null);
   // the library changed after the index was built (a text was added or edited)
   const [stale, setStale] = useState(false);
-  const build = async () => {
+  const build = async (none = false) => {
     setIndexing(true);
     try {
-      setIndexN(await buildIndex());
+      setIndexN(await buildIndex(none));
       setStale(false);
     } finally {
       setIndexing(false);
@@ -53,7 +53,7 @@ export function Verses({ t, lang, docs, at, fontSize, onAt, onOpenDoc, onFind, o
       .verseIndexStatus()
       .then((st) => {
         if (st.verses > 0) setIndexN(st.verses);
-        if (st.verses === 0 || (st.stale && st.age_hours >= 24)) build();
+        if (st.verses === 0 || (st.stale && st.age_hours >= 24)) build(st.verses === 0);
         else setStale(st.stale);
       })
       .catch(() => setIndexN(0));
@@ -72,12 +72,10 @@ export function Verses({ t, lang, docs, at, fontSize, onAt, onOpenDoc, onFind, o
   /** the way to a verse: by its chapter in the books of verses, or by its work */
   const wayTo = (v: VerseHit | null) => {
     if (!v) return t.verses;
-    const on = !v.work && v.doc_id !== null && v.ordinal !== null ? shelf?.at({ docId: v.doc_id, ordinal: v.ordinal }) : undefined;
+    const on = !v.called && !v.work && v.doc_id !== null && v.ordinal !== null ? shelf?.at({ docId: v.doc_id, ordinal: v.ordinal }) : undefined;
     if (on) return <Crumbs t={t} at={on} verse={v.reference ?? ""} onAt={onAt} />;
-    const m = /^(.*?)\s*(\d[\d.]*)?(?:-\d+)?$/.exec(v.reference ?? "");
-    const work = v.work ?? m?.[1] ?? "";
-    const chapter = m?.[2]?.includes(".") ? m[2].split(".")[0] : undefined;
-    return <OtherCrumbs t={t} of={work} chapter={chapter} link onAt={onAt} />;
+    const { work, chapter } = chapterOf(v.called ?? v.reference ?? "");
+    return <OtherCrumbs t={t} of={v.called ? work : (v.work ?? work)} chapter={chapter} link onAt={onAt} />;
   };
   return (
     <div className="verses-page" ref={box}>
@@ -107,7 +105,7 @@ export function Verses({ t, lang, docs, at, fontSize, onAt, onOpenDoc, onFind, o
         (stale || !at) && (
           <p className="muted small verses-reindex">
             {stale ? t.versesStale : t.versesIndexed(indexN.toLocaleString(lang))}{" "}
-            <button className="link-btn small" onClick={build}>
+            <button className="link-btn small" onClick={() => build()}>
               {stale ? t.versesUpdate : t.versesReindex}
             </button>
           </p>
@@ -131,11 +129,12 @@ function Landing({ t, shelf, loose, ready, onAt, onOpenDoc }: { t: T; shelf: She
     api.verseWorks().then((w) => alive && setOthers(w), () => {});
     return () => void (alive = false);
   }, [ready]);
-  // the Caitanya-bhāgavata, that is whole, by its three parts; the rest, one after another
+  // the Caitanya-bhāgavata, that is whole, by its three parts; the Bhakti-rasāmṛta-sindhu, by its chapters; the rest, one after another
   const cb = ["CB Ādi", "CB Madhya", "CB Antya"].flatMap((w) => others.find((o) => o.work === w) ?? []);
   // (the works that «Versos» has only some verses of are there with those of the other books)
-  const quoted = others.filter((o) => !o.work.startsWith("CB "));
-  const onShelf = shelf.works.filter((w) => !quoted.some((o) => o.work === indexName(w.name)));
+  const brs = others.find((o) => o.work === "BRS" && o.chapters.length > 1);
+  const quoted = others.filter((o) => !o.work.startsWith("CB ") && o !== brs);
+  const onShelf = shelf.works.filter((w) => !others.some((o) => o.work === indexName(w.name)));
   const small = onShelf.filter((w) => w.parts.length === 1 && isWhole(w.parts[0]));
   return (
     <div className="verses-help">
@@ -174,6 +173,23 @@ function Landing({ t, shelf, loose, ready, onAt, onOpenDoc }: { t: T; shelf: She
                 {workName(w.work).split(" · ")[1]}
               </button>
             ))}
+          </span>
+        </div>
+      )}
+      {brs && (
+        <div className="verse-work">
+          <strong>
+            {workName(brs.work)}
+            <em>{t.versesN(brs.verses)}</em>
+          </strong>
+          <span>
+            {brs.chapters
+              .filter(([c]) => c)
+              .map(([c, n]) => (
+                <button key={c} className="pick" title={`${chapterName(brs.work, c, t.versesChapter)}\n${t.versesN(n)}`} onClick={() => onAt({ of: brs.work, chapter: c })}>
+                  {c}
+                </button>
+              ))}
           </span>
         </div>
       )}

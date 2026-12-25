@@ -8,7 +8,7 @@
 //! cut-off lines) are grouped by long shared pieces of their folded letters.
 
 use crate::verse_books::{self, Block, Spot};
-use crate::verse_cites;
+use crate::{verse_cites, verse_tidy};
 use crate::verse_read::{self, Reader};
 use regex::Regex;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -66,11 +66,13 @@ struct Entry {
     sure: u8,
     places: HashSet<(i64, i64)>,
     notes: Vec<Note>,
+    /// what the books that name each of their verses call it («BRS 1.2.234», which is CC Madhya 17.136)
+    named: Vec<String>,
 }
 
 impl Entry {
     fn new(best: String, reference: Option<String>, sure: u8) -> Self {
-        Entry { best, reference, sure, places: HashSet::new(), notes: vec![] }
+        Entry { best, reference, sure, places: HashSet::new(), notes: vec![], named: vec![] }
     }
     /// (a verse that is everywhere: the notes of a few dozens of texts are enough)
     fn note(&mut self, n: Note) {
@@ -156,7 +158,7 @@ fn same_verse(a: &str, b: &str) -> bool {
 }
 
 /// how the index is made: another number when it changes, and the one made before is made again
-const MADE: &str = "3";
+const MADE: &str = "4";
 
 #[derive(Default)]
 struct Out {
@@ -332,7 +334,8 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                 }
                 continue;
             };
-            let f = letters(verse);
+            // (a book with no signs writes «krshna», and the others «kṛṣṇa»)
+            let f = if dia_count(verse) == 0 { letters(verse).replace("sh", "s") } else { letters(verse) };
             if f.len() < 24 {
                 continue;
             }
@@ -342,6 +345,9 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                 if dia_count(verse) >= dia_count(&e.best) {
                     e.best = verse.clone();
                 }
+            }
+            if e.reference.as_ref() != Some(&b.reference) && !e.named.contains(&b.reference) {
+                e.named.push(b.reference.clone());
             }
             let place = (d.doc, b.at.0);
             e.places.insert(place);
@@ -378,6 +384,8 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         }
     }
 
+    // (the contents pages, the word for word of a verse of the page before, the first lines of an index…)
+    by_f.retain(|_, e| e.reference.is_some() || !e.notes.is_empty() || !verse_tidy::is_none(&e.best, e.places.iter().map(|p| p.0).collect::<HashSet<_>>().len()));
     clock("the texts");
     // 3. the spellings of the same verse, together. A verse of the books of verses with the others that are the same one;
     // then, what quotes it: a piece of it, or a text with several verses in a row, which goes with each of them (joined
@@ -492,12 +500,21 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         }
         let docs = places.iter().map(|p| p.0).collect::<HashSet<_>>().len();
         let mut refs: Vec<(&String, usize)> = members.iter().filter_map(|&m| items[m].1.reference.as_ref().map(|r| (r, m))).collect();
-        refs.sort_by_cached_key(|r| origin(r.0));
+        // (the one of «Versos» before that of a book that quotes it, or is quoted there: that one is said too)
+        // (and of the editions of a book, the one with all its syllables and its signs)
+        refs.sort_by_cached_key(|r| {
+            let e = &items[r.1].1;
+            (e.sure == 1, origin(r.0), e.sure == 1 && !in_metre(&e.best), std::cmp::Reverse(if e.sure == 1 { dia_count(&e.best) } else { 0 }))
+        });
+        let mut named: Vec<String> = members.iter().map(|&m| &items[m].1).flat_map(|e| e.named.iter().chain(e.reference.iter().filter(|_| e.sure == 1))).cloned().collect();
+        named.sort_by_cached_key(|r| origin(r));
+        named.dedup();
         let (best, reference, sure) = if let Some((rf, m)) = refs.first() {
             let e = &items[*m].1;
             // (a book whose letters have lost their signs: the verse as another text writes it)
             let signs = |s: &str| dia_count(s) * 100 / letters(s).len().max(1);
             let own = &items[*m].0;
+            let whole = in_metre(&e.best);
             let better = (e.sure == 1)
                 .then(|| {
                     let l = members.iter().chain(&quotes).filter(|&&o| o != *m && items[o].1.sure != 1 && same_verse(&items[o].0, own));
@@ -505,10 +522,19 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                     let l = l.filter(|&&o| items[o].0.len().abs_diff(own.len()) * 10 < own.len() && items[o].0.get(..6) == own.get(..6));
                     // (…as most texts write it: with the signs that it lacks, or without the slips that it has)
                     let texts = |x: &Entry| x.places.iter().map(|p| p.0).collect::<HashSet<_>>().len();
-                    let l = l.map(|&o| &items[o].1).filter(|x| signs(&x.best) > signs(&e.best) + 3 || (texts(x) >= 3 && signs(&x.best) + 3 >= signs(&e.best)));
+                    let l = l.map(|&o| &items[o].1).filter(|x| signs(&x.best) > signs(&e.best) + 3 || (texts(x) >= 3 || !whole && in_metre(&x.best)) && signs(&x.best) + 3 >= signs(&e.best));
                     l.max_by_key(|x| (texts(x), signs(&x.best), x.best.clone())).map(|x| &x.best)
                 })
                 .flatten();
+            // («Versos» has only a piece of it, as some purport quotes it: whole, as the other texts have it)
+            let better = better.or_else(|| {
+                if whole || e.sure != 2 || is_of_whole_work(rf) {
+                    return None;
+                }
+                let l = members.iter().chain(&quotes).filter(|&&o| items[o].0.len() > own.len() && items[o].0.len() < own.len() * 6 && part_in(own, &items[o].0) >= 0.7);
+                let l = l.map(|&o| &items[o].1).filter(|x| x.sure < 2 && in_metre(&x.best));
+                l.max_by_key(|x| (x.places.iter().map(|p| p.0).collect::<HashSet<_>>().len(), signs(&x.best), x.best.clone())).map(|x| &x.best)
+            });
             (better.unwrap_or(&e.best).trim_end_matches(NOTE_SIGNS).to_string(), Some((*rf).clone()), e.sure)
         } else {
             let mut lens: Vec<usize> = members.iter().map(|&m| items[m].1.best.chars().count()).collect();
@@ -521,10 +547,9 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             }
             // the spelling most texts have; among those, the one with all its signs
             let texts = |m: usize| items[m].1.places.iter().map(|p| p.0).collect::<HashSet<_>>().len();
-            let ratio = |m: usize| dia_count(&items[m].1.best) as f64 / items[m].1.best.chars().count().max(1) as f64;
-            cands.sort_by(|a, b| {
-                (texts(*b).min(3).cmp(&texts(*a).min(3))).then(ratio(*b).partial_cmp(&ratio(*a)).unwrap_or(std::cmp::Ordering::Equal)).then(items[*a].1.best.cmp(&items[*b].1.best))
-            });
+            let ratio = |m: usize| dia_count(&items[m].1.best) * 1000 / items[m].1.best.chars().count().max(1);
+            // (and before that, one with all its syllables: with no word lost)
+            cands.sort_by_cached_key(|&m| (!in_metre(&items[m].1.best), std::cmp::Reverse(texts(m).min(3)), std::cmp::Reverse(ratio(m)), items[m].1.best.clone()));
             (items[cands[0]].1.best.trim_end_matches(NOTE_SIGNS).to_string(), None, 0)
         };
         // (what quotes it helps to find it when it is as long: another spelling)
@@ -539,17 +564,38 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         // what is said beside it, in the texts that have this verse and no other with it
         let mut notes: Vec<&Note> = members.iter().chain(quotes.iter().filter(|&&m| same_verse(&items[m].0, &own))).flat_map(|&m| &items[m].1.notes).collect();
         notes.sort_by(|a, b| a.rank.cmp(&b.rank).then(a.place.cmp(&b.place)));
+        // (the number of a footnote: «290athocyante»)
+        let best = best.trim_start_matches(|c: char| c.is_ascii_digit()).to_string();
         let mut out = Out { best, reference, sure, keys: keys.join("|"), variants: members.len(), places: pl, docs, ..Out::default() };
-        said_beside(&mut out, &notes, &books);
+        said_beside(&mut out, &notes, &books, &named);
         outs.push(out);
     }
     // a verse that the books say is one of «Versos», and it looks like it (another spelling, or cut off): it is that one
     let home: HashMap<String, usize> = outs.iter().enumerate().filter(|(_, o)| o.sure == 2).map(|(i, o)| (o.reference.clone().unwrap_or_default(), i)).collect();
+    // (and one of a book that numbers its verses, that others quote with the same number and with some letters changed)
+    // (the one of «Versos»; if there is none, of the books that have it, the one with all its syllables and its signs)
+    let mut numbered: HashMap<String, usize> = HashMap::new();
+    let worth = |o: &Out| (o.sure, in_metre(&o.best), dia_count(&o.best) * 100 / letters(&o.best).len().max(1), o.docs);
+    for (i, o) in outs.iter().enumerate().filter(|(_, o)| o.sure > 0) {
+        let best = numbered.entry(o.reference.clone().unwrap_or_default()).or_insert(i);
+        if worth(o) > worth(&outs[*best]) {
+            *best = i;
+        }
+    }
+    let alike = |a: &str, b: &str| {
+        let (a, b) = (letters(a), letters(b));
+        a.len().abs_diff(b.len()) * 5 < b.len() * 2 && part_in(&a, &b) >= 0.35 && part_in(&b, &a) >= 0.35
+    };
     let mut gone: Vec<usize> = vec![];
     for i in 0..outs.len() {
-        let Some(&to) = outs[i].home.as_ref().and_then(|r| home.get(r)) else { continue };
+        let of_a_book = outs[i].home.as_ref().and_then(|r| home.get(r));
+        let same = || outs[i].reference.as_ref().and_then(|r| numbered.get(r)).filter(|&&to| to != i && (outs[i].sure < 2) && alike(&outs[i].best, &outs[to].best));
+        let Some(&to) = of_a_book.or_else(same) else { continue };
         let o = std::mem::take(&mut outs[i]);
         let to = &mut outs[to];
+        if to.sure == 1 && !in_metre(&to.best) && in_metre(&o.best) {
+            to.best = o.best;
+        }
         to.places.extend(o.places);
         to.places.sort();
         to.places.dedup();
@@ -567,6 +613,11 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         if to.synonyms.is_none() {
             to.synonyms = o.synonyms;
         }
+        for c in o.comments {
+            if to.comments.len() < 6 && to.comments.iter().all(|x| x.0 != c.0) {
+                to.comments.push(c);
+            }
+        }
         gone.push(i);
     }
     for i in gone.into_iter().rev() {
@@ -577,6 +628,25 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
     Ok(Gathered { outs, purports, sig })
 }
 
+/// The places of the verses of a reference to several of them: «BRS 1.2.235-237», «BRS 1.2.255-6».
+fn one_by_one(reference: &str) -> Option<Vec<String>> {
+    let (before, last) = reference.rsplit_once(' ')?.1.rsplit_once('-')?;
+    let (chapter, first) = before.rsplit_once('.')?;
+    let (a, b): (u32, u32) = (first.parse().ok()?, last.parse().ok()?);
+    let b = if b < a { a - a % 10u32.pow(last.len() as u32) + b } else { b };
+    (b > a && b < a + 12).then(|| (a..=b).map(|n| position(&format!("{chapter}.{n}"))).collect())
+}
+
+/// «SB 10.14.8», «CC Madhya 8.8»: of a work that is whole in «Versos».
+fn is_of_whole_work(reference: &str) -> bool {
+    WHOLE_WORKS.contains(&reference.rsplit_once(' ').map_or(reference, |r| r.0))
+}
+
+/// It has the syllables of a verse: no letter of it is lost.
+fn in_metre(v: &str) -> bool {
+    verse_read::in_lines(v).is_some()
+}
+
 /// The number of a footnote, at the end of a verse.
 const NOTE_SIGNS: [char; 13] = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹', '⁰', '*', '†', ' '];
 
@@ -585,7 +655,8 @@ const WHOLE_WORKS: [&str; 8] = ["BG", "SB", "CC Ādi", "CC Madhya", "CC Antya", 
 
 /// The best of what the texts say beside a verse: `notes`, the ones worth more first; `books`, the letters of the verses
 /// of «Versos» by their reference.
-fn said_beside(out: &mut Out, notes: &[&Note], books: &HashMap<&str, &str>) {
+/// `named`: what the books that number their verses call it.
+fn said_beside(out: &mut Out, notes: &[&Note], books: &HashMap<&str, &str>, named: &[String]) {
     // its reference: the one most books give
     let own = letters(&out.best);
     let mut votes: Vec<(&verse_cites::Cite, u32)> = vec![];
@@ -632,6 +703,13 @@ fn said_beside(out: &mut Out, notes: &[&Note], books: &HashMap<&str, &str>) {
             out.work = Some((work.to_string(), position(nums)));
         }
     }
+    for n in named {
+        let work = n.rsplit_once(' ').map_or(n.as_str(), |x| x.0);
+        let same = out.work.as_ref().is_some_and(|w| w.0 == work) || out.cited.iter().any(|s| s.starts_with(work));
+        if out.reference.as_ref() != Some(n) && !same && !WHOLE_WORKS.contains(&work) {
+            out.cited.push(n.clone());
+        }
+    }
     // (a verse of «Versos» that comes from another work, «Brahma-saṁhitā 5.29» in the Caitanya-caritāmṛta: said by more than one book)
     for (c, worth) in votes.iter().filter(|v| !WHOLE_WORKS.contains(&v.0.work.as_str())) {
         let same = out.work.as_ref().is_some_and(|w| w.0 == c.work) || out.cited.iter().any(|s| s.starts_with(&c.work));
@@ -644,7 +722,8 @@ fn said_beside(out: &mut Out, notes: &[&Note], books: &HashMap<&str, &str>) {
     // its translations: one of each kind (the editions of a book say the same)
     let mut said: Vec<String> = vec![];
     for n in notes {
-        let Some(tr) = &n.translation else { continue };
+        let Some(tr) = n.translation.as_deref().and_then(verse_tidy::translation) else { continue };
+        let tr = &tr;
         let lang = verse_read::lang_of(tr);
         if out.translations.iter().filter(|t| t.0 == lang).count() >= if lang == "es" { 3 } else { 5 } || out.translations.iter().any(|t| t.2 .0 == n.place.0) {
             continue;
@@ -700,6 +779,20 @@ pub fn write(conn: &mut Connection, Gathered { outs, purports, sig }: Gathered) 
         let mut ic = tx.prepare("INSERT INTO verse_index_comments VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
         let mut iu = tx.prepare("INSERT INTO verse_index_purports VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
         let mut iw = tx.prepare("INSERT INTO verse_index_works VALUES (?1, ?2, ?3, ?4)")?;
+        // (the verse that a book gives with that number; what others say with it, a commentary, is not of the work)
+        let cited = |c: &str| verse_cites::read(c).filter(|c| !c.nums.is_empty() && verse_cites::is_known(&c.work)).map(|c| (c.work.clone(), position(&c.nums), c.shown()));
+        let mut own: HashMap<(String, String), bool> = HashMap::new();
+        for o in outs.iter().filter(|o| o.sure > 0) {
+            for at in o.work.iter().cloned().chain(o.cited.iter().filter_map(|c| cited(c)).map(|c| (c.0, c.1))) {
+                *own.entry(at).or_default() |= dia_count(&o.best) > 0;
+            }
+        }
+        // (an edition with no signs, or that gives several verses in one, when another one gives them well)
+        let repeated = |o: &Out, at: &(String, String)| match o.sure {
+            0 => own.contains_key(at),
+            1 => dia_count(&o.best) == 0 && own.get(at) == Some(&true) || o.reference.as_deref().is_some_and(|r| one_by_one(r).is_some_and(|l| l.iter().all(|p| own.contains_key(&(at.0.clone(), p.clone()))))),
+            _ => false,
+        };
         for (i, o) in outs.iter().enumerate() {
             let id = i as i64 + 1;
             let syn = o.synonyms.as_ref();
@@ -722,11 +815,13 @@ pub fn write(conn: &mut Connection, Gathered { outs, purports, sig }: Gathered) 
                 ip.execute(params![id, d, ord])?;
             }
             // in its work, and in the ones other books say it is of
-            if let (Some((work, pos)), Some(reference)) = (&o.work, &o.reference) {
-                iw.execute(params![work, pos, id, reference])?;
+            if let (Some(at), Some(reference)) = (&o.work, &o.reference) {
+                if !repeated(o, at) {
+                    iw.execute(params![at.0, at.1, id, reference])?;
+                }
             }
-            for c in o.cited.iter().filter_map(|c| verse_cites::read(c)).filter(|c| !c.nums.is_empty() && verse_cites::is_known(&c.work)) {
-                iw.execute(params![c.work, position(&c.nums), id, c.shown()])?;
+            for (work, pos, shown) in o.cited.iter().filter_map(|c| cited(c)) {
+                iw.execute(params![work, pos, id, shown])?;
             }
             for (lang, text, (d, ord)) in &o.translations {
                 it.execute(params![id, lang, text, d, ord])?;
@@ -795,6 +890,8 @@ pub struct VerseHit {
     pub translation: Option<String>,
     /// the translation is of the same verse in another book («CC Madhya 19.167»)
     pub translation_of: Option<String>,
+    /// the verses that the translation is of, when the book has one for several («SB 12.1.6-8»)
+    pub group: Option<String>,
     /// the text it is taken from, if it is not of the books of verses
     pub translation_from: Option<VerseSource>,
     pub synonyms: Option<String>,
@@ -846,7 +943,7 @@ struct Beside {
 
 fn beside(conn: &Connection, id: Option<i64>, reference: Option<&str>) -> rusqlite::Result<Beside> {
     let mut out = Beside::default();
-    if status(conn).verses == 0 {
+    if ready(conn) == 0 {
         return Ok(out);
     }
     let comment = |r: &rusqlite::Row, own: bool| {
@@ -857,6 +954,22 @@ fn beside(conn: &Connection, id: Option<i64>, reference: Option<&str>) -> rusqli
             "SELECT c.doc_id, c.ord_a, c.at_a, c.ord_b, c.at_b, d.title FROM verse_index_purports c JOIN docs d ON d.id = c.doc_id WHERE c.reference = ?1 AND d.deleted IS NULL LIMIT 1",
         )?;
         out.comments.extend(st.query_map([rf], |r| comment(r, true))?.collect::<Result<Vec<_>, _>>()?);
+        if let (true, Some((chapter, n))) = (out.comments.is_empty(), rf.rsplit_once('.').and_then(|(c, n)| Some((c, n.split('-').next()?.parse::<u32>().ok()?)))) {
+            // («SB 11.11.34-41», for each of them)
+            let mut st = conn.prepare_cached(
+                "SELECT c.doc_id, c.ord_a, c.at_a, c.ord_b, c.at_b, d.title, c.reference FROM verse_index_purports c JOIN docs d ON d.id = c.doc_id
+                 WHERE c.reference > ?1 || '.' AND c.reference < ?1 || '/' AND d.deleted IS NULL",
+            )?;
+            let mut rows = st.query([chapter])?;
+            while let Some(r) = rows.next()? {
+                let several: String = r.get(6)?;
+                let has = several.rsplit_once('.').and_then(|x| x.1.split_once('-')).is_some_and(|(a, b)| a.parse().is_ok_and(|a: u32| a <= n) && b.parse().is_ok_and(|b: u32| n <= b));
+                if has {
+                    out.comments.push(comment(r, true)?);
+                    break;
+                }
+            }
+        }
     }
     let Some(id) = id else { return Ok(out) };
     let sure: i64 = conn.prepare_cached("SELECT sure FROM verse_index WHERE id = ?1")?.query_row([id], |r| r.get(0)).optional()?.unwrap_or(0);
@@ -953,7 +1066,7 @@ fn now_secs() -> i64 {
 
 #[derive(Serialize)]
 pub struct Status {
-    /// verses in the index (0 = not built yet)
+    /// verses in the index (0 = not built yet, or made in another way: it cannot be read, and it is made again)
     pub verses: i64,
     /// the library changed after the index was built
     pub stale: bool,
@@ -961,12 +1074,19 @@ pub struct Status {
     pub age_hours: i64,
 }
 
+/// How many verses it has, if it can be read: 0 when it is not built, or was made in another way.
+fn ready(conn: &Connection) -> i64 {
+    let made = crate::db::get_meta(conn, "verse_index_made").ok().flatten().as_deref() == Some(MADE);
+    let verses = || crate::db::get_meta(conn, "verse_index").ok().flatten().and_then(|v| v.parse().ok());
+    made.then(verses).flatten().unwrap_or(0)
+}
+
 pub fn status(conn: &Connection) -> Status {
-    let verses = crate::db::get_meta(conn, "verse_index").ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let verses = ready(conn);
     let sig = crate::db::get_meta(conn, "verse_index_sig").ok().flatten();
     let at: i64 = crate::db::get_meta(conn, "verse_index_at").ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(0);
-    if verses > 0 && crate::db::get_meta(conn, "verse_index_made").ok().flatten().as_deref() != Some(MADE) {
-        return Status { verses, stale: true, age_hours: 9999 };
+    if verses == 0 && crate::db::get_meta(conn, "verse_index").ok().flatten().is_some_and(|n| n != "0") {
+        return Status { verses: 0, stale: true, age_hours: 9999 };
     }
     Status { verses, stale: sig.as_deref().is_some_and(|b| b != signature(conn).as_str()), age_hours: if at > 0 { (now_secs() - at).max(0) / 3600 } else { 0 } }
 }
@@ -1014,6 +1134,7 @@ fn card(conn: &Connection, id: Option<i64>, main: Option<(i64, i64)>, q: &str) -
         Some(id) => conn.prepare_cached("SELECT best FROM verse_index WHERE id = ?1")?.query_row([id], |r| r.get(0)).optional()?,
         None => None,
     };
+    let entry = own.clone();
     let own = own.map(|b| letters(&b));
     seeds.sort_by_cached_key(|s| {
         let l = letters(&s.lines);
@@ -1046,6 +1167,7 @@ fn card(conn: &Connection, id: Option<i64>, main: Option<(i64, i64)>, q: &str) -
             ordinal: None,
             translation: said.as_ref().map(|n| n.text.clone()),
             translation_of: None,
+            group: None,
             translation_from: said.map(|n| n.from),
             synonyms,
             synonyms_from,
@@ -1070,9 +1192,11 @@ fn card(conn: &Connection, id: Option<i64>, main: Option<(i64, i64)>, q: &str) -
     }
     also.sort_by_cached_key(|a| origin(&a.reference));
     also.truncate(8);
-    let mut translation = first.translation.clone().or_else(|| whole?.translation.clone());
+    // (several verses with one translation: it is in the first one of them)
+    let group = if whole.is_none() { group_of(conn, first)? } else { None };
+    let mut translation = first.translation.clone().or_else(|| whole?.translation.clone()).or_else(|| group.as_ref()?.translation.clone());
     // (those of the Ślokāmṛtam have lost letters: «uddha-sattva»)
-    let mut synonyms = lines.and_then(|s| s.synonyms.clone()).or_else(|| first.synonyms.clone()).or_else(|| whole?.synonyms.clone());
+    let mut synonyms = lines.and_then(|s| s.synonyms.clone()).or_else(|| first.synonyms.clone()).or_else(|| whole?.synonyms.clone()).or_else(|| group.as_ref()?.synonyms.clone());
     // what it does not have, as the other books say it
     let mut b = beside(conn, id, Some(&first.reference))?;
     let (mut translation_from, mut synonyms_from) = (None, None);
@@ -1084,11 +1208,24 @@ fn card(conn: &Connection, id: Option<i64>, main: Option<(i64, i64)>, q: &str) -
         (synonyms, synonyms_from) = (Some(s), Some(from));
     }
     let best = &lines.unwrap_or(first).lines;
-    let (work, cited): (Option<String>, Option<String>) = conn
-        .prepare_cached("SELECT work, cited FROM verse_index WHERE id = ?1 AND reference = ?2")?
-        .query_row(params![id, first.reference], |r| Ok((r.get(0)?, r.get(1)?)))
-        .optional()?
-        .unwrap_or_default();
+    // (a piece of it in «Versos», and whole in the index: with the translation of the whole, and that of the piece after it)
+    let entire = entry.as_ref().filter(|e| !is_of_whole_work(&first.reference) && in_metre(e) && !in_metre(best));
+    if let (Some(_), Some(piece), None, false) = (entire, translation.as_ref(), &translation_from, b.notes.is_empty()) {
+        let title = conn.prepare_cached("SELECT title FROM docs WHERE id = ?1")?.query_row([first.doc_id], |r| r.get(0))?;
+        let of_piece = VerseNote { lang: verse_read::lang_of(piece).to_string(), text: piece.clone(), from: VerseSource { doc_id: first.doc_id, ordinal: first.ordinal, title } };
+        let n = std::mem::replace(&mut b.notes[0], of_piece);
+        (translation, translation_from) = (Some(n.text), Some(n.from));
+    }
+    let best = entire.unwrap_or(best);
+    let (work, cited): (Option<String>, Option<String>) = match id {
+        // (there may be no index yet)
+        None => (None, None),
+        Some(id) => conn
+            .prepare_cached("SELECT work, cited FROM verse_index WHERE id = ?1 AND reference = ?2")?
+            .query_row(params![id, first.reference], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?
+            .unwrap_or_default(),
+    };
     let cited = cited.iter().flat_map(|c| c.split('|')).map(String::from).collect();
     Ok(Some(VerseHit {
         id: id.unwrap_or(0),
@@ -1102,6 +1239,7 @@ fn card(conn: &Connection, id: Option<i64>, main: Option<(i64, i64)>, q: &str) -
         ordinal: Some(first.ordinal),
         translation,
         translation_of: whole.map(|s| s.reference.clone()),
+        group: group.map(|g| g.reference),
         translation_from,
         synonyms,
         synonyms_from,
@@ -1111,6 +1249,54 @@ fn card(conn: &Connection, id: Option<i64>, main: Option<(i64, i64)>, q: &str) -
         docs,
         places,
     }))
+}
+
+/// Verses that the book translates together: in «Versos» the first one has the translation, and the others nothing.
+struct Group {
+    /// «SB 12.1.6-8»
+    reference: String,
+    translation: Option<String>,
+    synonyms: Option<String>,
+}
+
+/// The group a verse is in (None: it is by itself).
+fn group_of(conn: &Connection, of: &Seed) -> rusqlite::Result<Option<Group>> {
+    let of_chapter = |r: &str| r.rsplit_once('.').map(|(c, n)| (c.to_string(), n.to_string()));
+    let bare = |s: &Seed| s.translation.is_none() && s.synonyms.is_none();
+    let Some((chapter, _)) = of_chapter(&of.reference).filter(|_| of.in_lines() && (bare(of) || of.translation.is_some())) else { return Ok(None) };
+    let mut st = conn.prepare_cached("SELECT text FROM sections WHERE doc_id = ?1 AND ordinal = ?2")?;
+    let mut at = |ord: i64| -> rusqlite::Result<Option<Seed>> {
+        let text: Option<String> = st.query_row([of.doc_id, ord], |r| r.get(0)).optional()?;
+        Ok(text.and_then(|t| Seed::read(of.doc_id, ord, &t)).filter(|s| of_chapter(&s.reference).is_some_and(|c| c.0 == chapter)))
+    };
+    // back to the one with the translation…
+    let mut head = None;
+    if of.translation.is_none() {
+        for k in 1..=12 {
+            let Some(s) = at(of.ordinal - k)? else { return Ok(None) };
+            if s.translation.is_some() {
+                head = Some(s);
+                break;
+            }
+            if !bare(&s) {
+                return Ok(None);
+            }
+        }
+        if head.is_none() {
+            return Ok(None);
+        }
+    }
+    let head = head.as_ref().unwrap_or(of);
+    // …and on to the last one without it
+    let mut last = None;
+    for ord in head.ordinal + 1..=head.ordinal + 14 {
+        match at(ord)? {
+            Some(s) if bare(&s) => last = Some(s.reference),
+            _ => break,
+        }
+    }
+    let end = last.and_then(|l| of_chapter(&l)).map(|(_, n)| n.rsplit('-').next().unwrap_or(&n).to_string());
+    Ok(end.map(|end| Group { reference: format!("{}-{end}", head.reference.rsplit_once('-').map_or(head.reference.as_str(), |x| x.0)), translation: head.translation.clone(), synonyms: head.synonyms.clone() }))
 }
 
 /// Of the entries of the index where a place is (one that has two verses together is in the entry of each), its own.
@@ -1130,7 +1316,7 @@ fn own_entry(conn: &Connection, (doc, ord): (i64, i64), ids: &[i64]) -> rusqlite
 /// The verses at these places of the books of verses (a reference, a whole chapter), in the same order.
 pub fn at(conn: &Connection, places: &[(i64, i64)]) -> rusqlite::Result<Vec<VerseHit>> {
     let mut ids: HashMap<(i64, i64), Vec<i64>> = HashMap::new();
-    if status(conn).verses > 0 {
+    if ready(conn) > 0 {
         // (one pass over the table: it has no index by text)
         let texts: HashSet<i64> = places.iter().map(|p| p.0).collect();
         let list = texts.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
@@ -1162,7 +1348,7 @@ pub struct VerseOfDay {
 }
 
 pub fn of_day(conn: &Connection, person: Option<i64>, day: i64) -> rusqlite::Result<Option<VerseOfDay>> {
-    if status(conn).verses == 0 {
+    if ready(conn) == 0 {
         return Ok(None);
     }
     let theirs: Vec<i64> = match person {
@@ -1197,7 +1383,7 @@ pub fn of_day(conn: &Connection, person: Option<i64>, day: i64) -> rusqlite::Res
 /// («aim guruve namah»: a mistake, or another way of writing it).
 pub fn search(conn: &Connection, query: &str, limit: usize) -> rusqlite::Result<Vec<VerseHit>> {
     let q = letters(query);
-    if q.len() < 6 || status(conn).verses == 0 {
+    if q.len() < 6 || ready(conn) == 0 {
         return Ok(vec![]);
     }
     let mut ids: Vec<i64> = vec![];
@@ -1254,7 +1440,7 @@ pub struct Typed {
 /// The verse of a reference to a work that is not whole in «Versos», or the first ones of a chapter; none, if the work is there
 /// but that verse is not.
 pub fn typed(conn: &Connection, q: &str) -> rusqlite::Result<Option<Typed>> {
-    let Some((work, nums)) = verse_cites::typed(q).filter(|_| status(conn).verses > 0) else { return Ok(None) };
+    let Some((work, nums)) = verse_cites::typed(q).filter(|_| ready(conn) > 0) else { return Ok(None) };
     let pos = nums.iter().map(|n| format!("{n:04}")).collect::<Vec<_>>().join(".");
     let ids: Vec<(i64, String)> = conn
         .prepare_cached(
@@ -1318,7 +1504,7 @@ impl Near {
 
 /// A verse by its number in the index, as it is shown on its page.
 pub fn one(conn: &Connection, id: i64) -> rusqlite::Result<Option<VerseHit>> {
-    if status(conn).verses == 0 { Ok(None) } else { card(conn, Some(id), None, "") }
+    if ready(conn) == 0 { Ok(None) } else { card(conn, Some(id), None, "") }
 }
 
 /// A verse next to another one, to go to it.
@@ -1328,20 +1514,35 @@ pub struct VerseStep {
     pub reference: String,
 }
 
-/// The verses before and after one, in the work it is of.
-pub fn steps(conn: &Connection, id: i64) -> rusqlite::Result<(Option<VerseStep>, Option<VerseStep>)> {
-    if status(conn).verses == 0 {
+/// …read as one of a work that has it with another name («BRS 1.2.234», which is CC Madhya 17.136).
+pub fn one_in(conn: &Connection, id: i64, work: Option<&str>) -> rusqlite::Result<Option<VerseHit>> {
+    let Some(work) = work.filter(|_| ready(conn) > 0) else { return one(conn, id) };
+    let reference: Option<String> = conn.prepare_cached("SELECT reference FROM verse_index_works WHERE verse_id = ?1 AND work = ?2 ORDER BY pos")?.query_row(params![id, work], |r| r.get(0)).optional()?;
+    match reference {
+        Some(r) => listed(conn, id, r),
+        None => one(conn, id),
+    }
+}
+
+/// The verses before and after one, in the work it is of, or in the one it is being read in.
+pub fn steps_in(conn: &Connection, id: i64, work: Option<&str>) -> rusqlite::Result<(Option<VerseStep>, Option<VerseStep>)> {
+    if ready(conn) == 0 {
         return Ok((None, None));
     }
     let next = |than: &str, order: &str| {
         conn.prepare_cached(&format!(
-            "SELECT v.id, v.reference FROM verse_index v JOIN verse_index o ON o.id = ?1 WHERE v.work = o.work AND (v.pos, v.id) {than} (o.pos, o.id)
-             ORDER BY v.pos {order}, v.id {order} LIMIT 1"
+            "SELECT w.verse_id, w.reference FROM verse_index_works w
+             JOIN (SELECT work, min(pos) pos FROM verse_index_works WHERE verse_id = ?1 AND work = COALESCE(?2, (SELECT work FROM verse_index WHERE id = ?1))) o
+             WHERE w.work = o.work AND (w.pos, w.verse_id) {than} (o.pos, ?1) ORDER BY w.pos {order}, w.verse_id {order} LIMIT 1"
         ))?
-        .query_row([id], |r| Ok(VerseStep { id: r.get(0)?, reference: r.get(1)? }))
+        .query_row(params![id, work], |r| Ok(VerseStep { id: r.get(0)?, reference: r.get(1)? }))
         .optional()
     };
     Ok((next("<", "DESC")?, next(">", "ASC")?))
+}
+#[cfg(test)]
+fn steps(conn: &Connection, id: i64) -> rusqlite::Result<(Option<VerseStep>, Option<VerseStep>)> {
+    steps_in(conn, id, None)
 }
 
 /// A work whose verses are known by the texts that quote them, or by the book itself.
@@ -1355,7 +1556,7 @@ pub struct VerseWork {
 
 /// The works that are not whole in «Versos»: those with some verses in the index, the ones with more of them first.
 pub fn works(conn: &Connection) -> rusqlite::Result<Vec<VerseWork>> {
-    if status(conn).verses == 0 {
+    if ready(conn) == 0 {
         return Ok(vec![]);
     }
     let mut st = conn.prepare("SELECT work, pos FROM verse_index_works ORDER BY work, pos")?;
@@ -1368,7 +1569,7 @@ pub fn works(conn: &Connection) -> rusqlite::Result<Vec<VerseWork>> {
         }
         let w = out.last_mut().unwrap();
         w.verses += 1;
-        let chapter = chapter_of(&pos);
+        let chapter = chapter_of(&w.work, &pos);
         match w.chapters.last_mut() {
             Some(c) if c.0 == chapter => c.1 += 1,
             _ => w.chapters.push((chapter, 1)),
@@ -1385,11 +1586,16 @@ pub fn works(conn: &Connection) -> rusqlite::Result<Vec<VerseWork>> {
     Ok(out)
 }
 
-/// «0013.0081» → «13», «0010.0014.0008» → «10.14», «0088» → «»
-fn chapter_of(pos: &str) -> String {
+/// «0013.0081» → «13», «0088» → «», and in the Bhakti-rasāmṛta-sindhu «0001.0002.0234» → «1.2»
+fn chapter_of(work: &str, pos: &str) -> String {
     // (a verse and the one it goes up to, «0013.0081.0083», is of chapter 13: only «10.14.8» has three numbers here)
     let n: Vec<String> = pos.split('.').filter(|p| !p.is_empty()).map(|p| p.trim_start_matches('0').to_string()).collect();
-    if n.len() < 2 { String::new() } else { n[0].clone() }
+    match n.len() {
+        0 | 1 => String::new(),
+        2 => n[0].clone(),
+        _ if work == "BRS" => format!("{}.{}", n[0], n[1]),
+        _ => n[0].clone(),
+    }
 }
 
 /// A verse as it is called in the work that is being read («Brahma-saṁhitā 5.29», that in «Versos» is CC Ādi 5.22).
@@ -1400,7 +1606,7 @@ fn listed(conn: &Connection, id: i64, reference: String) -> rusqlite::Result<Opt
 
 /// The verses of a work, or of one of its chapters, in order.
 pub fn of_work(conn: &Connection, work: &str, chapter: Option<&str>) -> rusqlite::Result<Vec<VerseHit>> {
-    if status(conn).verses == 0 {
+    if ready(conn) == 0 {
         return Ok(vec![]);
     }
     let all: Vec<(i64, String, String)> = conn
@@ -1408,7 +1614,7 @@ pub fn of_work(conn: &Connection, work: &str, chapter: Option<&str>) -> rusqlite
         .query_map([work], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<Result<_, _>>()?;
     let mut out = vec![];
-    for (id, _, reference) in all.into_iter().filter(|(_, pos, _)| chapter.is_none_or(|c| chapter_of(pos) == c)).take(700) {
+    for (id, _, reference) in all.into_iter().filter(|(_, pos, _)| chapter.is_none_or(|c| chapter_of(work, pos) == c)).take(700) {
         out.extend(listed(conn, id, reference)?);
     }
     Ok(out)
@@ -1530,7 +1736,13 @@ mod tests {
         assert!(!status(&conn).stale);
         conn.execute("DELETE FROM meta WHERE key = 'verse_index_made'", []).unwrap();
         let st = status(&conn);
-        assert!(st.stale && st.age_hours >= 24 && st.verses > 0);
+        assert!(st.stale && st.age_hours >= 24 && st.verses == 0);
+        // and nothing fails in the meantime, though it lacks some of the tables (0.27.0: nothing was found until it was made again)
+        conn.execute_batch("DROP TABLE verse_index_works; DROP TABLE verse_index_notes; DROP TABLE verse_index_purports").unwrap();
+        assert!(search(&conn, "sarva dharman parityajya", 5).unwrap().is_empty());
+        assert_eq!(at(&conn, &[(2, 0)]).unwrap()[0].reference.as_deref(), Some("BG 18.66"));
+        assert!(typed(&conn, "brs 1.1.11").unwrap().is_none() && works(&conn).unwrap().is_empty() && of_work(&conn, "BRS", None).unwrap().is_empty());
+        assert!(of_day(&conn, None, 1).unwrap().is_none() && one(&conn, 1).unwrap().is_none() && steps(&conn, 1).unwrap() == (None, None));
     }
 
     #[test]
@@ -1545,6 +1757,73 @@ mod tests {
         conn.execute("UPDATE sections SET text = text || '\n\n*Synonyms.* anya-abhilāṣitā — without material desires\n' WHERE heading = 'CC Madhya 19.167'", []).unwrap();
         let v = &search(&conn, "anyabhilasita sunyam", 10).unwrap()[0];
         assert_eq!((v.reference.as_deref(), v.synonyms.as_deref()), (Some("BRS 1.1.11"), Some("anya-abhilāṣitā — without material desires")));
+    }
+
+    #[test]
+    fn several_verses_one_by_one() {
+        assert_eq!(one_by_one("BRS 1.2.255-6"), Some(vec!["0001.0002.0255".into(), "0001.0002.0256".into()]));
+        assert_eq!((one_by_one("BRS 1.2.234"), one_by_one("Caitanya-candrāmṛta 88")), (None, None));
+    }
+
+    /// «Versos» has of the Manaḥ-śikṣā only what a purport quotes of it.
+    #[test]
+    fn a_piece_of_a_verse_is_shown_whole() {
+        let mut conn = library();
+        let piece = "guru-varaṁ mukunda-preṣṭhatve smara\nparam ajasraṁ nanu manaḥ";
+        let whole = "na dharmaṁ nādharmaṁ śruti-gaṇa-niruktaṁ kila kuru\nvraje rādhā-kṛṣṇa-pracura-paricaryām iha tanu\nśacī-sūnuṁ nandīśvara-pati-sutatve guru-varaṁ\nmukunda-preṣṭhatve smara param ajasraṁ nanu manaḥ";
+        for (doc, ord, heading, text) in [(1, 9, "Manaḥ-śikṣā 2", format!("::: verse Manaḥ-śikṣā 2\n{piece}\n:::\n\n**Translation.** Think of the spiritual master as dear to Mukunda.\n")), (5, 21, "", format!("He said:\n\n{whole}\n\n(Manaḥ-śikṣā 2)\n\nO my dear mind, please do not perform any dharma.")), (6, 21, "", format!("And again:\n\n{whole}\n\n"))] {
+            conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (?1, ?2, ?3, ?4)", params![doc, ord, heading, text]).unwrap();
+        }
+        build(&mut conn).unwrap();
+        let t = typed(&conn, "manah siksa 2").unwrap().unwrap();
+        assert_eq!((t.verses.len(), t.verses[0].best.as_str()), (1, whole));
+        // with the translation of the whole, and that of the piece after it
+        assert_eq!(t.verses[0].translation.as_deref(), Some("O my dear mind, please do not perform any dharma."));
+        assert_eq!(t.verses[0].notes[0].text, "Think of the spiritual master as dear to Mukunda.");
+    }
+
+    /// SB 12.1.6-8 have one translation, that is in the first of them.
+    #[test]
+    fn verses_translated_together() {
+        let conn = quoted();
+        let lines = ["nandivardhana ājeyo\nmahānandiḥ sutas tataḥ", "samā bhokṣyanti pṛthivīṁ\nkuru-śreṣṭha kalau nṛpāḥ", "mahāpadma-patiḥ kaścin\nnandaḥ kṣatra-vināśa-kṛt", "sa eka-cchatrāṁ pṛthivīm\nanullaṅghita-śāsanaḥ"];
+        for (i, l) in lines.iter().enumerate() {
+            let tr = if i % 3 == 0 { format!("**Translation.** The translation of {}.\n", i + 6) } else { String::new() };
+            conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (2, ?1, ?2, ?3)", params![20 + i as i64, format!("SB 12.1.{}", i + 6), format!("::: verse SB 12.1.{}\n{l}\n:::\n\n{tr}", i + 6)]).unwrap();
+        }
+        conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (4, 7, '', 'Of the four sons.')", []).unwrap();
+        conn.execute("INSERT INTO verse_index_purports VALUES ('SB 12.1.6-8', 4, 7, 0, 7, 17)", []).unwrap();
+        let v = at(&conn, &[(2, 20), (2, 21), (2, 22), (2, 23)]).unwrap();
+        for x in &v[..3] {
+            assert_eq!((x.translation.as_deref(), x.group.as_deref()), (Some("The translation of 6."), Some("SB 12.1.6-8")));
+            assert!(x.comments.len() == 1 && x.comments[0].own);
+        }
+        assert_eq!((v[3].translation.as_deref(), v[3].group.as_deref(), v[3].comments.len()), (Some("The translation of 9."), None, 0));
+    }
+
+    /// The Bhakti-rasāmṛta-sindhu of a book that numbers its verses: one that the Caitanya-caritāmṛta quotes has both names.
+    #[test]
+    fn a_verse_with_the_name_a_book_gives_it() {
+        let mut conn = library();
+        let ukta = "ataḥ śrī-kṛṣṇa-nāmādi\nna bhaved grāhyam indriyaiḥ\nsevonmukhe hi jihvādau\nsvayam eva sphuraty adaḥ";
+        let own = "yaḥ kenāpy atibhāgyena\njāta-śraddho ’sya sevane\nnātisakto na vairāgya-\nbhāg asyām adhikāry asau";
+        conn.execute("INSERT INTO docs(id, collection, dir, title, stem, kind) VALUES (8, 'Libros', 'Libros', 'Bhakti Rasamrta Sindhu Vol. 1', 'brs', 'md')", []).unwrap();
+        let brs = format!("**FIRST WAVE: ONE**\n\n**SECOND WAVE: TWO**\n\n*{}*\n\n**Translation:** One who has somehow faith is eligible. –1-\n\n*{}*\n\n**Translation:** The senses cannot grasp the name of Krsna. –2-", own.replace('\n', " "), ukta.replace('\n', " "));
+        for (doc, ord, heading, text) in [(1, 9, "CC Madhya 17.136", format!("::: verse CC Madhya 17.136\n{ukta}\n:::\n\n**Translation.** Material senses cannot.\n")), (8, 0, "", brs)] {
+            conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (?1, ?2, ?3, ?4)", params![doc, ord, heading, text]).unwrap();
+        }
+        build(&mut conn).unwrap();
+        let all = of_work(&conn, "BRS", Some("1.2")).unwrap();
+        assert_eq!(
+            all.iter().map(|v| (v.reference.as_deref().unwrap(), v.called.as_deref())).collect::<Vec<_>>(),
+            [("BRS 1.2.1", None), ("CC Madhya 17.136", Some("BRS 1.2.2"))]
+        );
+        assert_eq!((all[0].sure, all[0].best.as_str(), all[0].translation.as_deref()), (1, own, Some("One who has somehow faith is eligible.")));
+        assert_eq!(all[1].cited, ["BRS 1.2.2"]);
+        // from one to the next one of the same work, whatever other name it has
+        assert_eq!(steps_in(&conn, all[0].id, Some("BRS")).unwrap().1.unwrap().reference, "BRS 1.2.2");
+        assert_eq!(steps_in(&conn, all[1].id, Some("BRS")).unwrap().0.unwrap().reference, "BRS 1.2.1");
+        assert_eq!(one_in(&conn, all[1].id, Some("BRS")).unwrap().unwrap().called.as_deref(), Some("BRS 1.2.2"));
     }
 
     #[test]

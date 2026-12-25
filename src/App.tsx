@@ -108,9 +108,9 @@ import { Rail, railLayout, RailLayout } from "./components/Rail";
 import { HariKatha, KathaTab, KathaTabs } from "./components/HariKatha";
 import { ScreenTabs } from "./components/ScreenTabs";
 import { Verses } from "./components/Verses";
-import { findRef, useVerses } from "./components/useVerses";
+import { findRef, prepareVerses, useVerses } from "./components/useVerses";
 import { listsTexts, ResultTab, tabScope } from "./resultTabs";
-import { maybeRef, sameVerses, VerseKey, VersesAt } from "./verseRefs";
+import { keyOf, maybeRef, sameVerses, VerseKey, VersesAt } from "./verseRefs";
 import { Vamsa, vamsaChart, VamsaPlace } from "./components/Vamsa";
 import { Anthology } from "./components/Anthology";
 import { Audios } from "./components/Audios";
@@ -305,6 +305,11 @@ export default function App() {
           .catch(() => {}),
       8000,
     );
+    return () => window.clearTimeout(h);
+  }, []);
+  // the base of verses, if there is none (the first time, or after an update that makes it in another way)
+  useEffect(() => {
+    const h = window.setTimeout(() => void prepareVerses().catch(() => {}), 4000);
     return () => window.clearTimeout(h);
   }, []);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -767,8 +772,8 @@ export default function App() {
       return true;
     }
     const v = ref?.list[0] ?? (resTab === "verses" ? verses.list[0] : undefined);
-    if (v?.doc_id != null && v.ordinal != null) openVerse({ docId: v.doc_id, ordinal: v.ordinal });
-    else if (v?.id) openVerse({ id: v.id });
+    const at = v && keyOf(v);
+    if (at) openVerse(at);
     return !!v || (resTab === "verses" && verses.busy);
   };
   const enterWords = () => {
