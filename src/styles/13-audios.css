@@ -4,15 +4,6 @@
   overflow: auto;
   padding: 26px 34px 110px;
 }
-.au-head .au-head-btns {
-  margin-left: auto;
-  display: flex;
-  gap: 6px;
-}
-.au-folder {
-  font-size: 12px;
-  opacity: 0.8;
-}
 .au-empty {
   display: flex;
   align-items: center;
@@ -24,13 +15,6 @@
 }
 .au-filters .anth-search .icon-btn {
   padding: 2px;
-}
-.au-check {
-  cursor: pointer;
-  font-size: 13px;
-}
-.au-check input {
-  margin: 0;
 }
 .au-body {
   display: grid;
@@ -227,9 +211,6 @@
   align-items: center;
   gap: 5px;
   margin-right: 18px;
-}
-.au-head[hidden] {
-  display: none;
 }
 .au-crumbs {
   font-size: 14px;
@@ -467,8 +448,8 @@ button.au-chip:hover {
   }
 }
 
-/* Audios: the title can be changed; the written lecture over the lotus of a temple floor or on the parchment
-   (18-11-2026, Whisper). The lotus (TempleMandala.ts) stays still while the text goes over it. */
+/* Audios: the title can be changed; the written lecture in Kindle or over the lotus of a temple floor
+   (18-11-2026, Whisper; without the parchment, 25-12-2026). The lotus (TempleMandala.ts) stays still while the text goes over it. */
 .au-title-btn {
   margin-left: 8px;
   vertical-align: middle;
@@ -497,33 +478,13 @@ button.au-chip:hover {
   font-size: 24px;
   font-weight: 700;
 }
-.au-written h2 {
+.au-written-head h2,
+.au-text.au-temple h2 {
   font-family: "Great Vibes", var(--font-serif), cursive;
   font-weight: 400;
   font-size: 34px;
   line-height: 1.1;
   color: #c79a4a;
-}
-.au-bg-pick {
-  display: inline-flex;
-  margin-left: auto;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.au-bg-pick button {
-  padding: 3px 11px;
-  border: 0;
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.au-bg-pick button.on {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-weight: 600;
 }
 .au-written .reader-body.au-text.au-temple {
   position: relative;
@@ -553,9 +514,6 @@ button.au-chip:hover {
       radial-gradient(130% 80% at 50% 40%, #24221f 0%, #191816 100%);
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   }
-}
-.au-written .reader-body.au-text.parchment {
-  margin: 0 auto;
 }
 @media (max-width: 700px) {
   .au-written .reader-body.au-text.au-temple {
@@ -711,10 +669,6 @@ button.au-chip:hover {
   background: var(--accent);
   color: var(--on-accent, #fff);
 }
-.reader-body.parchment .au-time-link {
-  background: rgba(122, 69, 18, 0.12);
-  color: #7a4512;
-}
 
 /* marked moments (18-11-2026) */
 .au-marks {
@@ -793,43 +747,6 @@ button.au-chip:hover {
 }
 
 /* Audios: an eye for each language next to the title (18-11-2026) */
-.au-eyes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-left: 18px;
-  align-self: center;
-}
-.au-eye {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13.5px;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-}
-.au-eye span {
-  text-decoration: line-through;
-  text-decoration-color: currentColor;
-}
-.au-eye.on {
-  border-color: transparent;
-  background: var(--sunken);
-  color: var(--text);
-  font-weight: 600;
-}
-.au-eye.on span {
-  text-decoration: none;
-}
-.au-eye:hover {
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
 
 /* ── Home › «Today, in other years» (18-11-2026) ── */
 .today-years h2 .ty-count {
@@ -1901,12 +1818,35 @@ button.au-chip:hover {
   gap: 8px;
   margin-left: auto;
 }
-.au-text.au-paper {
+/* (Kindle: the screen and its dark edge, long as the lecture) */
+.au-text.kindle:not(.au-paper) {
+  --k-paper: #e6e5e0;
+  --k-ink: #1c1c1a;
+  --k-dim: rgba(28, 28, 26, 0.6);
+}
+:root[data-theme="dark"] .au-text.kindle:not(.au-paper) {
+  --k-paper: #121315;
+  --k-ink: #d9d8d3;
+  --k-dim: rgba(217, 216, 211, 0.55);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .au-text.kindle:not(.au-paper) {
+    --k-paper: #121315;
+    --k-ink: #d9d8d3;
+    --k-dim: rgba(217, 216, 211, 0.55);
+  }
+}
+.au-text:is(.au-paper, .kindle) {
   padding: 34px var(--au-side, 56px) 44px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--k-paper);
   color: var(--k-ink);
+}
+/* (beside a video the column is narrow: less margin, and no holes between the words) */
+.au-page.watch .au-text:is(.au-paper, .kindle) {
+  --read-align: left;
+  padding-inline: calc(var(--au-side, 56px) / 2);
 }
 
 /* (a window as narrow as it can be: the volume keeps only its button, so the buttons of the bar do not overlap) */

@@ -380,25 +380,6 @@ select {
   padding: 4px 11px;
   font-size: 12.5px;
 }
-/* two-button segmented control with a sliding indicator */
-.seg[data-on] button.on {
-  background: transparent;
-  box-shadow: none;
-}
-.seg-ink {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc(50% - 4px);
-  border-radius: 7px;
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  transition: transform 0.3s var(--ease);
-}
-.seg[data-on="1"] .seg-ink {
-  transform: translateX(calc(100% + 2px));
-}
 .seg[data-on] button {
   flex: 1;
 }

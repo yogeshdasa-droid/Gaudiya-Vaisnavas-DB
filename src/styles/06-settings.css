@@ -1,11 +1,4 @@
 /* ================================================================ replace / meaning (Ajustes) */
-/* three-button segmented control (Texto / Títulos / Significado) */
-.seg[data-n="3"] .seg-ink {
-  width: calc(33.333% - 3px);
-}
-.seg[data-n="3"][data-on="2"] .seg-ink {
-  transform: translateX(calc(200% + 4px));
-}
 .rep-opts {
   display: flex;
   flex-wrap: wrap;

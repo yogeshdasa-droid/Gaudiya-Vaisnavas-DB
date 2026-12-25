@@ -6,6 +6,7 @@
 import { CSSProperties, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, ListMusic, ListPlus, Plus, Trash2, Check, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleDashed, ExternalLink, Eye, EyeOff, FilePlus2, Film, FolderOpen, Headphones, Link2, Link2Off, MapPin, MapPinned, Pencil, Play, RotateCcw, RotateCw, Search, Star, X } from "lucide-react";
+import { PageHead } from "./PageHead";
 import { api, searchIn, AUDIOS_LIB, VIDEOS_LIB, AudioMark, AudioTexts, DocListItem, fileUrl, libUrl, Place, SectionText } from "../api";
 import { Lang, T } from "../i18n";
 import { LectureGrid } from "./LectureGrid";
@@ -28,15 +29,15 @@ import { ask } from "./ui";
 
 export type { MediaKind, Rec };
 
-/** what is behind the written lecture (Whisper, 18-11-2026): the lotus of a temple floor, the parchment, or nothing */
-type Bg = "mandala" | "parchment" | "none";
-const BG_KEY = "bio.audioBg";
+/** how the written lecture looks: as the reader's texts («Kindle»), or over the lotus of a temple floor (Whisper, 18-11-2026).
+ *  (25-12-2026: all in Kindle, without the parchment; a new key, so whoever had another background begins in Kindle) */
+type Bg = "none" | "mandala";
+const BG_KEY = "bio.audioLook";
 function readBg(): Bg {
   try {
-    const v = localStorage.getItem(BG_KEY + K.suf);
-    return v === "parchment" || v === "none" ? v : "mandala";
+    return localStorage.getItem(BG_KEY + K.suf) === "mandala" ? "mandala" : "none";
   } catch {
-    return "mandala";
+    return "none";
   }
 }
 
@@ -683,44 +684,37 @@ export function Audios({ kind = "audio", t: words0, lang, docs, readerStyle, onR
   return (
     <div className="audios" ref={listRef} onScroll={(e) => !rec && (S.memo.scroll = (e.target as HTMLElement).scrollTop)}>
       {/* (on the page of a recording its title is enough, and a video needs the room) */}
-      <header className="anth-head au-head" hidden={!!rec}>
-        {kind === "video" ? <Film size={30} /> : <Headphones size={30} />}
-        <div>
-          <h1>{kind === "video" ? A.video.title : A.title}</h1>
-          <p className="muted">
+      <PageHead
+        t={t}
+        hidden={!!rec}
+        icon={kind === "video" ? Film : Headphones}
+        title={kind === "video" ? A.video.title : A.title}
+        sub={
+          <>
             {recs ? (kind === "video" ? A.video.count(all.length) : A.count(all.length)) : A.loading}
             {recs && all.length < everything.length && <> {A.hiddenCount(everything.length - all.length)}</>}
-            {folder && (
-              <>
-                {" · "}
-                <span className="au-folder" title={folder}>
-                  {folder}
-                </span>
-              </>
-            )}
-          </p>
-        </div>
-        <div className="au-eyes">
+          </>
+        }
+        actions={
+          <>
           {EYES.map((k) => {
             const name = A.eyeLangs[k];
             const label = k === "other" ? `${name} (${A.eyeOther})` : name;
             return (
-              <button key={k} className={`au-eye${eyes[k] ? " on" : ""}`} onClick={() => flipEye(k)} title={eyes[k] ? A.eyeOn(label) : A.eyeOff(label)} aria-pressed={eyes[k]}>
-                {eyes[k] ? <Eye size={15} /> : <EyeOff size={15} />}
-                <span>{name}</span>
+              <button key={k} className={`pick${eyes[k] ? "" : " off"}`} onClick={() => flipEye(k)} title={eyes[k] ? A.eyeOn(label) : A.eyeOff(label)} aria-pressed={eyes[k]}>
+                {eyes[k] ? <Eye size={14} /> : <EyeOff size={14} />} {name}
               </button>
             );
           })}
-        </div>
-        <div className="au-head-btns">
           <button className="icon-btn" onClick={() => void load(true)} title={A.rescan}>
             <RotateCw size={16} />
           </button>
-          <button className="icon-btn" onClick={chooseFolder} title={A.chooseFolder}>
+          <button className="icon-btn" onClick={chooseFolder} title={folder ? `${A.chooseFolder} · ${folder}` : A.chooseFolder}>
             <FolderOpen size={16} />
           </button>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {(noFolder || missing) && (
         <div className="au-empty">
@@ -826,23 +820,23 @@ export function Audios({ kind = "audio", t: words0, lang, docs, readerStyle, onR
                   </button>
                 )}
               </label>
-              <label className="au-check" title={A.inText}>
+              <label className="pick" title={A.inText}>
                 <input type="checkbox" checked={f.inText} onChange={(e) => set({ inText: e.target.checked })} />
-                <BookOpen size={14} /> {A.inText}
+                <BookOpen size={14} /> {A.inTextShort}
               </label>
-              <label className="au-check">
+              <label className="pick">
                 <input type="checkbox" checked={f.withText} onChange={(e) => set({ withText: e.target.checked })} />
                 <LotusMark className="au-has-text" /> {A.withText}
               </label>
-              <label className="au-check">
+              <label className="pick">
                 <input type="checkbox" checked={f.fav} onChange={(e) => set({ fav: e.target.checked })} />
                 <Star size={14} className="au-star-ico" /> {A.favs}
               </label>
-              <label className="au-check">
+              <label className="pick">
                 <input type="checkbox" checked={f.unheard} onChange={(e) => set({ unheard: e.target.checked })} />
                 <Circle size={14} /> {A.unheard}
               </label>
-              <label className="au-check" title={A.halfHint}>
+              <label className="pick" title={A.halfHint}>
                 <input type="checkbox" checked={f.half} onChange={(e) => set({ half: e.target.checked })} />
                 <CircleDashed size={14} /> {A.half}
               </label>
@@ -1450,10 +1444,10 @@ function AudioPage(p: {
             )}
             {shown && (
               <span className="au-look">
-                <span className="au-bg-pick" title={A.bg}>
-                  {(["mandala", "parchment", "none"] as Bg[]).map((b) => (
+                <span className="seg small" title={A.bg}>
+                  {(["none", "mandala"] as Bg[]).map((b) => (
                     <button key={b} className={bg === b ? "on" : ""} onClick={() => setBg(b)}>
-                      {A.bgs[b]}
+                      {b === "none" ? t.rd.frames[p.readerStyle] : A.mandala}
                     </button>
                   ))}
                 </span>
@@ -1625,7 +1619,7 @@ function WrittenText({ doc, ord, reload, onTime, jumpLabel, bg, readerStyle, fon
   // with a background, always with the markdown drawn; without one, as the reader is set
   const plain = bg === "none";
   const source = plain && readerStyle === "editor";
-  const cls = plain ? `${source ? "src-view" : readerStyle}${reading.paper === "auto" ? "" : " au-paper"}` : bg === "parchment" ? "plain parchment" : "plain au-temple";
+  const cls = plain ? `${source ? "src-view" : readerStyle}${reading.paper === "auto" ? "" : " au-paper"}` : "plain au-temple";
   const style = { fontSize: letterSize(fontSize), "--au-side": ["24px", "56px", "104px"][reading.margin], ...(bg === "mandala" ? { "--au-mandala": templeMandalaUrl(0.2), "--au-mandala-dark": templeMandalaUrl(0.13) } : {}) } as CSSProperties;
   return (
     <div

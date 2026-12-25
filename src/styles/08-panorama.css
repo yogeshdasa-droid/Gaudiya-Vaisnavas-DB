@@ -4,12 +4,6 @@
   margin: 0 auto;
   padding: 28px 32px 60px;
 }
-.panorama .view-head {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
 .panorama h2 {
   display: flex;
   align-items: center;
@@ -22,30 +16,6 @@
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
-}
-.pano-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--sunken);
-  border: 1px solid var(--border);
-}
-.pano-tabs button {
-  padding: 6px 14px;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.pano-tabs button.on {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-sm);
 }
 .pano-tiles {
   display: grid;

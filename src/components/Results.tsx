@@ -159,7 +159,6 @@ export function Results(p: Props) {
         {hasQuery && (
         <div className="search-how">
           <div className="seg small search-mode" data-n={3} data-on={p.mode === "meaning" ? 2 : p.mode === "titles" ? 1 : 0}>
-            <span className="seg-ink" />
             {(
               [
                 ["text", t.modeText, undefined],

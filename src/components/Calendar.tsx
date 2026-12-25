@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useState } from "react";
 import { CalendarDays, ChevronRight, Clock, Moon, Sparkles, UserRound } from "lucide-react";
+import { PageHead } from "./PageHead";
 import { api, CalDay, CalEvent, fileUrl } from "../api";
 import { Lang, T } from "../i18n";
 
@@ -136,12 +137,7 @@ function CalendarPage({ t, children }: { t: T; children: ReactNode }) {
     <div className="reader">
       <div className="reader-scroll">
         <div className="timeline calendar-page">
-          <header className="view-head">
-            <h1>
-              <CalendarDays size={22} /> {t.calendarTitle}
-            </h1>
-            <p className="muted small">{t.calendarHint}</p>
-          </header>
+          <PageHead t={t} icon={CalendarDays} title={t.calendarTitle} help={[t.calendarHint]} />
           {children}
         </div>
       </div>

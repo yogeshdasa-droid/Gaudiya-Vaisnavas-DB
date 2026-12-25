@@ -30,6 +30,7 @@ export function StatusBar({
   const pct = progress && progress.total ? Math.round((progress.done / progress.total) * 100) : null;
   return (
   <footer className="statusbar">
+    {import.meta.env.DEV && <span className="test-mark">{t.testWindow}</span>}
     {status && (
       <span>
         {t.personsCount(status.persons)} · {t.documents(status.docs)}

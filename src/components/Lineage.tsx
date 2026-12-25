@@ -11,6 +11,7 @@ import { lineWords, LIST_PHOTO, PHOTO } from "./boxText";
 import { LineageLine, lineageGraph, NOTHING_OPENED, Opened, W } from "./lineageGraph";
 import { paramparaById, PARAMPARAS, RelKind } from "./paramparas";
 import { Lang, T } from "../i18n";
+import { FavFace, useFavorites } from "./favorites";
 import { HelpDot } from "./HelpDot";
 import { PersonSearch } from "./PersonSearch";
 import { useDrawing, useSteady, ZoomBar } from "./useDrawing";
@@ -60,6 +61,7 @@ export function Lineage({
   onPlace: (at: LineagePlace) => void;
 }) {
   const byId = useMemo(() => new Map(persons.map((p) => [p.id, p])), [persons]);
+  const [favorites] = useFavorites(persons);
   const [center, setCenterState] = useState<number | null>(() => {
     const v = stored("bio.lineageId", 0, 0, 1e9);
     return v > 0 ? v : null;
@@ -245,16 +247,16 @@ export function Lineage({
                   </button>
                 ))}
               </div>
-              <label className="lin-check" title={t.lineageNotesHint}>
+              <label className="pick" title={t.lineageNotesHint}>
                 <input type="checkbox" checked={showNotes} onChange={(e) => setShowNotes(e.target.checked)} /> {t.lineageNotes}
               </label>
               {!pp && (
-                <label className="lin-check" title={t.lineageFamilyHint}>
+                <label className="pick" title={t.lineageFamilyHint}>
                   <input type="checkbox" checked={withFamily} disabled={autoFamily} onChange={(e) => setShowFamily(e.target.checked)} /> {t.lineageFamily}
                 </label>
               )}
               {me && (
-                <button className="btn small" onClick={() => onPerson(me.id)} title={t.lineageOpenHint}>
+                <button className="btn ghost small" onClick={() => onPerson(me.id)} title={t.lineageOpenHint}>
                   <UserRound size={14} /> {t.lineageOpen(me.name)}
                 </button>
               )}
@@ -271,7 +273,21 @@ export function Lineage({
             </div>
           </header>
           {!graph ? (
-            <p className="muted">{t.lineageEmpty}</p>
+            <div className="lin-start">
+              <p className="muted">{t.lineageEmpty}</p>
+              {favorites.length > 0 && (
+                <>
+                  <h2>{t.favorites}</h2>
+                  <div className="fav-grid">
+                    {favorites.map((f) => (
+                      <button key={f.id} className="fav-card" onClick={() => toPerson(f.id)} title={f.name}>
+                        <FavFace p={f} />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
           ) : !drawn ? (
             <p className="muted">{t.lineageAlone(me?.name ?? "", line)}</p>
           ) : (

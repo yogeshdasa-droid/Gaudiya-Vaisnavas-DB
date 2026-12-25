@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookCopy, Film, Headphones, MapPin, Mic, Search, X } from "lucide-react";
+import { PageHead } from "./PageHead";
 import { DocListItem, Hit, Place, searchIn } from "../api";
 import { Lang, T } from "../i18n";
 import { foldName } from "./Sidebar";
@@ -13,7 +14,8 @@ import { Rec, scanAudios } from "./Audios";
 export const LECTURES = "Lectures Gurudeva";
 export type KathaTab = "katha" | "lectures" | "anthology" | "audios" | "videos";
 
-/** the row of tabs over the four parts of Hari-kathā */
+/** the row of tabs over the four parts of Hari-kathā: only when one of them is not in the bar (Ajustes › «Barra de botones»),
+ *  since otherwise it says the same as the bar beside it (25-12-2026) */
 export function KathaTabs({ t, on, onTab }: { t: T; on: KathaTab; onTab: (k: KathaTab) => void }) {
   const tabs: [KathaTab, typeof Search, string][] = [
     ["katha", Search, t.kathaSearchAll],
@@ -24,12 +26,13 @@ export function KathaTabs({ t, on, onTab }: { t: T; on: KathaTab; onTab: (k: Kat
   ];
   return (
     <nav className="katha-tabs">
-      <span className="katha-tabs-name">{t.railZone.katha}</span>
+      <div className="seg small">
       {tabs.map(([k, I, label]) => (
         <button key={k} className={on === k ? "on" : ""} onClick={() => onTab(k)}>
-          <I size={15} /> {label}
+          <I size={14} /> {label}
         </button>
       ))}
+      </div>
     </nav>
   );
 }
@@ -164,6 +167,7 @@ export function HariKatha({ t, lang, docs, onOpenDoc, onAudio, onVideo, onTab, s
 
   return (
     <div className="katha-page">
+      <PageHead t={t} icon={Search} title={t.kathaSearchAll} sub={t.railZone.katha} help={[t.kathaTip]} />
       <div className="katha-search">
         <Search size={18} />
         <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.kathaPlaceholder} />
@@ -190,7 +194,6 @@ export function HariKatha({ t, lang, docs, onOpenDoc, onAudio, onVideo, onTab, s
               <span className="muted small">{hint}</span>
             </button>
           ))}
-          <p className="muted small katha-tip">{t.kathaTip}</p>
         </div>
       ) : (
         <div className="katha-results">

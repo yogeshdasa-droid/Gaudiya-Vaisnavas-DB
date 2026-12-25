@@ -400,12 +400,12 @@ export function TreeView({
                 </div>
               )}
               {openOf[line] && (
-                <button className="link-btn" title={t.treeFoldHint} onClick={() => (setOpen(null), canvas.current?.scrollTo(0, 0))}>
+                <button className="btn ghost small" title={t.treeFoldHint} onClick={() => (setOpen(null), canvas.current?.scrollTo(0, 0))}>
                   {t.collapseAll}
                 </button>
               )}
               {!everyone && (
-                <button className="link-btn" title={t.treeUnfoldHint} onClick={() => setOpen({ open: new Set([...tree.size].filter(([, n]) => n > 0).map(([id]) => id)), way: new Set() })}>
+                <button className="btn ghost small" title={t.treeUnfoldHint} onClick={() => setOpen({ open: new Set([...tree.size].filter(([, n]) => n > 0).map(([id]) => id)), way: new Set() })}>
                   {t.expandAll}
                 </button>
               )}

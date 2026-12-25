@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { BookCopy, CalendarDays, MapPin, Search, Tag, X } from "lucide-react";
+import { PageHead } from "./PageHead";
 import { api, DocListItem, fileUrl, Hit } from "../api";
 import type { Term } from "../fold";
 import { foldName } from "./Sidebar";
@@ -151,13 +152,7 @@ export function Anthology({ t, lang, docs, onOpenDoc }: Props) {
 
   return (
     <div className="anthology">
-      <header className="anth-head">
-        <BookCopy size={30} />
-        <div>
-          <h1>Bhakta Bandhav Anthology</h1>
-          <p className="muted">{vols ? t.anthCount(vols.length, all.length) : t.anthLoading}</p>
-        </div>
-      </header>
+      <PageHead t={t} icon={BookCopy} title="Bhakta Bandhav Anthology" sub={vols ? t.anthCount(vols.length, all.length) : t.anthLoading} />
       <div className="anth-filters">
         <label className="anth-search">
           <Search size={15} />

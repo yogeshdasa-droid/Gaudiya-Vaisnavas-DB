@@ -66,8 +66,6 @@ interface Props {
   fontSize: number;
   /** its parts go on one after the other (they are only so many pages of the paper book) */
   flowing: boolean;
-  before?: React.ReactNode;
-  after?: React.ReactNode;
   empty?: React.ReactNode;
   onHere: (h: Here) => void;
   onHits: (h: { cur: number; total: number }) => void;
@@ -443,7 +441,6 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
       onMouseDown={(e) => (downAt.current = { x: e.clientX, y: e.clientY })}
       onClick={onClick}
     >
-      {!paged && p.before}
       <div className={`reader-body ${p.look}${paged ? " by-pages" : ""}`} style={style} ref={body}>
         {p.empty}
         {!paged && lo > 0 && <div className="more-hint">• • •</div>}
@@ -469,7 +466,6 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
         })}
         {!paged && hi < count - 1 && <div className="more-hint">• • •</div>}
       </div>
-      {!paged && p.after}
     </div>
   );
 });

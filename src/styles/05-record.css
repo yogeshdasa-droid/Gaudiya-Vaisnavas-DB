@@ -1467,15 +1467,6 @@ h2 .h2-action {
 }
 
 /* timeline and Paramparā tree */
-.view-head {
-  margin-bottom: 18px;
-}
-.view-head h1 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 6px;
-}
 .hero-actions {
   display: flex;
   flex-wrap: wrap;

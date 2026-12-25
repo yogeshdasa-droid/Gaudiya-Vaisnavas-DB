@@ -8,6 +8,7 @@ archivo o de la versión). Se separó de la guía, sin cambiar nada, el 23-12-20
 
 ## A. Resumen por versiones
 
+- **25-12-2026 — v0.25.0**: todas las pantallas con el mismo diseño (una cabecera, un juego de pestañas, filtros y botones, un solo color); charlas escritas en Kindle, sin pergamino; repaso de los 18 botones de la barra: favoritos para empezar en Linaje, siglos a un clic en Línea de tiempo, libros por obra en Versos, calendario en columnas, mapa en dos filas; los resultados se cierran al abrir una pantalla y el texto nunca queda en una tira. 100 pruebas de la interfaz.
 - **24-12-2026 — v0.24.0**: más partes de charlas juntas (97 en Audios, 30 de ellas de Jaiva Dharma, y 5 en Vídeos); Linaje, Árbol Paramparā y Vaṁśa rehechos: caben en la ventana, nombres enteros con foto, «+» para abrir, buscador, portada de Vaṁśa por dinastías y línea entera hasta Brahmā. 98 pruebas de la interfaz.
 - **24-12-2026 — v0.23.0**: Audios y Vídeos: los vídeos se ven dentro de la app con la charla al lado, una foto de cada uno en la lista, «Seguir escuchando / viendo», calendario plegado, partes juntas, teclado, volumen y apagado automático, títulos claros. 74 pruebas de la interfaz.
 - **24-12-2026 — v0.22.1**: Anthology en Kindle, capítulos sacados de las líneas que los cierran (17 libros), índices impresos en su sitio, imprimir una ficha arreglado, notas en Cascadia Code. 60 pruebas de la interfaz.

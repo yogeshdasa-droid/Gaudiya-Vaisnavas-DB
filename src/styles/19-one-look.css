@@ -1,0 +1,676 @@
+/* ================================================================ one look for every screen (25-12-2026)
+   Whisper: «everything goes its own way: change the layout so that it looks more professional and as one». The rules:
+   · one heading (PageHead.tsx, and `.lin-head` for the drawings): icon and name, a short fact, the buttons on the right;
+     below, one row with the tabs and filters. Every screen begins at the same height and at the same distance from the left;
+   · one kind of tab (`.seg`), one kind of filter (`.pick`) and one kind of button (`.btn.ghost`), all 32 px high;
+   · one colour, gold, for what is open or chosen; everything else neutral. Pink, blue and green only where they mean
+     something (Vaṁśa, the marks of the tree);
+   · the calligraphy only for the name of the app on the Home page (and for the names of the records, if chosen).
+   A new screen: <PageHead …>, and nothing of its own for the heading. This file goes after all but the printing. */
+:root {
+  --page-x: 26px;
+  --page-top: 16px;
+  --ctl: 32px;
+}
+
+/* ---- the page: same beginning, same margins */
+.timeline,
+.panorama,
+.anthology,
+.audios,
+.katha-page,
+.verses-page,
+.tree-page.lineage {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: var(--page-top) var(--page-x) 60px;
+}
+.tree-page.lineage {
+  padding-bottom: 14px;
+}
+.audios {
+  padding-bottom: 110px;
+}
+/* (what is read or typed does not need the whole width of a big window) */
+.verses-page > :not(.page-head),
+.calendar-page > :not(.page-head) {
+  max-width: 1040px;
+}
+.panorama > *,
+.timeline > * {
+  max-width: 1320px;
+}
+
+/* ---- the heading */
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+.page-head[hidden] {
+  display: none;
+}
+.page-head-line,
+.lin-line:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 36px;
+}
+.page-head h1,
+.lin-head h1,
+.lib-head h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: var(--text);
+}
+.page-head h1 svg,
+.lin-head h1 svg,
+.lib-head h1 svg {
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+.page-head-sub {
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.page-head-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.page-head-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---- tabs, filters and small buttons: one height, one corner */
+:root[data-skin] .seg {
+  height: var(--ctl);
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--sunken);
+}
+:root[data-skin] .seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+:root[data-skin] .seg button:hover:not(.on):not(:disabled) {
+  color: var(--text);
+  background: var(--hover);
+}
+:root[data-skin] .seg button.on {
+  font-weight: 600;
+  color: var(--text);
+  background: var(--seg-on);
+}
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ctl);
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.pick svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.pick:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.pick.off {
+  opacity: 0.55;
+}
+/* (the little box is still there for the keyboard and the screen readers; the chosen filter says it with its colour) */
+.pick input[type="checkbox"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+.pick:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pick:has(input:checked) {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.pick:has(input:checked) svg {
+  color: var(--accent-text);
+}
+
+/* ---- the search boxes of the screens, all alike and calmer than the big one on top */
+:root[data-skin] .searchbox:focus-within,
+.katha-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border-strong));
+  box-shadow: none;
+  color: var(--text-2);
+}
+.katha-search {
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 8px;
+}
+.katha-search svg {
+  color: var(--muted);
+}
+.katha-search input {
+  font-size: 15px;
+}
+.anth-filters {
+  top: calc(-1 * var(--page-top));
+  padding: 0 0 14px;
+}
+.anth-filters > label:not(.pick) {
+  height: var(--ctl);
+}
+.anth-filters > .btn {
+  height: var(--ctl);
+}
+
+/* ---- the bar on the left: the petals stay, in one colour; the open one in gold */
+:root {
+  --petal-line: var(--text-2);
+  --petal-fill: none;
+  --petal-bg: color-mix(in srgb, var(--text) 6%, transparent);
+  --petal-edge: transparent;
+  --petal-on-bg: var(--accent);
+}
+:root[data-theme="dark"] {
+  --petal-line: var(--text-2);
+  --petal-fill: none;
+  --petal-bg: color-mix(in srgb, var(--text) 7%, transparent);
+  --petal-edge: transparent;
+  --petal-on-bg: var(--accent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --petal-line: var(--text-2);
+    --petal-fill: none;
+    --petal-bg: color-mix(in srgb, var(--text) 7%, transparent);
+    --petal-edge: transparent;
+    --petal-on-bg: var(--accent);
+  }
+}
+.rail {
+  gap: 1px;
+}
+.rail button,
+.rail .rail-zone button {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+.rail button svg {
+  padding: 5px;
+}
+.rail button.on {
+  background: var(--selected);
+}
+.rail button.open {
+  background: var(--hover);
+}
+.rail button.on svg,
+.tree-row:has(+ .tree-children.open) svg:not(.caret),
+.tree-row.active svg:not(.caret) {
+  fill: none;
+  color: var(--on-accent);
+}
+.rail-zone-head {
+  margin: 9px 4px 1px 12px;
+}
+/* the side panel: the open folders like the bar, the counts without a pill */
+.tree-row:has(+ .tree-children.open) svg:not(.caret) {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.tree-row.lib .count,
+.tree-row.folder .count {
+  padding: 0 2px;
+  font-weight: 500;
+  color: var(--muted);
+  background: none;
+}
+.tree-row .caret,
+.tree-row.doc svg {
+  color: var(--muted);
+}
+.tree-row.active {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.group-head {
+  color: var(--text);
+}
+
+/* ---- the results of the search: names in white, the rest quiet; the gold only on the words found */
+.hit-heading {
+  color: var(--text-2);
+}
+.facet .dot,
+.hit-meta .chip .dot {
+  display: none;
+}
+.facet,
+.hit-meta :is(.chip, .person-chip) {
+  border-radius: 6px;
+}
+.facet svg,
+.person-chip svg {
+  color: var(--muted);
+}
+
+/* ---- Hari-kathā: Audios, Vídeos, the Anthology and the search in all of them */
+.katha-tabs {
+  flex-shrink: 0;
+  padding: var(--page-top) var(--page-x) 0;
+}
+.katha-card {
+  border-radius: 8px;
+}
+.katha-card:hover {
+  transform: none;
+  box-shadow: none;
+  background: var(--card-inner);
+}
+.katha-card-n {
+  color: var(--text);
+}
+.katha-card svg {
+  width: 22px;
+  height: 22px;
+}
+.anth-vol {
+  color: var(--text);
+}
+.anth-row-meta {
+  color: var(--muted);
+}
+.au-lang-chip,
+.au-lang-chip:is(.l-en, .l-hi, .l-bn, .l-mixEn, .l-mixInd, .l-sa) {
+  color: inherit;
+}
+/* «Mis listas», «Por idioma»…: titles like those of the bar, on the left */
+.au-facets h3 {
+  padding: 0;
+  background: none;
+  text-align: left;
+}
+.au-facets .au-facet-head {
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.au-facets .au-facet-head:hover {
+  background: var(--hover);
+}
+.au-facet {
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 13.5px;
+}
+.au-facet:is(.on, .sub.on) {
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.au-facet em {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--muted);
+}
+.au-list-head {
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: var(--ctl);
+}
+.au-list-head > * {
+  flex-shrink: 0;
+}
+.au-list-head > .muted {
+  margin-right: auto;
+}
+.au-list-head .btn {
+  height: var(--ctl);
+}
+/* a recording and its written lecture */
+.au-title {
+  font-family: var(--font-ui);
+  font-size: 22px;
+  font-weight: 600;
+}
+.au-card {
+  border-radius: 8px;
+  box-shadow: none;
+}
+.au-card-label {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.au-written-head h2 {
+  font-family: var(--font-ui);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+.au-written-head > .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.au-written-head > .link-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+  text-decoration: none;
+}
+.au-written-head > .link-btn svg {
+  color: var(--muted);
+}
+.au-chip {
+  border-radius: 6px;
+  background: var(--card-inner);
+}
+.au-chip.on {
+  color: var(--text);
+}
+
+/* ---- Tiempo: Línea de tiempo and Panorama */
+.tl-name > :is(img, .no-photo) {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.timeline section h2,
+.panorama h2,
+.cal-list h3 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+.pano-tile {
+  border-radius: 8px;
+}
+.cal-event {
+  text-align: left;
+}
+/* the days in three columns: the date, the lunar day (quiet: in gold only today's) and what there is */
+.calendar-page .cal-row {
+  display: grid;
+  grid-template-columns: 92px 190px minmax(0, 1fr);
+  gap: 6px 14px;
+}
+.calendar-page .cal-row .cal-day {
+  display: contents;
+}
+.calendar-page .cal-row .lunar {
+  justify-self: start;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+}
+.calendar-page .cal-today .cal-day {
+  min-width: 292px;
+}
+.calendar-page .cal-row:hover {
+  background: var(--hover);
+}
+/* (beside the list and the results there is no room for three columns: what there is goes under the day) */
+.calendar-page {
+  container-type: inline-size;
+}
+@container (max-width: 680px) {
+  .calendar-page .cal-row {
+    grid-template-columns: 92px minmax(0, 1fr);
+  }
+  .calendar-page .cal-row .cal-events {
+    grid-column: 1 / -1;
+  }
+}
+.search-how {
+  flex-wrap: wrap;
+}
+/* the centuries, always in sight */
+.tl-centuries {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  display: flex;
+  margin: 0 0 14px;
+  padding: 8px 0;
+  background: var(--bg);
+}
+.tl-centuries .seg {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.timeline section[id] {
+  scroll-margin-top: 50px;
+}
+.map-style {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 8px 0 0;
+}
+.map-eras {
+  margin-bottom: 4px;
+}
+:root[data-skin] :is(.map-style, .map-eras) :is(.btn, select, input) {
+  height: var(--ctl);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.map-eras :is(select, .journey-pick) {
+  max-width: 172px;
+}
+.map-line-input {
+  width: 190px;
+}
+
+/* (the four buttons over the picture of a record keep their icons in colour: Whisper decided it on 24-12-2026) */
+/* the library of a record: the heading, the tabs and the titles of all the others */
+.lib-page {
+  max-width: none;
+  padding: var(--page-top) var(--page-x) 60px;
+}
+.lib-head h1 {
+  margin: 4px 0 6px;
+}
+.lib-dir {
+  font-size: 15px;
+  color: var(--text);
+}
+.lib-page .link-btn {
+  color: var(--text-2);
+}
+.lib-page .link-btn:hover {
+  color: var(--accent-text);
+}
+:root[data-skin] .seg.lib-tabs {
+  height: auto;
+  min-height: var(--ctl);
+}
+:root[data-skin] .seg.lib-tabs > button {
+  height: 28px;
+}
+.lib-tabs .lib-filter {
+  height: 28px;
+}
+/* the chosen place in the side panel: its pin, without the petal */
+.tree-row.place.active svg.place-icon {
+  background: none;
+  color: var(--accent-text);
+}
+
+/* ---- Inicio: four books half read, two and two (three and one looked unfinished) */
+.go-on:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.home-clear,
+.katha-col h3 .link-btn,
+.lin-zoom .link-btn,
+.bm-sub {
+  color: var(--text-2);
+}
+
+/* ---- Fichas: in a narrow list the names need the room of the years */
+.parampara {
+  container-type: inline-size;
+}
+@container (max-width: 340px) {
+  .parampara .row-years {
+    display: none;
+  }
+}
+
+/* ---- Linaje with nobody chosen, and Versos with nothing looked for: something to begin with */
+.lin-start,
+.verses-help {
+  max-width: 1040px;
+}
+.lin-start h2,
+.verses-help h2 {
+  margin: 22px 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.lin-start .fav-grid {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+.verse-work {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 14px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.verse-work strong {
+  font-weight: 600;
+  line-height: var(--ctl);
+}
+.verse-work > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.verse-work .pick {
+  justify-content: center;
+  min-width: 38px;
+}
+
+/* ---- Árbol: its row of tools in one line */
+.lin-opts .tree-mix > span.on {
+  color: var(--text);
+}
+.lin-opts .tree-mix input[type="range"] {
+  width: 100px;
+}
+
+/* ---- the reader: the title in a line of its own, as wide as the page (beside the buttons it could be left in a strip) */
+.reader-title {
+  display: contents;
+}
+.reader-title .meta {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.reader-head > .reader-tools {
+  grid-area: 1 / 2;
+}
+.reader-title h1,
+.reader-title .tags {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* ---- Ajustes: the icons neutral, in gold only the open page; the titles apart from the rows */
+:root[data-skin] .settings-nav .nav-ic {
+  width: 34px;
+  height: 34px;
+  background: var(--sunken);
+  color: var(--text-2);
+}
+:root[data-skin] .settings-nav .nav-ic svg {
+  width: 18px;
+  height: 18px;
+}
+:root[data-skin] .settings-nav button {
+  padding: 6px 12px;
+}
+:root[data-skin] .settings-nav button.active .nav-ic {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.rail-set-row > svg {
+  color: var(--text-2);
+}
+.settings-nav > * {
+  flex-shrink: 0;
+}
+.settings-nav .settings-block:not(:empty) {
+  margin: 10px 0 4px;
+}
+
+/* ---- the test window, so that it is not taken for the real one */
+.statusbar .test-mark {
+  padding: 1px 10px;
+  border-radius: 6px;
+  background: #b3261e;
+  color: #fff;
+  font-weight: 600;
+}

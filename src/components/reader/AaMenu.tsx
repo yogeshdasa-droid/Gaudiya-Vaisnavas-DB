@@ -13,7 +13,7 @@ interface Props {
   onFontSize: (n: number) => void;
   style: ReaderStyle;
   onStyle: (s: ReaderStyle) => void;
-  /** (a text that is always shown the same way: the parchment, the «Gaṇoddeśa») */
+  /** (a text that is always shown the same way: the «Gaṇoddeśa») */
   fixed: boolean;
   /** under a recording: the text goes down with the page, never by pages */
   inPage?: boolean;

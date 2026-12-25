@@ -312,17 +312,12 @@ export function Reader(p: Props) {
   // the «Vraja-Nitya-līlā» texts the same way, in blue
   const vraja = doc.collection === VRAJA_LILA;
   const gano = doc.collection === GANODDESA || vraja;
-  // Gurudeva's lectures, on a parchment scroll (Whisper, 17-11-2026: a test)
-  // (and the Bhakta Bandhav Anthology, 17-11-2026)
-  // (the Anthology is made of books: by pages, like the others — 24-12-2026)
-  const scroll = doc.dir.split("/")[0] === "Lectures Gurudeva";
   // a book kept as text whose big PDF stayed in its folder (the Anthology): open that PDF
   const outsidePdf = !doc.original && /\.pdf$/i.test(doc.source ?? "") ? doc.source : null;
-  const style: ReaderStyle = gano || scroll ? "plain" : p.readerStyle;
+  const style: ReaderStyle = gano ? "plain" : p.readerStyle;
   // «Kindle» style (Whisper, 23-11-2026): the text on an e-reader screen, the book's title where the brand goes
   const kindle = style === "kindle";
-  // (a scroll is not read by pages)
-  const paged = reading.pages && !scroll;
+  const paged = reading.pages;
   const home = p.libraryOf?.(doc) ?? null;
   // the page of the paper book, for the books that are kept in pieces «pp. 397–400»; the PDF opens on it
   const paper = here ? paperPage(toc, here.ord, here.frac) : null;
@@ -359,7 +354,6 @@ export function Reader(p: Props) {
     "reader",
     gano && "gano-view",
     vraja && "vraja-view",
-    scroll && "scroll-view",
     kindle && view === "text" && "kindle-view",
     peek || someMenu ? "peek" : "",
   ];
@@ -376,11 +370,9 @@ export function Reader(p: Props) {
       paged={paged}
       wide={!kindle || full}
       source={style === "editor"}
-      look={`${style === "editor" ? "src-view" : style}${scroll ? " parchment" : ""}`}
+      look={style === "editor" ? "src-view" : style}
       fontSize={fontSize}
       flowing={flowing}
-      before={scroll && <div className="parchment-roll top" aria-hidden />}
-      after={scroll && <div className="parchment-roll bottom" aria-hidden />}
       empty={doc.size < 50 && <p className="muted no-text">{doc.original ? t.noTextHint : ""}</p>}
       onHere={onHere}
       onHits={setHits}
@@ -513,7 +505,7 @@ export function Reader(p: Props) {
               >
                 <span className="aa-mark">Aa</span>
               </button>
-              {aa && <AaMenu t={t} fontSize={fontSize} onFontSize={onFontSize} style={style} onStyle={p.onReaderStyle} fixed={gano || scroll} />}
+              {aa && <AaMenu t={t} fontSize={fontSize} onFontSize={onFontSize} style={style} onStyle={p.onReaderStyle} fixed={gano} />}
             </div>
           )}
           {view === "text" && (

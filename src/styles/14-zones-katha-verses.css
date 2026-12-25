@@ -71,39 +71,6 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
-.katha-tabs-name {
-  margin-right: 10px;
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.katha-tabs button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.katha-tabs button svg {
-  color: var(--accent-text);
-}
-.katha-tabs button:hover {
-  background: var(--hover);
-}
-.katha-tabs button.on {
-  border-color: var(--accent);
-  background: var(--selected);
-  font-weight: 600;
-}
 .katha-page {
   max-width: 1180px;
   margin: 0 auto;
@@ -232,9 +199,6 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-}
-.katha-wrap > .katha-tabs {
-  flex-shrink: 0;
 }
 .katha-body {
   position: relative;

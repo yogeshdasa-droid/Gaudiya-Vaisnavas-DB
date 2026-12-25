@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Search, X } from "lucide-react";
+import { BookOpen, Quote, Search, X } from "lucide-react";
+import { PageHead } from "./PageHead";
 import { api, DocListItem, Hit, searchIn, SectionText, VerseHit } from "../api";
 import { T } from "../i18n";
 import { renderMarkdown, verseHtml } from "../markdown";
+import { verseWorks } from "../verseBooks";
 import { foldName } from "./Sidebar";
 
 /** «Versos» (Whisper, 21-11-2026: «un buscador de versos»): the verses of Śrīla Prabhupāda's books (collection
@@ -37,7 +39,7 @@ interface Found {
   text: string;
 }
 
-export function Verses({ t, docs, onOpenDoc }: { t: T; docs: DocListItem[]; onOpenDoc: (docId: number, ordinal: number) => void }) {
+export function Verses({ t, docs, onOpenDoc }: { t: T; docs: DocListItem[]; onOpenDoc: (docId: number, ordinal?: number) => void }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Found[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -149,8 +151,16 @@ export function Verses({ t, docs, onOpenDoc }: { t: T; docs: DocListItem[]; onOp
     };
   }, [q, index, indexN]);
 
+  const works = useMemo(() => verseWorks(books), [books]);
+  const bookButton = (b: { id: number; label: string }) => (
+    <button key={b.id} className="pick" onClick={() => onOpenDoc(b.id)}>
+      {b.label}
+    </button>
+  );
+
   return (
     <div className="verses-page">
+      <PageHead t={t} icon={Quote} title={t.verses} sub={books.length ? t.versesBooks(books.length) : undefined} />
       <div className="katha-search">
         <Search size={18} />
         <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.versesPlaceholder} />
@@ -164,7 +174,19 @@ export function Verses({ t, docs, onOpenDoc }: { t: T; docs: DocListItem[]; onOp
       {books.length > 0 && !found && (
         <div className="verses-help">
           <p className="muted small">{t.versesHelp}</p>
-          <p className="muted small">{t.versesBooks(books.length)}</p>
+          <h2>{t.versesOpenBook}</h2>
+          {works
+            .filter((w) => w.parts.length > 1)
+            .map((w) => (
+              <div key={w.work} className="verse-work">
+                <strong>{w.work}</strong>
+                <span>{w.parts.map(bookButton)}</span>
+              </div>
+            ))}
+          <div className="verse-work">
+            <strong>{t.versesOther}</strong>
+            <span>{works.filter((w) => w.parts.length === 1).map((w) => bookButton(w.parts[0]))}</span>
+          </div>
         </div>
       )}
       {indexing && <p className="muted small">{t.versesIndexing}</p>}

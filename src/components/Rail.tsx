@@ -107,13 +107,19 @@ export function Rail({ t, compact, view, sideTab, sideOpen, onView, onSide, layo
       }
       return n;
     });
+  // one button in gold and no more (25-12-2026): with a panel and a screen open at once, the last one pressed; the other is
+  // only a little lighter
+  const isOn = (k: string) => (E[k].view ? view === E[k].view : sideOpen && sideTab === E[k].side);
+  const [last, setLast] = useState("");
+  const all = layout.order.filter(isOn);
+  const main = all.includes(last) || (last === "home" && view === "home") ? last : view === "home" ? "home" : (all.find((k) => E[k].view) ?? all[0]);
+  const look = (k: string, on: boolean) => (on ? (k === main ? "on" : "open") : "");
   const button = (k: string) => {
     const e = E[k];
-    const on = e.view ? view === e.view : sideOpen && sideTab === e.side;
-    const click = () => (e.view ? onView(e.view) : onSide(e.side!));
+    const click = () => (setLast(k), e.view ? onView(e.view) : onSide(e.side!));
     return (
-      <button key={k} className={on ? "on" : ""} onClick={click} title={compact ? e.label : undefined}>
-        <e.icon size={20} />
+      <button key={k} className={look(k, isOn(k))} onClick={click} title={compact ? e.label : undefined}>
+        <e.icon size={17} />
         <span>{e.label}</span>
       </button>
     );
@@ -127,8 +133,8 @@ export function Rail({ t, compact, view, sideTab, sideOpen, onView, onSide, layo
         </span>
         <span>{APP_NAME}</span>
       </div>
-      <button className={view === "home" ? "on" : ""} onClick={() => onView("home")} title={compact ? t.home : undefined}>
-        <Home size={20} />
+      <button className={look("home", view === "home")} onClick={() => (setLast("home"), onView("home"))} title={compact ? t.home : undefined}>
+        <Home size={17} />
         <span>{t.home}</span>
       </button>
       {RAIL_ZONES.map((z) => {
@@ -136,7 +142,7 @@ export function Rail({ t, compact, view, sideTab, sideOpen, onView, onSide, layo
         if (!keys.length) return null;
         const shut = folded.includes(z);
         // a folded zone still shows the button in use
-        const shown = shut ? keys.filter((k) => (E[k].view ? view === E[k].view : sideOpen && sideTab === E[k].side)) : keys;
+        const shown = shut ? keys.filter(isOn) : keys;
         return (
           <div key={z} className={`rail-zone${shut ? " shut" : ""}`}>
             <div className="rail-zone-head" role="button" tabIndex={0} onClick={() => fold(z)} onKeyDown={(e) => e.key === "Enter" && fold(z)} title={shut ? t.railUnfold : t.railFold}>

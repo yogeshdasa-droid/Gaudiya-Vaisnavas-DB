@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, ChevronRight, FilePlus2, FileText, MapPin, Maximize, Minus, Pencil, Plus } from "lucide-react";
+import { PageHead } from "./PageHead";
 import { api, EMPTY_PLACE, OverviewPerson, PersonListItem, Place, PlaceText, sortDisciples, Status as LibraryStatus } from "../api";
 import { AboutText, PlaceTextDialog } from "./PlaceView";
 import { buildNameIndex } from "../personLinks";
@@ -163,12 +164,8 @@ export function Panorama({
     <div className="reader">
       <div className="reader-scroll">
         <div className="panorama">
-          <header className="view-head">
-            <h1>
-              <BarChart3 size={22} /> {t.panorama}
-            </h1>
-            <p className="muted small">{t.panoramaHint}</p>
-            <div className="pano-tabs">
+          <PageHead t={t} icon={BarChart3} title={t.panorama} help={[t.panoramaHint]}>
+            <div className="seg small">
               {TABS.map((k) => (
                 <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
                   {t.panoramaTab[k]}
@@ -177,7 +174,6 @@ export function Panorama({
             </div>
             {tab !== "branches" && (
               <div className="seg small" data-n={3} data-on={SCOPES.indexOf(scope)}>
-                <span className="seg-ink" />
                 {SCOPES.map((s) => (
                   <button key={s} className={scope === s ? "on" : ""} onClick={() => setScope(s)}>
                     {t.panoramaScope[s]}
@@ -185,13 +181,13 @@ export function Panorama({
                 ))}
               </div>
             )}
-          </header>
+          </PageHead>
           {all === null ? (
             <span className="spinner" />
           ) : tab === "status" ? (
             <>
               <StatTiles t={t} lang={lang} status={status} />
-              <Status t={t} lang={lang} list={list} onPerson={onPerson} />
+              <Status t={t} lang={lang} list={list} of={t.panoramaScope[scope]} onPerson={onPerson} />
             </>
           ) : tab === "map" ? (
             <PlacesMap t={t} lang={lang} list={list} persons={persons} onPerson={onPerson} places={places} onPlace={onPlace} focus={focus} journeyFocus={journey} onPlacesChanged={onPlacesChanged} onToast={onToast} />
@@ -210,7 +206,7 @@ export function Panorama({
 
 // ---------------------------------------------------------------- status
 
-function Status({ t, lang, list, onPerson }: { t: T; lang: Lang; list: OverviewPerson[]; onPerson: (id: number) => void }) {
+function Status({ t, lang, list, of, onPerson }: { t: T; lang: Lang; list: OverviewPerson[]; /** «Guru Paramparā», «Todas»… */ of: string; onPerson: (id: number) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const n = (x: number) => x.toLocaleString(lang);
   const pct = (x: number) => (list.length ? Math.round((x / list.length) * 100) : 0);
@@ -232,7 +228,9 @@ function Status({ t, lang, list, onPerson }: { t: T; lang: Lang; list: OverviewP
       <div className="pano-tiles">
         <div className="pano-tile">
           <strong>{n(list.length)}</strong>
-          <span>{t.panoramaRecords}</span>
+          <span>
+            {t.panoramaRecords} · {of}
+          </span>
         </div>
         <div className="pano-tile">
           <strong>{pct(complete)}%</strong>
@@ -1397,7 +1395,6 @@ function PlacesMap({
       {!J && <p className="muted small">{t.mapHint(withPlace.toLocaleString(lang), located.toLocaleString(lang))}</p>}
       <div className="map-style">
         <div className="seg small" data-n={2} data-on={style === "sat" ? 1 : 0}>
-          <span className="seg-ink" />
           <button className={style === "draw" ? "on" : ""} onClick={() => setStyle("draw")}>
             {t.mapDrawing}
           </button>
@@ -1415,21 +1412,23 @@ function PlacesMap({
           ))}
         </span>
       </div>
+      {/* the ages, a line and the journeys in one row (25-12-2026: they were four rows of buttons) */}
       <div className="map-eras">
-        <span className="muted small">{t.mapEra}</span>
-        <button className={`btn ghost small${era === null ? " on" : ""}`} onClick={() => (setPlaying(false), setEra(null), setJourney(null))}>
-          {t.mapEraAll}
-        </button>
-        {t.mapEras.map((label, k) => (
-          <button key={k} className={`btn ghost small${era === k ? " on" : ""}`} onClick={() => (setPlaying(false), setEra(k), setJourney(null))} title={`${ERAS[k][0] < 0 ? "…" : ERAS[k][0]}–${ERAS[k][1] > 2026 ? "" : ERAS[k][1]}`}>
-            {label}
-          </button>
-        ))}
-        <button className="btn small" onClick={() => (setJourney(null), setPlaying((v) => !v))}>
+        <label>
+          <span className="muted small">{t.mapEra}</span>
+          <select value={era ?? ""} onChange={(ev) => (setPlaying(false), setEra(ev.target.value === "" ? null : Number(ev.target.value)), setJourney(null))}>
+            <option value="">{t.mapEraAll}</option>
+            {t.mapEras.map((label, k) => (
+              <option key={k} value={k}>
+                {label} ({ERAS[k][0] < 0 ? "…" : ERAS[k][0]}–{ERAS[k][1] > 2026 ? "" : ERAS[k][1]})
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="btn ghost small" onClick={() => (setJourney(null), setPlaying((v) => !v))}>
           {playing ? `■ ${t.mapStop}` : `▶ ${t.mapPlay}`}
         </button>
-      </div>
-      <div className="map-eras">
+        <label>
         <span className="muted small">{t.mapLine}</span>
         <input
           className="map-line-input"
@@ -1442,6 +1441,7 @@ function PlacesMap({
             if (p) followLine(p.id);
           }}
         />
+        </label>
         <datalist id="map-line-names">
           {treeNames.map((nm) => (
             <option key={nm} value={nm} />
@@ -1459,8 +1459,7 @@ function PlacesMap({
             ✕ {t.mapLineClear}
           </button>
         )}
-      </div>
-      <div className="map-eras">
+        <label>
         <span className="muted small">{t.mapJourneys}</span>
         {/* a list grouped by person (14 journeys made a wall of buttons) */}
         <select className="journey-pick" value={journey ?? ""} onChange={(e) => openJourney(e.target.value || null)}>
@@ -1475,10 +1474,11 @@ function PlacesMap({
             </optgroup>
           ))}
         </select>
+        </label>
         {J && (
           <>
             <button
-              className="btn small"
+              className="btn ghost small"
               onClick={() => {
                 if (walking) return setWalking(false);
                 setUpTo(0);

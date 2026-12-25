@@ -58,6 +58,12 @@ export function useSidePanel(p: Panels) {
     keep.current = page ?? null;
   }, []);
 
+  /** a screen opened from the bar is seen whole: the results of a search close, and do not come back by themselves */
+  const whole = useCallback(() => {
+    folded.current.results = false;
+    now.current.setResults(false);
+  }, []);
+
   useEffect(() => {
     const { page, side, results, pinned, setSide, setResults } = now.current;
     const s = { side, results, sideFolded: folded.current.side, resultsFolded: folded.current.results };
@@ -69,5 +75,5 @@ export function useSidePanel(p: Panels) {
     if (next.results !== results) setResults(next.results);
   }, [p.page]);
 
-  return { fold, byHand };
+  return { fold, byHand, whole };
 }

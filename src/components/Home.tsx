@@ -1,17 +1,16 @@
 import { useMemo } from "react";
 import { BookOpenText, CalendarDays, Clock, Database, Headphones, Library, MapPin, FileText, HardDrive, Sparkles, Star, Upload, UserRound, Users, X } from "lucide-react";
-import { Bookmark, DocListItem, fileUrl, hueOf, isFavorite, PersonListItem, Place, SearchResult, Status } from "../api";
+import { Bookmark, DocListItem, fileUrl, hueOf, PersonListItem, Place, SearchResult, Status } from "../api";
 import { Lang, T } from "../i18n";
 import { AnimatedNumber } from "./ui";
 import { coverHidden, LotusDivider, LotusMandala, NoPhoto } from "./Logo";
 import { Calendar } from "./Calendar";
 import { TodayYears } from "./TodayYears";
 import type { RailZone } from "./Rail";
+import { FavFace, useFavorites } from "./favorites";
 import { moveId, useReorder } from "./reorder";
 import { usePref } from "../prefs";
 import { NO_PLACES, Places, READING_PREF } from "../reading";
-
-const NO_ORDER: number[] = [];
 
 /** «Recently opened»: a text (docId) or a record (personId) */
 export interface RecentDoc {
@@ -70,14 +69,6 @@ export function StatTiles({ t, lang, status }: { t: T; lang: Lang; status: Statu
       ))}
     </div>
   );
-}
-
-/** a favourite's card (21-11-2026, Whisper): the name without «Śrīla» / «Śrī» before it and «Mahārāja» after it, so
- *  that it is not cut — «Śrīla Bhaktivedānta Svāmī Prabhupāda» → «Bhaktivedānta Svāmī Prabhupāda»; the record and the
- *  tooltip keep it whole. «Śrīmatī» stays (it is part of how she is called), and a name that would be left empty too. */
-export function shortName(name: string): string {
-  const s = name.replace(/^(?:Śrīla|Śrī|Sri|Srila)\s+/, "").replace(/\s+Mahārāja$/, "").trim();
-  return s || name;
 }
 
 /** The same one all day, another one tomorrow. */
@@ -142,23 +133,7 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
   const person = useMemo(() => ofTheDay([...persons].filter((p) => p.tree).sort((a, b) => a.id - b.id)), [persons]);
   const place = useMemo(() => ofTheDay([...places].filter((p) => p.about.trim()).sort((a, b) => a.id - b.id)), [places]);
   // the records marked with the star, to reach them at once
-  // first in the order dragged by hand (kept with the data), the rest by generation in the Guru Paramparā
-  // (how many gurus above: Mahāprabhu before the Gosvāmīs… Prabhupāda last), then by name
-  const [favOrder, setFavOrder] = usePref("favOrder", NO_ORDER);
-  const favorites = useMemo(() => {
-    const byId = new Map(persons.map((p) => [p.id, p]));
-    const depth = (p: PersonListItem) => {
-      let n = 0;
-      for (let q = p.tree?.parent ?? null; q !== null && n < 200; q = byId.get(q)?.tree?.parent ?? null) n++;
-      return p.tree ? n : 1e6;
-    };
-    const hand = (id: number) => (favOrder.includes(id) ? favOrder.indexOf(id) : 1e9);
-    return persons
-      .filter(isFavorite)
-      .map((p) => ({ p, d: depth(p) }))
-      .sort((a, b) => hand(a.p.id) - hand(b.p.id) || a.d - b.d || a.p.name.localeCompare(b.p.name))
-      .map((x) => x.p);
-  }, [persons, favOrder]);
+  const [favorites, setFavOrder] = useFavorites(persons);
   const favDrag = useReorder("fav", (from, onto) => {
     setFavOrder(moveId(favorites.map((f) => f.id), from, onto));
   });
@@ -239,16 +214,7 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
                   title={(f.aka ? `${f.name}\n${f.aka}` : f.name) + "\n" + t.dragFavHint}
                   {...favDrag.item(f.id)}
                 >
-                  <span className="fav-photo">
-                    {f.hasPhoto ? (
-                      <img src={fileUrl("photo", f.id)} alt="" loading="lazy" />
-                    ) : f.coverDoc && !coverHidden.has(f.id) ? (
-                      <img src={fileUrl("cover", f.coverDoc)} alt="" loading="lazy" />
-                    ) : (
-                      <NoPhoto name={f.name} />
-                    )}
-                  </span>
-                  <span className="fav-name">{shortName(f.name)}</span>
+                  <FavFace p={f} />
                 </button>
               ))}
             </div>

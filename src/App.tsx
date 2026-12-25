@@ -170,6 +170,8 @@ export default function App() {
   const [barTop, setBarTop] = usePersisted<boolean>("barTop", false);
   const [railSaved, setRailSaved] = usePersisted<RailLayout | null>("railZones", null);
   const railLay = useMemo(() => railLayout(railSaved), [railSaved]);
+  // the parts of Hari-kathā are in the bar beside it: its row of tabs is only for those who hid one there
+  const kathaInBar = ["katha", "lectures", "anthology", "audios", "videos"].every((k) => railLay.place[k] !== "hidden");
   const [titlesOnly, setTitlesOnly] = usePersisted("titlesOnly", false);
   // search by meaning (EmbeddingGemma); starts off each time
   const [meaning, setMeaning] = useState(false);
@@ -382,10 +384,10 @@ export default function App() {
 
   // The results pane follows the search: it opens when there is a query or a
   // filter and closes when both are cleared. The toolbar button / Ctrl+J
-  // override it at any time.
+  // override it at any time. (A folder or a filter pressed opens it again if a screen had closed it.)
   const hasQuery = !!query.trim();
   const wantResults = hasQuery || hasFilter(filters);
-  useEffect(() => setResultsOpen(wantResults), [wantResults]);
+  useEffect(() => setResultsOpen(wantResults), [wantResults, filters]);
 
   // `undo`: with a button that undoes it, and longer to have time to press it
   const showToast = useCallback((msg: string, undo?: () => void) => {
@@ -622,7 +624,7 @@ export default function App() {
     if (b.docId === null) return;
     setMain({ kind: "doc", target: { docId: b.docId, ordinal: b.ordinal, terms: [], line: b.quote ? { quote: b.quote, nth: b.nth } : undefined, nonce: Date.now() } });
   }, []);
-  const { fold: foldSide, byHand: sideByHand } = useSidePanel({
+  const { fold: foldSide, byHand: sideByHand, whole } = useSidePanel({
     page: main.kind,
     side: sideOpen,
     setSide: setSideOpen,
@@ -1197,7 +1199,7 @@ export default function App() {
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-  const MAIN_MIN = 380;
+  const MAIN_MIN = 560;
   // the Windows 11 style has a bar on the left (only icons in a narrow window)
   const railCompact = winW < 1200;
   const railW = skin === "fluent" ? (railCompact ? 60 : 210) : 0;
@@ -1227,7 +1229,7 @@ export default function App() {
           sideTab={sideTab}
           sideOpen={sideOpen}
           layout={railLay}
-          onView={(kind) => setMain({ kind })}
+          onView={(kind) => (whole(), setMain({ kind }))}
           onSide={(tab) => {
             if (sideOpen && sideTab === tab && (tab !== "places" || main.kind === "panorama")) toggleSide();
             else if (tab === "places") openTirthas();
@@ -1524,7 +1526,7 @@ export default function App() {
           {main.kind === "vamsa" && <Vamsa t={t} lang={lang} persons={persons} onPerson={openPerson} onOpenDoc={openDoc} focus={main.focus} onPlace={(at) => setMain({ kind: "vamsa", focus: at })} />}
           {(main.kind === "katha" || main.kind === "anthology" || main.kind === "audios" || main.kind === "videos") && (
             <div className="katha-wrap">
-              <KathaTabs t={t} on={main.kind} onTab={openKatha} />
+              {!kathaInBar && <KathaTabs t={t} on={main.kind} onTab={openKatha} />}
               <div className="katha-body">
                 {main.kind === "katha" && (
                   <HariKatha

@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **24-12-2026** (versión **0.24.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **25-12-2026** (versión **0.25.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -290,11 +290,26 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   «Fichas con este nombre» distingue los acentos (Kṛṣṇā es Draupadī). Ver una ficha en Vaṁśa: `vamsa-records.json`.
 - Al guardar el Árbol como .svg se quitan las fotos y los «+» (`data-app`).
 
+### Un solo diseño (25-12-2026)
+- **Cabecera de una pantalla**: `<PageHead t icon title sub help actions>pestañas y filtros</PageHead>` (`components/PageHead.tsx`). Una pantalla
+  nueva la usa y no inventa la suya; la explicación larga va en `help` (la «?»). Los dibujos (Linaje, Árbol, Vaṁśa) usan `.lin-head`, igual.
+- **`styles/19-one-look.css`** va detrás de todos menos el de imprimir: márgenes de página, cabecera, pestañas (`.seg`), filtros (`.pick`, con
+  su casilla escondida dentro), botones neutros (`.btn.ghost`), todo de 32 px. `.btn` a secas es dorado: solo lo principal de un diálogo.
+- **Un color, el dorado, para lo abierto o elegido.** Rosa, azul y verde solo donde quieren decir algo (Vaṁśa, las marcas del árbol).
+- **La barra** enciende un solo botón (el último pulsado); si hay además un panel abierto, el otro queda solo un poco más claro (`Rail.tsx`).
+- La fila de pestañas de Hari-kathā sale solo si alguna de las cinco está escondida de la barra (`kathaInBar` en App.tsx).
+- **Los resultados** se cierran al abrir una pantalla desde la barra (`whole` en sidePanel.ts) y vuelven al escribir o al pulsar una carpeta;
+  la flecha de atrás desde un texto los devuelve. El texto tiene siempre 560 px (`MAIN_MIN`): ceden los resultados y luego la lista.
+- **Nada de páginas vacías**: Linaje sin nadie elegido enseña los favoritos (`favorites.tsx`, los mismos de Inicio) y Versos, los libros por
+  obra (`verseBooks.ts`: si un canto está en partes, no sale además el libro a medias).
+- La ventana de `app:dev` lleva abajo un letrero rojo: Whisper la confundió con su app (`StatusBar.tsx`, `import.meta.env.DEV`).
+
 ### El lector (24-12-2026)
 - **Todos los textos en la letra de máquina** (Cascadia Code; lo pidió Whisper): la letra es la variable `--font-text`, que escribe
   `reading.ts` en `<html>`. Un texto nuevo en otra pantalla: `font-family: var(--font-text)`, nunca una letra fija.
 - **Páginas**: el texto va en columnas CSS del ancho de la pantalla y se mueve con `translate3d`; dos páginas si caben (1040 px). Las
-  partes se leen según hacen falta. Las charlas en pergamino (`Lectures Gurudeva`) siempre se deslizan; Anthology va por páginas, como los libros.
+  partes se leen según hacen falta. Las charlas escritas van igual que los libros, en
+  Kindle y por páginas (25-12-2026: Whisper quitó el pergamino); debajo de un audio o un vídeo, Kindle o Mandala (`BG_KEY` en Audios.tsx).
 - **El sitio es una letra** (`anchor`: parte + letra), no una página: por eso no se pierde al cambiar el tamaño, el estilo o la ventana.
   Se guarda la letra donde se dejó, no la primera de la página (retrocedería un poco cada vez). Abrir un texto entero vuelve ahí;
   mirar un resultado o un marcador no mueve el sitio hasta la tercera página.
@@ -377,6 +392,12 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.25.0 (25-12-2026), un solo diseño
+- Todas las pantallas con la misma cabecera, pestañas, filtros y botones: §5 «Un solo diseño». Charlas escritas en Kindle, sin pergamino.
+- Repaso de los 18 botones de la barra: favoritos en Linaje, siglos en Línea de tiempo, libros en Versos, calendario en tres columnas, mapa
+  en dos filas de herramientas (antes cinco), Árbol en una. Arreglados el recuadro granate y los asteriscos de la Línea de tiempo.
+- No cambia el formato ni nada de Rust. 100 pruebas de la interfaz.
 
 ### 0.24.0 (24-12-2026), Linaje, Árbol Paramparā y Vaṁśa
 - **Más partes juntas**: 97 charlas en Audios (30 de Jaiva Dharma) y 5 en Vídeos; los títulos, sin «org digi».

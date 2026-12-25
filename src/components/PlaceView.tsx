@@ -264,7 +264,7 @@ export function PlaceView({
               <h1>{place.name}</h1>
               {place.aka && <div className="aka">{place.aka}</div>}
               <div className="person-actions">
-                <button className="btn" onClick={() => onEdit(place)}>
+                <button className="btn ghost" onClick={() => onEdit(place)}>
                   <Pencil size={15} /> {t.editPlace}
                 </button>
                 <button className="btn ghost" disabled={!hasMap} title={hasMap ? `${place.lat}, ${place.lon}` : t.placeNoMap} onClick={() => onMap(place)}>

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Clock3, ListTree, ScrollText, UserRound } from "lucide-react";
+import { PageHead } from "./PageHead";
 import { NoPhoto } from "./Logo";
 import { api, ChronicleEntry, fileUrl, LifeSpan, PersonListItem } from "../api";
 import { Lang, T } from "../i18n";
@@ -10,10 +11,36 @@ function EventText({ text, names }: { text: string; names: NameIndex }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     if (!ref.current) return;
-    ref.current.textContent = text;
+    // (the bold marks of the lectures are left half cut in the phrases: «…Sampradaya** The founder…»)
+    ref.current.textContent = text.replace(/([^\s.!?:*])\*+\s+(?=\p{Lu})/gu, "$1. ").replace(/\s*\*+\s*/g, " ").trim();
     linkNames(ref.current, names, null);
   }, [text, names]);
   return <span className="ev-text" ref={ref} />;
+}
+
+/** The centuries in one row that stays on top, to go to one without turning the wheel; the one in sight is lit. */
+function CenturyBar({ t, list }: { t: T; list: number[] }) {
+  const [now, setNow] = useState(list[0]);
+  useEffect(() => {
+    // (under the bars on top, a strip of the page: the century that crosses it is the one being read)
+    const seen = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setNow(Number(e.target.id.slice(8)))), { rootMargin: "-130px 0px -70% 0px" });
+    for (const c of list) {
+      const el = document.getElementById(`century-${c}`);
+      if (el) seen.observe(el);
+    }
+    return () => seen.disconnect();
+  }, [list]);
+  return (
+    <nav className="tl-centuries">
+      <div className="seg small">
+        {list.map((c) => (
+          <button key={c} className={now === c ? "on" : ""} title={t.century(c)} onClick={() => document.getElementById(`century-${c}`)?.scrollIntoView({ block: "start" })}>
+            {t.centuryShort(c)}
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
 }
 
 /** The records in order of time, grouped by century, each with a bar for its
@@ -62,6 +89,8 @@ export function Timeline({
     return [...g].sort((a, b) => a[0] - b[0]);
   }, [shown, shownEvents]);
 
+  const centuries = useMemo(() => groups.map(([c]) => c), [groups]);
+
   // names of records in the events become links (as in the reader)
   const names = useMemo(() => buildNameIndex(persons), [persons]);
   const clickLink = (e: React.MouseEvent) => {
@@ -73,30 +102,23 @@ export function Timeline({
     <div className="reader">
       <div className="reader-scroll">
         <div className="timeline" onClick={clickLink}>
-          <header className="view-head">
-            <h1>
-              <Clock3 size={22} /> {t.timeline}
-            </h1>
-            <p className="muted small">{t.timelineHint}</p>
-            <div className="btn-row">
-              <label className={`toggle ${onlyTree ? "on" : ""}`}>
-                <input type="checkbox" checked={onlyTree} onChange={(e) => setOnlyTree(e.target.checked)} />
-                <span className="switch" />
-                <ListTree size={14} /> {t.onlyParampara}
+          <PageHead t={t} icon={Clock3} title={t.timeline} help={[t.timelineHint]}>
+            <label className="pick">
+              <input type="checkbox" checked={onlyTree} onChange={(e) => setOnlyTree(e.target.checked)} />
+              <ListTree size={14} /> {t.onlyParampara}
+            </label>
+            {events.length > 0 && (
+              <label className="pick" title={t.chronicleHint}>
+                <input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} />
+                <ScrollText size={14} /> {t.chronicleShow(events.length)}
               </label>
-              {events.length > 0 && (
-                <label className={`toggle ${showEvents ? "on" : ""}`} title={t.chronicleHint}>
-                  <input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} />
-                  <span className="switch" />
-                  <ScrollText size={14} /> {t.chronicleShow(events.length)}
-                </label>
-              )}
-            </div>
-          </header>
+            )}
+          </PageHead>
           {list === null && <span className="spinner" />}
           {list !== null && shown.length === 0 && shownEvents.length === 0 && <p className="muted">{t.timelineEmpty}</p>}
+          {centuries.length > 1 && <CenturyBar t={t} list={centuries} />}
           {groups.map(([c, { people, events: evs }]) => (
-            <section key={c}>
+            <section key={c} id={`century-${c}`}>
               <h2>{t.century(c)}</h2>
               {people.map((l) => {
                 const from = l.born ?? l.died!;

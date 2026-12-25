@@ -31,9 +31,9 @@
     --k-dim: rgba(217, 216, 211, 0.55);
   }
 }
-/* a paper chosen by hand: its colours, whatever the theme (the parchment is always the parchment) */
-:root[data-paper="white"] :is(.reader:not(.scroll-view) .reader-screen, .au-text.au-paper),
-:root[data-paper="sepia"] :is(.reader:not(.scroll-view) .reader-screen, .au-text.au-paper) {
+/* a paper chosen by hand: its colours, whatever the theme */
+:root[data-paper="white"] :is(.reader .reader-screen, .au-text.au-paper),
+:root[data-paper="sepia"] :is(.reader .reader-screen, .au-text.au-paper) {
   --k-paper: #fcfbf8;
   --k-ink: #1b1b1a;
   --k-dim: rgba(27, 27, 26, 0.6);
@@ -49,13 +49,13 @@
   --mark-text: inherit;
   color-scheme: light;
 }
-:root[data-paper="sepia"] :is(.reader:not(.scroll-view) .reader-screen, .au-text.au-paper) {
+:root[data-paper="sepia"] :is(.reader .reader-screen, .au-text.au-paper) {
   --k-paper: #f2e6cf;
   --k-ink: #3d2f1e;
   --k-dim: rgba(61, 47, 30, 0.65);
   --accent-text: #7a4710;
 }
-:root[data-paper="black"] :is(.reader:not(.scroll-view) .reader-screen, .au-text.au-paper) {
+:root[data-paper="black"] :is(.reader .reader-screen, .au-text.au-paper) {
   --k-paper: #0b0b0c;
   --k-ink: #d3d1cb;
   --k-dim: rgba(211, 209, 203, 0.55);
@@ -114,7 +114,6 @@
   border-color: transparent;
 }
 :root:is([data-paper="auto"], :not([data-paper])) .gano-view .reader-stage .reader-screen,
-.scroll-view .reader-screen,
 :root[data-paper="auto"] .reader:not(.kindle-view) .reader-stage:not(.paged) .reader-screen {
   background: transparent;
 }
@@ -635,13 +634,13 @@ p.contents:has(+ p.contents) {
 :root.reading-full .kindle-view .reader-stage {
   background: var(--k-paper, var(--bg));
 }
-:root.reading-full[data-paper="white"] .reader:not(.scroll-view) .reader-stage {
+:root.reading-full[data-paper="white"] .reader .reader-stage {
   background: #fcfbf8;
 }
-:root.reading-full[data-paper="sepia"] .reader:not(.scroll-view) .reader-stage {
+:root.reading-full[data-paper="sepia"] .reader .reader-stage {
   background: #f2e6cf;
 }
-:root.reading-full[data-paper="black"] .reader:not(.scroll-view) .reader-stage {
+:root.reading-full[data-paper="black"] .reader .reader-stage {
   background: #0b0b0c;
 }
 :root.reading-full:is([data-paper="white"], [data-paper="sepia"]) .page-arrow {

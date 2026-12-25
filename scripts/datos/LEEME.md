@@ -11,6 +11,11 @@ Ver DESARROLLO.md §7 «Método por grupos». Nunca sobre la BD real sin copia p
   ficha antes de tocarla y no cambian nada si se ejecutan dos veces.
 - `mapa-make.js`: genera `src/components/mapData.ts` a partir de Natural Earth 10m.
 
+- **Rellenar huecos** (25-12-2026): `node campos-vacios.mjs <plan.json> [puerto]`, plan `[{ id, name, set: { campo: texto } }]`. Solo
+  escribe en campos vacíos, comprueba el nombre y la segunda pasada no cambia nada. Planes: `campos-notas1.json` (124 fichas, de sus
+  propias notas) y `campos-libros2.json` (25, de Digdarśanī, Navadvīpa-dhāma y la guía de Purī).
+- `unir-parejas.json` (25-12-2026): qué queda y qué se corrige en las cuatro parejas que se unieron.
+
 ## Tīrthas (lugares), desde el 04-11-2026
 - `lugares-N.json` + `node lugares.mjs <json> [puerto]`: guarda lugares por nombre (2 pasadas = nada nuevo).
   Personas como `[id, rol]` o `["nombre exacto", rol]`; roles: sripata, samadhi, birth, lived, other.

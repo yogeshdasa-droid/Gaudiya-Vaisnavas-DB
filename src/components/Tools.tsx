@@ -30,7 +30,6 @@ export function ReplacePane({ t, onToast, onOpenDoc }: { t: T; onToast: (msg: st
   return (
     <>
       <div className="seg small" data-on={mode === "dia" ? 1 : 0}>
-        <span className="seg-ink" />
         <button className={mode === "text" ? "on" : ""} onClick={() => setMode("text")}>
           {t.replaceModeText}
         </button>
