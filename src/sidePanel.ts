@@ -28,6 +28,10 @@ export function onPage(s: PanelState, was: string, page: string, pinned: boolean
   return next;
 }
 
+/** A screen opened from the bar with words typed: «Versos» shows the verses that have them (Whisper, 25-12-2026: he typed a
+ *  line, pressed «Verses» and saw nothing); the others are seen whole. */
+export const showsResults = (page: string, typed: boolean) => typed && page === "verses";
+
 interface Panels {
   page: string;
   side: boolean;

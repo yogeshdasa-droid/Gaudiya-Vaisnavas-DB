@@ -83,7 +83,7 @@ import type { Term } from "./fold";
 import { checkUpdate, Update } from "./update";
 import { setPref, setPrefsError } from "./prefs";
 import { stored, usePersisted } from "./persisted";
-import { useSidePanel } from "./sidePanel";
+import { showsResults, useSidePanel } from "./sidePanel";
 import { enterGoes } from "./enter";
 import { EditDialog, GuruDialog, LinkNameDialog, MoveTextDialog, NameSpot, RelateDialog, ImportDialog, MergeDialog, PersonDialog, PlaceDialog, TrashDialog, VersionsDialog } from "./components/Dialogs";
 import { PlaceView } from "./components/PlaceView";
@@ -1292,6 +1292,7 @@ export default function App() {
   // the search box on top, for one kind of thing
   const findIn = (tab: ResultTab) => {
     setResTab(tab);
+    if (everywhere) setResultsOpen(true);
     searchRef.current?.focus();
     searchRef.current?.select();
   };
@@ -1309,7 +1310,11 @@ export default function App() {
           sideTab={sideTab}
           sideOpen={sideOpen}
           layout={railLay}
-          onView={(kind) => (whole(), setMain({ kind }))}
+          onView={(kind) => {
+            if (showsResults(kind, everywhere)) findIn("verses");
+            else whole();
+            setMain({ kind });
+          }}
           onSide={(tab) => {
             if (sideOpen && sideTab === tab && (tab !== "places" || main.kind === "panorama")) toggleSide();
             else if (tab === "places") openTirthas();

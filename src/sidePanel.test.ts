@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWide, onPage, PanelState } from "./sidePanel";
+import { isWide, onPage, PanelState, showsResults } from "./sidePanel";
 
 const open: PanelState = { side: true, results: true, sideFolded: false, resultsFolded: false };
 
@@ -34,5 +34,13 @@ describe("the results", () => {
   it("opened by hand while a text is read, they stay", () => {
     const text = { ...onPage(open, "home", "doc", false, false), results: true };
     expect(onPage(text, "doc", "home", false, false).results).toBe(true);
+  });
+});
+
+describe("a screen opened from the bar with words typed", () => {
+  it("only «Versos» shows what was found", () => {
+    expect(showsResults("verses", true)).toBe(true);
+    expect(showsResults("verses", false)).toBe(false);
+    expect(showsResults("timeline", true)).toBe(false);
   });
 });
