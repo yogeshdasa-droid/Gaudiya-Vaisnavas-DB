@@ -24,7 +24,10 @@ const call = (expr) => new Promise((res) => {
 });
 const inv = (cmd, a) => call(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(a)}).catch((e) => ({ __err: String(e) }))`);
 let bad = 0;
-const live = new Set((await inv("list_docs", {})).map((d) => d.id)); // (a book in the recycle bin would come out twice)
+let docs; // (the app may be still starting)
+for (let i = 0; i < 40 && !Array.isArray(docs); i++) { docs = await inv("list_docs", {}); if (!Array.isArray(docs)) await new Promise((r) => setTimeout(r, 1000)); }
+if (!Array.isArray(docs)) throw new Error(`la app no contesta: ${JSON.stringify(docs)}`);
+const live = new Set(docs.map((d) => d.id)); // (a book in the recycle bin would come out twice)
 for (const [id, sections] of books) {
   if (!live.has(id)) { console.log(`✗ #${id}: está en la papelera, o no existe`); bad++; continue; }
   const d = (await inv("get_doc", { id }))?.doc;
