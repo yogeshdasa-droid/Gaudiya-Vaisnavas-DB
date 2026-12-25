@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Copy, Quote } from "lucide-react";
 import { api, VerseComment, VerseHit, VerseSource } from "../api";
-import { devanagari, isSanskrit } from "../devanagari";
+import { devanagari, isSanskrit, lacksSigns, withVisarga } from "../devanagari";
 import { phraseTerm, Term } from "../fold";
 import type { T } from "../i18n";
 import { renderMarkdown } from "../markdown";
@@ -14,6 +14,8 @@ import { WordForWord } from "./VerseCard";
 
 /** works that are all in Sanskrit (in the others it is seen by the words of each verse) */
 const SANSKRIT = /^(SB|BG|Īśo|NOI|BRS|HBV|Śikṣāṣṭaka|Manaḥ-śikṣā|Padyāvalī|Vilāpa) /;
+/** the works whose only whole edition here was badly scanned */
+const SCANNED = /^Gaura-gaṇoddeśa-dīpikā /;
 /** of a long purport, what is seen before «Read on» */
 const PURPORT = 9000;
 
@@ -108,11 +110,12 @@ function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc }: { t: T; lang: strin
   const open = (s: { doc_id: number; ordinal: number }) => onOpenDoc(s.doc_id, s.ordinal, [phraseTerm(v.best, 4)]);
   // (as the work that is being read calls it)
   const name = v.called ?? v.reference;
+  const poor = useMemo(() => lacksSigns(v.best, SCANNED.test(name ?? "")), [v, name]);
   const own = useMemo(() => {
-    if (!SANSKRIT.test(name ?? "") && !isSanskrit(v.best)) return null;
+    if (poor || (!SANSKRIT.test(name ?? "") && !isSanskrit(v.best))) return null;
     const n = /(\d+(?:-\d+)?)$/.exec(name ?? "")?.[1];
-    return devanagari(v.best, n);
-  }, [v, name]);
+    return devanagari(withVisarga(v.best), n);
+  }, [v, name, poor]);
   const also = [...(v.called && v.reference && v.doc_id !== null && v.ordinal !== null ? [{ reference: v.reference, doc_id: v.doc_id, ordinal: v.ordinal }] : []), ...v.also];
   const cited = v.cited.filter((c) => c !== v.called);
   const words = useMemo(() => glosses(v.synonyms ?? "", v.best), [v]);
@@ -146,6 +149,7 @@ function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc }: { t: T; lang: strin
           <span key={i}>{l}</span>
         ))}
       </div>
+      {poor && <p className="muted small vp-poor">{t.vp.poor}</p>}
       {words.length > 0 && (
         <section>
           <h2>{t.vp.words}</h2>

@@ -82,6 +82,13 @@ impl Entry {
     }
 }
 
+/// Whether two verses are two of the same book, each one with its number: a work may say again, further on, nearly the same
+/// words («Rādhā-rasa-sudhā-nidhi 173» and «242»). Those of a group («1.4.15-16») are not compared.
+fn another_number(a: &str, b: &str) -> bool {
+    let (Some(x), Some(y)) = (a.rsplit_once(' '), b.rsplit_once(' ')) else { return false };
+    x.0 == y.0 && x.1 != y.1 && !x.1.contains('-') && !y.1.contains('-')
+}
+
 fn dia_count(s: &str) -> usize {
     s.chars().filter(|c| is_iast(*c)).count()
 }
@@ -158,7 +165,7 @@ fn same_verse(a: &str, b: &str) -> bool {
 }
 
 /// how the index is made: another number when it changes, and the one made before is made again
-const MADE: &str = "4";
+const MADE: &str = "5";
 
 #[derive(Default)]
 struct Out {
@@ -339,6 +346,9 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             if f.len() < 24 {
                 continue;
             }
+            // (the same words again, further on in the same book: another verse of it)
+            let again = by_f.get(&f).filter(|e| e.sure == 1).and_then(|e| e.reference.as_deref()).is_some_and(|r| another_number(r, &b.reference));
+            let f = if again { format!("{f}{}", b.reference.rsplit(' ').next().unwrap_or_default()) } else { f };
             let e = by_f.entry(f).or_insert_with(|| Entry::new(verse.clone(), Some(b.reference.clone()), 1));
             if e.reference.is_none() {
                 (e.reference, e.sure) = (Some(b.reference.clone()), 1);
@@ -351,7 +361,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             }
             let place = (d.doc, b.at.0);
             e.places.insert(place);
-            e.note(Note { rank: d.rank, place, cite: None, translation: b.translation.clone(), synonyms: None, comment: b.comment });
+            e.note(Note { rank: d.rank, place, cite: None, translation: b.translation.clone(), synonyms: b.synonyms.clone(), comment: b.comment });
         }
         // (what is inside the verse of a block is that verse)
         let own: Vec<(Spot, Spot)> = d.blocks.iter().filter(|b| b.verse.is_some()).map(|b| (b.at, b.verse_to)).collect();
@@ -434,7 +444,11 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         if of_a < SAME && of_b < SAME {
             continue;
         }
-        match (items[i].1.reference.is_some(), items[j].1.reference.is_some()) {
+        let (one, other) = (&items[i].1, &items[j].1);
+        if one.sure == 1 && other.sure == 1 && one.reference.as_deref().zip(other.reference.as_deref()).is_some_and(|(a, b)| another_number(a, b)) {
+            continue;
+        }
+        match (one.reference.is_some(), other.reference.is_some()) {
             (true, true) if of_a >= SAME && of_b >= SAME => {
                 let (x, y) = (find(&mut parent, i), find(&mut parent, j));
                 parent[x] = y;
@@ -1442,20 +1456,35 @@ pub struct Typed {
 pub fn typed(conn: &Connection, q: &str) -> rusqlite::Result<Option<Typed>> {
     let Some((work, nums)) = verse_cites::typed(q).filter(|_| ready(conn) > 0) else { return Ok(None) };
     let pos = nums.iter().map(|n| format!("{n:04}")).collect::<Vec<_>>().join(".");
-    let ids: Vec<(i64, String)> = conn
+    let mut ids: Vec<(i64, String)> = conn
         .prepare_cached(
-            "SELECT v.id, w.reference FROM verse_index_works w JOIN verse_index v ON v.id = w.verse_id WHERE w.work = ?1 AND (w.pos = ?2 OR w.pos LIKE ?2 || '.%')
+            // («Rādhikāṣṭaka 3»: also the one of the Stavāvalī, «Rādhikāṣṭaka (Stavāvalī)»)
+            "SELECT v.id, w.reference FROM verse_index_works w JOIN verse_index v ON v.id = w.verse_id WHERE (w.work = ?1 OR w.work LIKE ?1 || ' (%') AND (w.pos = ?2 OR w.pos LIKE ?2 || '.%')
              ORDER BY w.pos, v.sure DESC, v.docs DESC, v.id LIMIT 40",
         )?
         .query_map(params![work, pos], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;
+    if ids.is_empty() {
+        ids = conn
+            .prepare_cached("SELECT verse_id, reference FROM verse_index_works WHERE (work = ?1 OR work LIKE ?1 || ' (%') AND reference LIKE '%-%' ORDER BY pos")?
+            .query_map([&work], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .filter(|r: &rusqlite::Result<(i64, String)>| r.as_ref().map_or(true, |r| goes_over(&r.1, &nums)))
+            .collect::<Result<_, _>>()?;
+    }
     let mut verses = vec![];
     for (id, reference) in ids {
         verses.extend(listed(conn, id, reference)?);
     }
     // (that verse is in no book, but others of the work are)
-    let some = !verses.is_empty() || conn.prepare_cached("SELECT 1 FROM verse_index_works WHERE work = ?1 LIMIT 1")?.exists([&work])?;
+    let some = !verses.is_empty() || conn.prepare_cached("SELECT 1 FROM verse_index_works WHERE work = ?1 OR work LIKE ?1 || ' (%' LIMIT 1")?.exists([&work])?;
     Ok(some.then_some(Typed { work, nums, verses }))
+}
+
+/// Whether «Vraja-vilāsa-stava 29-30» has the verse 30.
+fn goes_over(reference: &str, nums: &[u32]) -> bool {
+    let Some(((n, chapter), (before, last))) = nums.split_last().zip(reference.rsplit_once(' ').and_then(|r| r.1.rsplit_once('-'))) else { return false };
+    let from = verse_cites::order(before);
+    from.split_last().is_some_and(|(a, c)| c == chapter && last.parse().is_ok_and(|b: u32| (*a..=b).contains(n)))
 }
 
 /// Looks for some letters inside others, with a few of them changed, missing or too many (Myers: the whole index in some
@@ -1763,6 +1792,8 @@ mod tests {
     fn several_verses_one_by_one() {
         assert_eq!(one_by_one("BRS 1.2.255-6"), Some(vec!["0001.0002.0255".into(), "0001.0002.0256".into()]));
         assert_eq!((one_by_one("BRS 1.2.234"), one_by_one("Caitanya-candrāmṛta 88")), (None, None));
+        assert!(goes_over("Vraja-vilāsa-stava 29-30", &[30]) && goes_over("Saṅkalpa-kalpavṛkṣa 2.10-12", &[2, 11]));
+        assert!(!goes_over("Vraja-vilāsa-stava 29-30", &[31]) && !goes_over("Saṅkalpa-kalpavṛkṣa 2.10-12", &[1, 11]) && !goes_over("Navāṣṭaka 3", &[3]));
     }
 
     /// «Versos» has of the Manaḥ-śikṣā only what a purport quotes of it.
@@ -1958,6 +1989,21 @@ mod tests {
         assert!(c.own);
         let said = comment(&conn, c.from.doc_id, (c.from.ordinal, c.at), (c.ordinal_to, c.to)).unwrap();
         assert!(said.starts_with("What is said here") && said.ends_with("this very book."), "{said}");
+    }
+
+    /// Two verses of the same book that say nearly the same, or the very same, are two, each one in its place.
+    #[test]
+    fn nearly_the_same_verse_further_on() {
+        let mut conn = library();
+        let verse = |first: &str, n: u32| format!("::: verse\n{first} pīyūṣa-sindhoḥ |\nśrī-rādhāyāḥ padāmbhoruha-paricaraṇe yogyatām eva mṛgye ||{n}||\n:::\n\n**I seek the qualification for serving the lotus feet of Śrī Rādhā, for the time number {n}.**\n\n");
+        let (one, other) = ("krīḍan-mīna-dvayākṣyāḥ vahala-hari-mahā-prema", "khelan-mugdhākṣi-mīnaḥ bahula-hari-mahā-prema");
+        conn.execute("INSERT INTO docs(id, collection, dir, title, stem, kind) VALUES (7, 'Libros', 'Libros', 'Sankalpa Kalpavrksa', 'sk', 'md')", []).unwrap();
+        conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (7, 0, '', ?1)", [[verse(one, 1), verse(other, 2), verse(one, 3)].concat()]).unwrap();
+        build(&mut conn).unwrap();
+        let all = of_work(&conn, "Saṅkalpa-kalpavṛkṣa", None).unwrap();
+        assert_eq!(all.iter().map(|v| v.reference.as_deref().unwrap()).collect::<Vec<_>>(), ["Saṅkalpa-kalpavṛkṣa 1.1", "Saṅkalpa-kalpavṛkṣa 1.2", "Saṅkalpa-kalpavṛkṣa 1.3"]);
+        assert!(all.iter().zip(1..).all(|(v, n)| v.translation.as_deref().unwrap().ends_with(&format!("number {n}."))));
+        assert_eq!(steps(&conn, all[2].id).unwrap().0.unwrap().reference, "Saṅkalpa-kalpavṛkṣa 1.2");
     }
 
     #[test]

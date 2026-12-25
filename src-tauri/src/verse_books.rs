@@ -4,7 +4,7 @@
 //! (verse_brs.rs). What they say goes on from a part of the text to the
 //! next one, so they are read as a whole.
 
-use crate::verse_brs;
+use crate::{verse_brs, verse_works};
 use crate::verse_index::letters;
 use regex::Regex;
 use std::collections::HashMap;
@@ -21,6 +21,7 @@ pub struct Block {
     pub verse_to: Spot,
     /// None: only its purport is here (the verse is one of the books of verses)
     pub verse: Option<String>,
+    pub synonyms: Option<String>,
     pub translation: Option<String>,
     pub comment: Option<(Spot, Spot)>,
 }
@@ -82,7 +83,8 @@ pub fn read<S: AsRef<str>>(title: &str, secs: &[(i64, S)], seeds: &HashMap<Strin
     let named = secs.iter().map(|s| LABEL.find_iter(s.1.as_ref()).count()).sum::<usize>() >= WHOLE;
     let glossed = !named && letters(title).contains("caitanyacaritam");
     let numbered = !named && verse_brs::is_it(title);
-    if !named && !glossed && !numbered {
+    let other = !numbered && verse_works::is_one(title);
+    if !named && !glossed && !numbered && !other {
         return vec![];
     }
     let mut all = String::new();
@@ -112,6 +114,9 @@ pub fn read<S: AsRef<str>>(title: &str, secs: &[(i64, S)], seeds: &HashMap<Strin
     if numbered {
         return verse_brs::blocks(&all, &spot, &end);
     }
+    if other {
+        return verse_works::blocks(title, &all, &spot, &end);
+    }
     if glossed {
         return by_their_gloss(&all, seeds, &spot, &end, &trimmed);
     }
@@ -128,7 +133,7 @@ pub fn read<S: AsRef<str>>(title: &str, secs: &[(i64, S)], seeds: &HashMap<Strin
             out.extend(whole_verse(&all, reference, *from, stop, &spot, &end, &trimmed));
         } else if let Some(m) = PURPORT.find(&all[*from..stop]) {
             if let Some((a, b)) = trimmed(from + m.end(), stop) {
-                out.push(Block { reference: reference.clone(), at: spot(*from), verse_to: spot(*from), verse: None, translation: None, comment: Some((spot(a), end(b))) });
+                out.push(Block { reference: reference.clone(), at: spot(*from), verse_to: spot(*from), verse: None, synonyms: None, translation: None, comment: Some((spot(a), end(b))) });
             }
         }
     }
@@ -191,7 +196,7 @@ fn whole_verse(all: &str, reference: &str, from: usize, stop: usize, spot: At, e
     let comment = ps.get(k).and_then(|p| trimmed(p.0, stop)).filter(|c| c.1 - c.0 > 40 && !all[c.0..c.1].starts_with("Thus ends")).map(|(a, b)| (spot(a), end(b)));
     let verse = verse.join("\n");
     let verse = verse.trim_matches(['“', '”', '"', '‘', '\'', '`', '-', '–']).to_string();
-    Some(Block { reference: reference.to_string(), at: spot(ps[0].0), verse_to: end(ps[lines - 1].1), verse: Some(verse), translation, comment })
+    Some(Block { reference: reference.to_string(), at: spot(ps[0].0), verse_to: end(ps[lines - 1].1), verse: Some(verse), synonyms: None, translation, comment })
 }
 
 /// Verse, word for word, translation and purport, with no numbers: the word for word is what gives it away.
@@ -225,7 +230,7 @@ fn by_their_gloss(all: &str, seeds: &HashMap<String, String>, spot: At, end: At,
         }
         if let Some((a, b)) = trimmed(ps[g + 2].0, ps[next - 1].1) {
             if b - a > 60 {
-                out.push(Block { reference: reference.to_string(), at: spot(ps[g - 1].0), verse_to: spot(ps[*g].0), verse: None, translation: None, comment: Some((spot(a), end(b))) });
+                out.push(Block { reference: reference.to_string(), at: spot(ps[g - 1].0), verse_to: spot(ps[*g].0), verse: None, synonyms: None, translation: None, comment: Some((spot(a), end(b))) });
             }
         }
     }

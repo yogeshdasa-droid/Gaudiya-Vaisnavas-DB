@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **25-12-2026** (versión **0.27.1**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **25-12-2026** (versión **0.28.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -150,6 +150,7 @@ src-tauri/src/                       (Rust: datos y lógica)
   verse_read.rs   saca los versos de un texto cualquiera, con su traducción, palabra por palabra, referencia y comentario
   verse_books.rs  los libros que numeran sus versos (Caitanya-bhāgavata) y los significados de SB, CC, BG
   verse_brs.rs    las tres ediciones del Bhakti-rasāmṛta-sindhu que numeran sus versos (cada una a su manera)
+  verse_works.rs  las demás obras que numeran sus versos (Stavāvalī, Saṅkalpa-kalpavṛkṣa…): una tabla (`BOOKS`) y una manera de leer por cada clase de libro
   verse_cites.rs  las referencias, escritas o tecleadas de cualquier manera («Bhag. 10.14.8», «cb madhya 28.200») → una sola
   verse_tidy.rs   lo que parece un verso y no lo es (índices, palabra por palabra suelta, frases en español) y las traducciones, limpias
   readers.rs  conexiones que solo leen, varias a la vez (`state.read`); la que escribe es `state.db()`
@@ -274,14 +275,22 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Búsqueda**: por palabras (FTS5, sin diacríticos), por significado (Ollama) y de versos (índice de toda la biblioteca,
   derivado, que se rehace solo).
 - **Versos, la base de versos** (`verse_index.rs`; Whisper, 25-12-2026: «como el Vedabase»): `gather()` lee la biblioteca sin parar a nadie y
-  `write()` guarda; unos 30 segundos. 74.544 versos: los de «Versos» (`sure` 2), los de un libro que los numera (1: el Caitanya-bhāgavata y
-  el Bhakti-rasāmṛta-sindhu) y los que están en los demás libros (0: Ślokāmṛta, Gauḍīya Gīti-guccha, Arcana-dīpikā…).
+  `write()` guarda; unos 35 segundos. 75.250 versos: los de «Versos» (`sure` 2), los de un libro que los numera (1: el Caitanya-bhāgavata, el
+  Bhakti-rasāmṛta-sindhu y las obras de `verse_works.rs`) y los que están en los demás libros (0: Ślokāmṛta, Gauḍīya Gīti-guccha, Arcana-dīpikā…).
   - **Se prepara sola** unos segundos después de abrir la app, si no la hay o se hizo de otra manera (`prepareVerses`, `usePreparing` en
     `useVerses.ts`). Mientras tanto nada falla: `ready()` da 0 y cada función contesta «nada», los resultados avisan, y al acabar se busca otra vez.
   - **Versos agrupados** («SB 12.1.6-8»): el libro da una traducción para todos y está en el primero; `group_of` la da a los demás y lo dice.
   - **Bhakti-rasāmṛta-sindhu** (`verse_brs.rs`), entero, 2.150 versos en sus 23 capítulos, casi todos con traducción: `placed` lee la edición completa
     (#6065, «||3.1.8||»); `labelled`, la de Śrīla Bon Mahārāja (#6617, 1.1–1.4); `counted`, otra sin diacríticos (#6094, 1.3 y 2.1–2.5). Un número solo se
     pone si es seguro, y las tres no se contradicen en ninguno. Sus capítulos son las olas («1.2»), y en la página de la obra manda su número (`called`).
+  - **Las demás obras que numeran sus versos** (`verse_works.rs`): 14 libros, unos 2.870 versos. Cada libro lo hace a su manera (`How`): «Text 23» (`Texts`,
+    y `Prayers` si trae varias oraciones), «||41||» (`Bars`), «(41)» detrás del verso y otra vez detrás de la traducción (`Brackets`), o sin número, uno tras
+    otro (`InOrder`). Un número que sale dos veces se quita: no se sabe cuál es el verso. Para añadir un libro: una línea en `BOOKS`, su nombre en
+    `WORKS` (`verse_cites.rs`), y comparar sus números con los que citan otros libros y con su índice.
+  - **Gaura-gaṇoddeśa-dīpikā** (`Scanned`): el escaneo ha perdido los signos. Solo entran los versos que se leen y tienen traducción (89 de 215), sin palabra por
+    palabra ni devanāgarī, y la página lo avisa (`lacksSigns` en `devanagari.ts`, `vp.poor`).
+  - **Una obra que casi repite un verso** (Rādhā-rasa-sudhā-nidhi 173 y 242): dos números del mismo libro son dos versos (`another_number`).
+  - **Libros de oraciones** (Stavāvalī, Stava-mālā): en «Versos», una fila cada uno con sus oraciones (`PRAYER_BOOKS` en `verseRefs.ts`).
   - **Dos veces el mismo número**: si el otro texto se le parece (35 %) es el mismo verso mal copiado, y se queda el que tiene todas sus sílabas
     (`in_metre`); si no, es un comentario, y no sale en la obra. Un verso del que «Versos» solo tiene un trozo (Manaḥ-śikṣā 2) se enseña entero, como
     lo traen los demás textos.
@@ -453,14 +462,21 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
+### 0.28.0 (25-12-2026), las demás obras que numeran sus versos
+- Cómo va: §5 (Versos). Archivo nuevo: `verse_works.rs`. La base de versos se rehace sola al arrancar (`MADE` 5). 144 pruebas de Rust + 11 «ignored», 165 de la interfaz.
+- No pueden entrar, porque su libro solo trae la traducción: Gopāla-campū (#4330, #4331, #6490, #6491), Vṛndāvana-mahimāmṛta (#7001), Kṛṣṇa-bhāvanāmṛta (#6246,
+  #6762), Caitanya-candrāmṛta (#6228), Saṅgīta-mādhava (#6734), Mādhava-mahotsava (#6372), Kṛṣṇāhnika-kaumudī (#6750, #6371) y otra Ujjvala-nīlamaṇi (#6070).
+- Ujjvala-nīlamaṇi #6499: escaneo a dos columnas, sin signos y lleno de erratas. Govinda-līlāmṛta #6623: el texto salió con las letras cambiadas; habría que volver
+  a leer su PDF.
+- Idea para seguir: Bṛhad-bhāgavatāmṛta (#6998, #6999, #6658, #6659), Vidagdha-mādhava (#6071), Lalita-mādhava (#6947), Harināma-cintāmaṇi (#6447), Kṛṣṇa-karṇāmṛta
+  (#6874), Mathurā-māhātmya (#6080), Laghu-bhāgavatāmṛta (#6477), Padyāvalī (#5880), Gīta-govinda (#5872), Gītāvalī (#6990), Śaraṇāgati (#6905),
+  Nārada-pañcarātra (#6736, #6737), Nārada-bhakti-sūtra (#6652), Kṛṣṇa-līlā-stava (#6412, sin números).
+
 ### 0.27.1 (25-12-2026), lo que faltaba de los versos
 - Cómo va: §5 (Versos). Archivos nuevos: `verse_brs.rs`, `verse_tidy.rs`. `verse_one` y `verse_steps` admiten la obra que se está leyendo (`work`).
 - Arregla un fallo de la 0.27.0: con la base hecha a la manera anterior, buscar un verso no daba nada hasta abrir «Versos» una vez.
 - No cambia el formato de los datos; la base de versos se rehace sola al arrancar (`MADE` 4). 136 pruebas de Rust + 11 «ignored», 162 de la interfaz.
 - Falta en los datos: la palabra por palabra de los cantos XI y XII del Bhāgavatam (ningún libro de la biblioteca la trae).
-- Idea para seguir: otros libros que numeran sus versos y que aún se leen como texto corrido: Ujjvala-nīlamaṇi (#6499, unos 880), Gopāla-campū
-  (#4330, #4331, #6490, #6491), Gaura-gaṇoddeśa-dīpikā (#3811), Saṅkalpa-kalpavṛkṣa (#6860), Harināma-cintāmaṇi (#6447), Vraja-rīti-cintāmaṇi
-  (#4464), Stava-mālā (#6067). Algunos están escaneados con erratas: mirar cada uno antes.
 
 ### 0.27.0 (25-12-2026), la base de versos, los libros en PDF y más rapidez
 - Cómo va cada cosa: §5 (Versos, «El PDF y la frase que se busca», «Cómo se mantiene rápida»). Comandos nuevos: `verse_one`, `verse_steps`,

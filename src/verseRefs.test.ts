@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chapterName, chapterOf, indexName, isWholeWork, keyOf, maybeRef, pageRef, readRef, Shelf, shortRef } from "./verseRefs";
+import { chapterName, chapterOf, indexName, isWholeWork, keyOf, maybeRef, pageRef, PRAYER_BOOKS, prayerName, readRef, Shelf, shortRef } from "./verseRefs";
 
 const ref = (q: string) => {
   const r = readRef(q);
@@ -58,6 +58,17 @@ describe("the works that are in the index of verses", () => {
     expect(chapterOf("CB Madhya 28.200-1")).toEqual({ work: "CB Madhya", chapter: "28" });
     expect(chapterOf("Caitanya-candrāmṛta 88")).toEqual({ work: "Caitanya-candrāmṛta", chapter: undefined });
     expect(chapterName("CB Madhya", "2", (n) => `Capítulo ${n}`)).toBe("Capítulo 2");
+  });
+});
+
+describe("the books of prayers", () => {
+  it("have their prayers with their own name", () => {
+    const [stavavali] = PRAYER_BOOKS;
+    expect(new Set(PRAYER_BOOKS.flatMap((b) => b.works)).size).toBe(PRAYER_BOOKS.flatMap((b) => b.works).length);
+    expect(stavavali.works.map((w) => prayerName("Stavāvalī", w)).slice(0, 2)).toEqual(["Caitanyāṣṭaka", "Gaurāṅga-stava-kalpataru"]);
+    expect(prayerName("Stavāvalī", "Stavāvalī")).toBe("…");
+    expect(chapterOf("Rādhikāṣṭaka (Stavāvalī) 3")).toEqual({ work: "Rādhikāṣṭaka (Stavāvalī)", chapter: undefined });
+    expect(["1", "2"].map((n) => chapterName("Rādhā-kṛṣṇa-gaṇoddeśa-dīpikā", n, String))).toEqual(["Bṛhad-bhāga", "Laghu-bhāga"]);
   });
 });
 

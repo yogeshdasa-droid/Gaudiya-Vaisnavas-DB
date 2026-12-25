@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { devanagari, isSanskrit } from "./devanagari";
+import { devanagari, isSanskrit, lacksSigns, withVisarga } from "./devanagari";
 
 describe("a verse in devanāgarī", () => {
   it("as the Vedabase has it (SB 3.3.1)", () => {
@@ -24,6 +24,22 @@ describe("a verse in devanāgarī", () => {
   it("nothing when it is not a verse", () => {
     expect(devanagari("the way of the world")).toBeNull();
     expect(devanagari("23")).toBeNull();
+  });
+});
+
+describe("a verse without its signs", () => {
+  it("is told from a good one", () => {
+    expect(lacksSigns("vaganga-sattvasucya ye jneyaste vyabhicarinih\nsancarayanti bhavasya gatim sancarino'pi te")).toBe(true);
+    expect(lacksSigns("advaitah kalayam asa\ndāsya-sakhye phale ubhe\nśrīman raṅga-purī hy eṣa\nvatsalye yaḥ samasritah")).toBe(true);
+    expect(lacksSigns("mahamanyabhidha gopī\nvraje yasid variyasi\nkṛṣṇa-pitamahi saiva\nnamnatra kamaldavati", true)).toBe(true);
+    expect(lacksSigns("yathā hy apratibuddhasya\nprasvāpo bahv-anartha-bhṛt\nsa eva pratibuddhasya\nna vai mohāya kalpate")).toBe(false);
+    expect(lacksSigns("purā candrāvalī yāsīd vraje kṛṣṇa-priyā parā\nadhunā gauḍa-deśe sā kavirājaḥ sadāśivaḥ", true)).toBe(false);
+    expect(lacksSigns("prabhu kahe,-kaha tumi, nāhi kichu bhaya\nyogya haile kariba, ayogya haile naya")).toBe(false);
+  });
+  it("only one lost visarga is put back", () => {
+    const v = "śravaṇotkīrtanādīni vaidhī-bhakty uditāni tu\nyānyaṅgāni ca tānyatra vijñeyāni manīṣibhih";
+    expect(lacksSigns(v)).toBe(false);
+    expect(devanagari(withVisarga(v))![1]).toContain("मनीषिभिः");
   });
 });
 

@@ -30,6 +30,7 @@ mod verse_cites;
 mod verse_index;
 mod verse_read;
 mod verse_tidy;
+mod verse_works;
 
 use rusqlite::Connection;
 use serde::Serialize;

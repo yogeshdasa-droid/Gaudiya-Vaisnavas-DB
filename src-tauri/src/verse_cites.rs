@@ -116,6 +116,31 @@ const WORKS: &[(&str, &str)] = &[
     ("gitavali", "Gītāvalī"),
     ("gitamala", "Gīta-mālā"),
     ("kalyanakalpataru", "Kalyāṇa-kalpa-taru"),
+    // (the works read whole, verse_works.rs: the prayers that have «prārthanā» in their name go before Narottama's Prārthanā)
+    ("sankalpakalpavrksa", "Saṅkalpa-kalpavṛkṣa"),
+    ("vrajariticintamani", "Vraja-rīti-cintāmaṇi"),
+    ("visnusahasranama", "Viṣṇu-sahasranāma"),
+    ("gaurangastavakalpa", "Gaurāṅga-stava-kalpataru"),
+    ("govardhanasrayadasaka", "Govardhanāśraya-daśaka"),
+    ("govardhanavasaprarthana", "Govardhana-vāsa-prārthanā-daśaka"),
+    ("premapurabhidha", "Prema-pūrābhidha-stotra"),
+    ("granthakartuhprarthana", "Granthakartuḥ Prārthanā"),
+    ("radhikastottarasata", "Rādhikāṣṭottara-śata-nāma-stotra"),
+    ("premambhojamaranda", "Premāmbhoja-maranda"),
+    ("ujjvalakusumakeli", "Ujjvala-kusuma-keli"),
+    ("prarthanamrta", "Prārthanāmṛta-stotra"),
+    ("gopalarajastotra", "Gopāla-rāja-stotra"),
+    ("madanagopalastotra", "Madana-gopāla-stotra"),
+    ("utkanthadasaka", "Utkaṇṭhā-daśaka"),
+    ("navayuvadvandvadidrksa", "Nava-yuva-dvandva-didṛkṣāṣṭaka"),
+    ("abhistaprarthanastaka", "Abhīṣṭa-prārthanāṣṭaka"),
+    ("dananirvartana", "Dāna-nirvartana-kuṇḍāṣṭaka"),
+    ("prarthanasrayacaturdasaka", "Prārthanāśraya-caturdaśaka"),
+    ("abhistasucana", "Abhīṣṭa-sūcana"),
+    ("anandacandrikastotra", "Ānanda-candrikā-stotra"),
+    ("premasudhasattra", "Prema-sudhā-sattra"),
+    ("prarthanapaddhati", "Prārthanā-paddhati"),
+    ("gandharvaprarthana", "Gāndharvā-prārthanāṣṭaka"),
     ("prarthana", "Prārthanā"),
     ("jagannathastaka", "Jagannāthāṣṭaka"),
     ("damodarastaka", "Dāmodarāṣṭaka"),
@@ -155,8 +180,8 @@ const WORKS: &[(&str, &str)] = &[
     ("svasankalpaprakasa", "Sva-saṅkalpa-prakāśa-stotra"),
     ("radhakrpakataksa", "Rādhā-kṛpā-kaṭākṣa-stava-rāja"),
     ("govindadamodarastotra", "Govinda-dāmodara-stotra"),
-    ("visakhanandadastotra", "Viśākhānandada-stotra"),
-    ("visakhanandabhidastotra", "Viśākhānandada-stotra"),
+    ("visakhanandada", "Viśākhānandada-stotra"),
+    ("visakhanandabhida", "Viśākhānandada-stotra"),
     ("catupuspanjali", "Cāṭu-puṣpāñjali"),
     ("mukundamuktavali", "Mukunda-muktāvalī"),
     ("lalitastaka", "Lalitāṣṭaka"),
@@ -228,7 +253,7 @@ fn misspelt(l: &str) -> Option<&'static str> {
 
 /// Whether it is one of the works known by name, and not some words that looked like one.
 pub fn is_known(work: &str) -> bool {
-    work.starts_with("CB ") || WORKS.iter().chain(SHORT).any(|(_, shown)| *shown == work)
+    work.starts_with("CB ") || crate::verse_works::has(work) || WORKS.iter().chain(SHORT).any(|(_, shown)| *shown == work)
 }
 
 /// The part of the Caitanya-caritāmṛta, or of the Caitanya-bhāgavata.
@@ -298,6 +323,7 @@ pub fn read(raw: &str) -> Option<Cite> {
 const TYPED: &[(&str, &str)] = &[
     ("vilapa", "Vilāpa-kusumāñjali"), ("vk", "Vilāpa-kusumāñjali"), ("pbc", "Prema-bhakti-candrikā"), ("gl", "Govinda-līlāmṛta"), ("rrs", "Rādhā-rasa-sudhā-nidhi"),
     ("rrsn", "Rādhā-rasa-sudhā-nidhi"), ("kk", "Kṛṣṇa-karṇāmṛta"), ("gg", "Gīta-govinda"), ("lbh", "Laghu-bhāgavatāmṛta"), ("brs", "BRS"), ("ms", "Manaḥ-śikṣā"),
+    ("rkgd", "Rādhā-kṛṣṇa-gaṇoddeśa-dīpikā"), ("ggd", "Gaura-gaṇoddeśa-dīpikā"), ("vvs", "Vraja-vilāsa-stava"),
 ];
 
 static REFERENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\D{2,60}?)[\s,.]*(\d{1,3}(?:[\s.,:]+\d{1,3}){0,3})(?:\s?[-–]\s?\d{1,3})?$").unwrap());
@@ -394,6 +420,8 @@ mod tests {
             ("krishna-karnamrita 1", "Kṛṣṇa-karṇāmṛta 1"),
             ("brs 1.2.255-6", "BRS 1.2.255"),
             ("Padyāvalī 74", "Padyāvalī 74"),
+            ("rkgd 1.82", "Rādhā-kṛṣṇa-gaṇoddeśa-dīpikā 1.82"),
+            ("visakhanandada 100", "Viśākhānandada-stotra 100"),
         ] {
             assert_eq!(t(q).as_deref(), Some(want), "{q}");
         }

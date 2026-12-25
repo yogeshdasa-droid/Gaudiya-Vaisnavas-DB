@@ -7,7 +7,7 @@ import { VersePage } from "./VersePage";
 import { buildIndex, inTheirs, useShelf, VERSES_DIR, verseCards } from "./useVerses";
 import { api, DocListItem, VerseHit, VerseWork } from "../api";
 import { T } from "../i18n";
-import { chapterName, chapterOf, indexName, Shelf, ShelfAt, ShelfChapter, ShelfPart, shortRef, titleOf, VerseKey, VersesAt, workName, workOf } from "../verseRefs";
+import { chapterName, chapterOf, indexName, PRAYER_BOOKS, prayerName, Shelf, ShelfAt, ShelfChapter, ShelfPart, shortRef, titleOf, VerseKey, VersesAt, workName, workOf } from "../verseRefs";
 
 /** the chapter of the verses that are said to be of a work, and not where in it */
 const NO_NUMBER = "–";
@@ -133,7 +133,9 @@ function Landing({ t, shelf, loose, ready, onAt, onOpenDoc }: { t: T; shelf: She
   const cb = ["CB Ādi", "CB Madhya", "CB Antya"].flatMap((w) => others.find((o) => o.work === w) ?? []);
   // (the works that «Versos» has only some verses of are there with those of the other books)
   const brs = others.find((o) => o.work === "BRS" && o.chapters.length > 1);
-  const quoted = others.filter((o) => !o.work.startsWith("CB ") && o !== brs);
+  // the books of prayers, each one with its prayers
+  const prayers = PRAYER_BOOKS.map((b) => ({ ...b, has: b.works.flatMap((w) => others.find((o) => o.work === w) ?? []) })).filter((b) => b.has.length > 2);
+  const quoted = others.filter((o) => !o.work.startsWith("CB ") && o !== brs && !prayers.some((b) => b.has.includes(o)));
   const onShelf = shelf.works.filter((w) => !others.some((o) => o.work === indexName(w.name)));
   const small = onShelf.filter((w) => w.parts.length === 1 && isWhole(w.parts[0]));
   return (
@@ -193,6 +195,21 @@ function Landing({ t, shelf, loose, ready, onAt, onOpenDoc }: { t: T; shelf: She
           </span>
         </div>
       )}
+      {prayers.map((b) => (
+        <div key={b.name} className="verse-work">
+          <strong>
+            {b.name}
+            <em>{t.versesN(b.has.reduce((n, w) => n + w.verses, 0))}</em>
+          </strong>
+          <span>
+            {b.has.map((w) => (
+              <button key={w.work} className="pick" title={t.versesN(w.verses)} onClick={() => onAt({ of: w.work })}>
+                {prayerName(b.name, w.work)} <small>{w.verses}</small>
+              </button>
+            ))}
+          </span>
+        </div>
+      ))}
       <div className="verse-work">
         <strong>
           {t.versesOther}

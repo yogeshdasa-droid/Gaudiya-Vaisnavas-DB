@@ -457,6 +457,7 @@ pub fn blocks(all: &str, spot: &dyn Fn(usize) -> Spot, end: &dyn Fn(usize) -> Sp
             at: spot(n.at),
             verse_to: end(n.verse_to),
             verse: Some(n.verse).filter(|v| !v.is_empty()),
+            synonyms: None,
             translation: n.translation,
             comment: n.comment.map(|(a, b)| (spot(a), end(b))),
         })

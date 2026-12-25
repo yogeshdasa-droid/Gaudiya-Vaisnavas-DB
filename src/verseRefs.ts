@@ -148,6 +148,20 @@ export function shortRef(at: ShelfAt): string {
   return `${short} ${lila}${at.chapter || ""}`.replace(/[.\s]+$/, "");
 }
 
+/** the books of prayers, whose prayers are works of their own in the index: in their order in the book */
+export const PRAYER_BOOKS: { name: string; works: string[] }[] = [
+  {
+    name: "Stavāvalī",
+    works: ["Caitanyāṣṭaka (Stavāvalī)", "Gaurāṅga-stava-kalpataru", "Manaḥ-śikṣā", "Govardhanāśraya-daśaka", "Govardhana-vāsa-prārthanā-daśaka", "Rādhā-kuṇḍāṣṭaka (Stavāvalī)", "Vraja-vilāsa-stava", "Vilāpa-kusumāñjali", "Prema-pūrābhidha-stotra", "Granthakartuḥ Prārthanā", "Sva-niyama-daśaka", "Rādhikāṣṭottara-śata-nāma-stotra", "Rādhikāṣṭaka (Stavāvalī)", "Premāmbhoja-maranda", "Sva-saṅkalpa-prakāśa-stotra", "Ujjvala-kusuma-keli", "Prārthanāmṛta-stotra", "Navāṣṭaka", "Gopāla-rāja-stotra", "Madana-gopāla-stotra", "Viśākhānandada-stotra", "Mukundāṣṭaka (Stavāvalī)", "Utkaṇṭhā-daśaka", "Nava-yuva-dvandva-didṛkṣāṣṭaka", "Abhīṣṭa-prārthanāṣṭaka", "Dāna-nirvartana-kuṇḍāṣṭaka", "Prārthanāśraya-caturdaśaka", "Abhīṣṭa-sūcana", "Stavāvalī"],
+  },
+  {
+    name: "Stava-mālā",
+    works: ["Ānanda-candrikā-stotra", "Prema-sudhā-sattra", "Rādhāṣṭaka (Stava-mālā)", "Prārthanā-paddhati", "Cāṭu-puṣpāñjali", "Gāndharvā-prārthanāṣṭaka", "Stava-mālā"],
+  },
+];
+/** «Rādhikāṣṭaka (Stavāvalī)» in the row of the Stavāvalī is «Rādhikāṣṭaka»; the verses that are only said to be of the book, «…» */
+export const prayerName = (book: string, work: string): string => (work === book ? "…" : work.replace(` (${book})`, ""));
+
 /** the names in full of the works that the index of verses calls by their initials */
 const NAMES: Record<string, string> = { CB: "Śrī Caitanya-bhāgavata", CC: "Śrī Caitanya-caritāmṛta", BRS: "Bhakti-rasāmṛta-sindhu", HBV: "Hari-bhakti-vilāsa", NOI: "Śrī Upadeśāmṛta", SB: "Śrīmad-Bhāgavatam", BG: "Bhagavad-gītā" };
 const LILA_NAME: Record<string, string> = { Ādi: "Ādi-khaṇḍa", Madhya: "Madhya-khaṇḍa", Antya: "Antya-khaṇḍa" };
@@ -174,6 +188,8 @@ export function chapterName(work: string, n: string, chapter: (n: number) => str
     const [part, wave] = n.split(".").map(Number);
     if (VIBHAGAS[part - 1]) return [`${VIBHAGAS[part - 1]}-vibhāga`, LAHARIS[part - 1][wave - 1]].filter(Boolean).join(" · ");
   }
+  // (the great part and the short one)
+  if (work === "Rādhā-kṛṣṇa-gaṇoddeśa-dīpikā" && /^[12]$/.test(n)) return n === "1" ? "Bṛhad-bhāga" : "Laghu-bhāga";
   return Number(n) ? chapter(Number(n)) : n;
 }
 /** the work and the chapter of a reference of the index: «BRS 1.2.234» → BRS and «1.2», «CB Madhya 28.200» → CB Madhya and «28» */

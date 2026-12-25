@@ -102,6 +102,20 @@ const BENGALI =
 // what only Sanskrit has: words that end in a consonant, and its cases and little words
 const SANSKRIT = /[ḥṁṃmtnṅkdṇs](?=$|[\s,.;:!?’'|-])|(?:^|[\s-])(?:\p{L}+(?:āya|asya|syā|ebhyo|ābhyo|āṇi|āni|anti|ante|eṣu|oḥ)|namo|tasmai|yasmai|yasya|tasya|ca|api|iti|eva|hi|tu|vai|yadi|kiṁ|te|me)(?=$|[\s,.;:?!-])/giu;
 
+/** A word of Sanskrit ends in «ḥ», never in «h»: a book badly read by the scanner, or an edition with no signs, writes «h». */
+const NO_VISARGA = /([aāiīuūeo])h(?=$|[\s,.;:|!?’'-])/giu;
+export const withVisarga = (verse: string): string => verse.normalize("NFC").replace(NO_VISARGA, "$1ḥ");
+
+/** Whether a verse is written without its signs («krsnah» for «kṛṣṇaḥ»), so that its letters cannot be trusted. `scanned`: it is
+ *  of a work whose only whole edition was badly scanned, with some of its signs. */
+export function lacksSigns(verse: string, scanned = false): boolean {
+  const s = verse.normalize("NFC");
+  const signs = s.match(/[āīūṛṝḷṅñṭḍṇśṣṁṃḥ]/giu)?.length ?? 0;
+  const syllables = s.match(/[aāiīuūṛṝḷeo]/giu)?.length ?? 1;
+  if (!signs) return s.split(/\s+/).length >= 6;
+  return signs / syllables < (scanned ? 0.3 : 0.25) && (scanned || s.search(NO_VISARGA) >= 0);
+}
+
 /** Whether a verse is in Sanskrit: by the endings of its words, against what only the Bengali of these books has. */
 export function isSanskrit(verse: string): boolean {
   const s = verse.normalize("NFC");
