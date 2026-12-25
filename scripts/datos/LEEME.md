@@ -14,6 +14,17 @@ Ver DESARROLLO.md §7 «Método por grupos». Nunca sobre la BD real sin copia p
 - **Rellenar huecos** (25-12-2026): `node campos-vacios.mjs <plan.json> [puerto]`, plan `[{ id, name, set: { campo: texto } }]`. Solo
   escribe en campos vacíos, comprueba el nombre y la segunda pasada no cambia nada. Planes: `campos-notas1.json` (124 fichas, de sus
   propias notas) y `campos-libros2.json` (25, de Digdarśanī, Navadvīpa-dhāma y la guía de Purī).
+- **Cambiar un campo entero** (25-12-2026): `node campos-fechas.mjs <plan.json> [puerto]`, plan `[{ id, name, set: { campo: { from, to } } }]`.
+  Solo cambia el campo si ahora pone exactamente `from`; si Whisper lo tocó después, lo dice y no lo pisa. Plan:
+  `fechas-2026-12-25.json` (años de aparición y desaparición de 67 fichas, con su fuente).
+- **Deidades nuevas** (25-12-2026): `node deidades-nuevas.mjs <plan.json> [puerto]`: crea la ficha si no existe, le pone la etiqueta «Deidades», su
+  texto y la enlaza con sus tīrthas. Plan: `deidades-2026-12-25.json` (48).
+- **Tīrthas, campos y personas** (25-12-2026): `node tirthas-campos.mjs <plan.json> [puerto]`: como `campos-fechas.mjs` (`from` / `to`), y añade
+  personas sin quitar las que hay. Planes: `tirthas-2026-12-25.json` (220 lugares) y `nombres-lugares-2026-12-25.json` (8: «otros nombres»
+  demasiado cortos, como «Gopinatha», que se llevaban a la gente de otros sitios). En «otros nombres» de un templo, nunca el nombre de la Deidad solo.
+- **Fotos de lugares y Deidades** (25-12-2026): `node fotos-lugares-deidades.mjs <plan.json> [puerto]`: foto principal solo si no hay, galería y
+  autor en «Fuente». `fotos-2026-12-25.json` es solo la lista de lo que se puso (las imágenes ya están en la biblioteca).
+  Para fotos libres: una sola petición a Wikipedia con muchos títulos (`prop=pageimages`, luego `imageinfo`); de una en una, corta (error 429).
 - `versos/capitulos.mjs` (25-12-2026): títulos de los capítulos (BG, SB, CC) → `src/data/verse-chapters.json`, desde `O:\Whispers\versos`.
 - `unir-parejas.json` (25-12-2026): qué queda y qué se corrige en las cuatro parejas que se unieron.
 

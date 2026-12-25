@@ -1,0 +1,719 @@
+{
+ "note": "25-12-2026. The pictures are already in the library (biodata.db); the paths here are only names, so this plan is a record and cannot be run again as it is.",
+ "places": [
+  {
+   "id": 25,
+   "name": "Navadvīpa-dhāma",
+   "photo": "nav/nav-196_1.png",
+   "images": [
+    {
+     "path": "nav/nav-156_3.png",
+     "cap": "Mahāmāyā’s temple near the temple of Prauḍhāmāyā, and the Deity of Mahāmāyā (Mā Bhavatāriṇī), in Navadvīpa town"
+    },
+    {
+     "path": "nav/nav-155_3.png",
+     "cap": "Prauḍhāmāyā at Poḍā-mā-talā, in Navadvīpa town"
+    }
+   ],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 26,
+   "name": "Māyāpur",
+   "photo": "nav/nav-45_1.png",
+   "images": [
+    {
+     "path": "nav/nav-85_2.png",
+     "cap": "Śrī Yogapīṭha, Māyāpura"
+    },
+    {
+     "path": "nav/nav-43_2.png",
+     "cap": "The Deities of Śrī Gaurāṅga with His wives Śrī Lakṣmīpriyā-devī and Śrī Viṣṇupriyā-devī (Yogapīṭha)"
+    },
+    {
+     "path": "nav/nav-46_2.png",
+     "cap": "Śrī Nṛsiṁhadeva and Śrī Gaura-Gadādhara (Yogapīṭha)"
+    },
+    {
+     "path": "nav/nav-55_1.png",
+     "cap": "Śrīvāsa-aṅgana, or Khola-bhāṅgāra-ḍāṅgā"
+    },
+    {
+     "path": "nav/nav-58_1.png",
+     "cap": "Śrī Advaita-bhavana"
+    },
+    {
+     "path": "nav/nav-68_2.png",
+     "cap": "Śrī Caitanya Maṭha"
+    },
+    {
+     "path": "nav/nav-69_2.png",
+     "cap": "Śrīla Bhaktisiddhānta Sarasvatī Ṭhākura’s samādhi"
+    },
+    {
+     "path": "nav/nav-71_1.png",
+     "cap": "Śrīla Gaura-kiśora dāsa Bābājī Mahārāja’s samādhi"
+    },
+    {
+     "path": "nav/nav-78_1.png",
+     "cap": "Śrī Murārī Gupta’s residence"
+    },
+    {
+     "path": "nav/nav-79_2.png",
+     "cap": "Śrī Murārī Gupta’s original Deities"
+    },
+    {
+     "path": "nav/nav-87_2.png",
+     "cap": "Śrī Caitanya-candrodaya Mandira, ISKCON Māyāpura"
+    }
+   ],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 27,
+   "name": "Sīmantadvīpa",
+   "photo": "nav/nav-77_2.png",
+   "images": [
+    {
+     "path": "nav/nav-76_1.png",
+     "cap": "The area of Ballāla-dīrghī"
+    },
+    {
+     "path": "nav/nav-111_1.png",
+     "cap": "The Jagannātha Temple in Sīmantadvīpa, with Śrī Baladeva, Subhadrā and Jagannātha"
+    },
+    {
+     "path": "nav/nav-115_1.png",
+     "cap": "The area of Śrīdhara-aṅgana"
+    }
+   ],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 28,
+   "name": "Chānd Kāzī's samādhi",
+   "photo": "nav/nav-112_2.png",
+   "images": [],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 29,
+   "name": "Godrumadvīpa",
+   "photo": "nav/nav-128_1.png",
+   "images": [
+    {
+     "path": "nav/nav-122_3.png",
+     "cap": "Śrīla Bhaktivinoda Ṭhākura’s samādhi"
+    },
+    {
+     "path": "nav/nav-133_1.png",
+     "cap": "The Deity of Lord Nṛsiṁhadeva in Devapallī"
+    }
+   ],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 30,
+   "name": "Madhyadvīpa",
+   "photo": "nav/nav-143_2.png",
+   "images": [],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 31,
+   "name": "Kuliyā",
+   "photo": "nav/nav-167_1.png",
+   "images": [
+    {
+     "path": "nav/nav-168_1.png",
+     "cap": "Śrī Gaurāṅga and Śrī Rādhā-Vinoda-bihārī (Śrī Devānanda Gauḍīya Maṭha)"
+    },
+    {
+     "path": "nav/nav-158_2.png",
+     "cap": "The bakula tree under which Śrīla Jagannātha dāsa Bābājī Mahārāja sat to do bhajana"
+    },
+    {
+     "path": "nav/nav-159_2.png",
+     "cap": "Śrīla Jagannātha dāsa Bābājī Mahārāja’s samādhi"
+    },
+    {
+     "path": "nav/nav-175_2.png",
+     "cap": "Śrī Śrī Keśavajī Gauḍīya Maṭha, at Koleradāṅga"
+    },
+    {
+     "path": "nav/nav-177_4.png",
+     "cap": "Śrīla Bhakti Rakṣaka Śrīdhara Gosvāmī Mahārāja and his samādhi temple at Śrī Caitanya Sārasvata Gauḍīya Maṭha"
+    }
+   ],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 33,
+   "name": "Vidyānagara",
+   "photo": "nav/nav-190_1.png",
+   "images": [
+    {
+     "path": "nav/nav-188_1.png",
+     "cap": "Vidyānagara"
+    },
+    {
+     "path": "nav/nav-191_1.png",
+     "cap": "The Gaura-Nitāi Deities in the Vidyānagara temple"
+    }
+   ],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 34,
+   "name": "Māmagāchi",
+   "photo": "nav/nav-204_1.png",
+   "images": [
+    {
+     "path": "nav/nav-205_1.png",
+     "cap": "The Śrī Gaura-Nityānanda Deities of Śrī Vṛndāvana dāsa Ṭhākura, and Vṛndāvana dāsa Ṭhākura"
+    },
+    {
+     "path": "nav/nav-207_1.png",
+     "cap": "Śrī Rādhā-Madana-gopāla of Vāsudeva Datta, and in front Śrī Rādhā-Gopīnātha of Sāraṅga Murārī"
+    },
+    {
+     "path": "nav/nav-208_1.png",
+     "cap": "The ancient bakula tree at Sāraṅgadeva’s residence"
+    }
+   ],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 35,
+   "name": "Jānnagara",
+   "photo": "nav/nav-195_1.png",
+   "images": [
+    {
+     "path": "nav/nav-196_1.png",
+     "cap": "Jāhnavī-Gaṅgā"
+    }
+   ],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 77,
+   "name": "Cāṁpāhāṭi",
+   "photo": "nav/nav-180_3.png",
+   "images": [
+    {
+     "path": "nav/nav-181_3.png",
+     "cap": "Śrī Gaura-Gadādhara"
+    }
+   ],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 235,
+   "name": "Uccahaṭṭa",
+   "photo": "nav/nav-145_1.png",
+   "images": [],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 237,
+   "name": "Mahatpura",
+   "photo": "nav/nav-212_1.png",
+   "images": [],
+   "credit": "Photos: Śrī Navadvīpa-dhāma (Gaudiya Vedanta Publications, 2009), for private use"
+  },
+  {
+   "id": 48,
+   "name": "Keśī-ghāṭa",
+   "photo": "vr2/vr2-622_2.jpg",
+   "images": [
+    {
+     "path": "mohini/mohini-269_2.jpg",
+     "cap": "Keśī-ghāṭa (from Braj Bhoomi Mohini)"
+    }
+   ],
+   "credit": "Photos: Śrī Vraja-maṇḍala Parikramā, 2nd ed. (Gaudiya Vedanta Publications), for private use"
+  },
+  {
+   "id": 189,
+   "name": "Gahvaravana (Varṣāṇā)",
+   "photo": "vr2/vr2-353_2.jpg",
+   "images": [],
+   "credit": "Photos: Śrī Vraja-maṇḍala Parikramā, 2nd ed. (Gaudiya Vedanta Publications), for private use"
+  },
+  {
+   "id": 11,
+   "name": "Kenduli",
+   "photo": "com/11-1.jpg",
+   "images": [],
+   "credit": "Photo (the temple of Rādhā-Vinoda): Chandan Guha (Public domain), Wikimedia Commons"
+  },
+  {
+   "id": 24,
+   "name": "Viṣṇupura",
+   "photo": "com/24-1.jpg",
+   "images": [
+    {
+     "path": "com/24-2.jpg",
+     "cap": "The Jor-bāṅglā temple of Viṣṇupura (c. 1655)"
+    }
+   ],
+   "credit": "Photos (the Rāsa-mañca, c. 1600): Jonoikobangali (CC BY-SA 3.0), Wikimedia Commons"
+  },
+  {
+   "id": 51,
+   "name": "Jagannātha Purī",
+   "photo": "com/51-1.jpg",
+   "images": [
+    {
+     "path": "puri/puri-262_1.jpg",
+     "cap": "The temple of Śrī Jagannātha in an old photograph"
+    },
+    {
+     "path": "puri/puri-67_2.jpg",
+     "cap": "The temple of Śrī Jagannātha seen over its walls, old photograph"
+    }
+   ],
+   "credit": "Photo (the temple of Śrī Jagannātha): Prachites (CC BY-SA 3.0), Wikimedia Commons; Jagannātha Purī Guidebook (Mahānidhi Swami)"
+  },
+  {
+   "id": 55,
+   "name": "Guṇḍicā temple",
+   "photo": "com/55-1.jpg",
+   "images": [],
+   "credit": "Photo: Aditya Mahar (CC BY-SA 3.0), Wikimedia Commons"
+  },
+  {
+   "id": 56,
+   "name": "Narendra-sarovara",
+   "photo": "com/56-1.jpg",
+   "images": [],
+   "credit": "Photo: Aditya Mahar (CC BY-SA 3.0), Wikimedia Commons"
+  },
+  {
+   "id": 57,
+   "name": "Ālālanātha",
+   "photo": "com/57-2.jpg",
+   "images": [
+    {
+     "path": "com/57-1.jpg",
+     "cap": "The Deity of Śrī Ālālanātha"
+    }
+   ],
+   "credit": "Photos: SamhitaB (CC BY-SA 4.0), Kamalakanta777 (CC BY-SA 3.0), Wikimedia Commons"
+  },
+  {
+   "id": 59,
+   "name": "Kaṭaka",
+   "photo": "com/59-1.jpg",
+   "images": [],
+   "credit": "Photo (the gate of the Bārabāṭī fort): Rajeshjena453 (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 60,
+   "name": "Sākṣi-gopāla",
+   "photo": "com/60-1.jpg",
+   "images": [],
+   "credit": "Photo: Chinmayee Mishra (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 61,
+   "name": "Remuṇā",
+   "photo": "com/61-1.jpg",
+   "images": [],
+   "credit": "Photo (the temple of Kṣīra-corā Gopīnātha): Ansuman (CC BY-SA 3.0), Wikimedia Commons"
+  },
+  {
+   "id": 62,
+   "name": "Jājapura",
+   "photo": "com/62-1.jpg",
+   "images": [],
+   "credit": "Photo (the temple of Virajā): Odisha1 (CC BY-SA 3.0), Wikimedia Commons"
+  },
+  {
+   "id": 76,
+   "name": "Cātarā",
+   "photo": "com/76-1.jpg",
+   "images": [
+    {
+     "path": "com/76-2.jpg",
+     "cap": "The Dol-mandira of Cātarā, Śrīrāmapura"
+    }
+   ],
+   "credit": "Photos (the temple of Gauracandra and Kṛṣṇacandra): Ajit Kumar Majhi (CC BY-SA 4.0), Sentathagata1979 (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 78,
+   "name": "Gayā",
+   "photo": "com/78-1.jpg",
+   "images": [],
+   "credit": "Photo (the temple of Viṣṇupāda): Deeppsychological (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 79,
+   "name": "Vārāṇasī",
+   "photo": "com/79-1.jpg",
+   "images": [],
+   "credit": "Photo (Daśāśvamedha-ghāṭa): Saaremees (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 80,
+   "name": "Prayāga",
+   "photo": "com/80-1.jpg",
+   "images": [],
+   "credit": "Photo (the meeting of the rivers): L1CENSET0K1LL (Public domain), Wikimedia Commons"
+  },
+  {
+   "id": 81,
+   "name": "Kūrmasthāna",
+   "photo": "com/81-1.jpg",
+   "images": [
+    {
+     "path": "com/81-2.jpg",
+     "cap": "The pillared gallery of the temple of Śrī Kūrma"
+    }
+   ],
+   "credit": "Photos: Adityamadhav83 (CC BY-SA 3.0), Wikimedia Commons"
+  },
+  {
+   "id": 82,
+   "name": "Jiyaḍa-nṛsiṁha",
+   "photo": "com/82-1.jpg",
+   "images": [],
+   "credit": "Photo: eclicks_by_bunny (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 83,
+   "name": "Śrī Raṅgam",
+   "photo": "com/83-1.jpg",
+   "images": [],
+   "credit": "Photo: RUPESH MAURYA (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 84,
+   "name": "Uḍupī",
+   "photo": "com/84-1.jpg",
+   "images": [
+    {
+     "path": "com/84-2.jpg",
+     "cap": "Madhva-sarovara, the tank of the temple of Śrī Kṛṣṇa, Uḍupī"
+    }
+   ],
+   "credit": "Photos: Ashok Prabhakaran (CC BY-SA 2.0), Shaymmm (CC BY 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 85,
+   "name": "Paṇḍharapura",
+   "photo": "com/85-1.jpg",
+   "images": [],
+   "credit": "Photo: Udaykumar PR (CC BY 3.0), Wikimedia Commons"
+  },
+  {
+   "id": 86,
+   "name": "Rāmeśvara",
+   "photo": "com/86-1.jpg",
+   "images": [],
+   "credit": "Photo (the temple of Rāmanāthasvāmī): Ssriram mt (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 87,
+   "name": "Śrīhaṭṭa",
+   "photo": "com/87-1.jpg",
+   "images": [],
+   "credit": "Photo (the city today): Rocky Masum (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 95,
+   "name": "Bāklā-Candradvīpa",
+   "photo": "com/95-1.jpg",
+   "images": [],
+   "credit": "Photo (the Durgā-sāgara lake near Barisal): Tanvirislam6350 (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 97,
+   "name": "Galtā",
+   "photo": "com/97-1.jpg",
+   "images": [],
+   "credit": "Photo (the Zanānā-kuṇḍa): Sharvarism (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 103,
+   "name": "Ghāṭaśilā",
+   "photo": "com/103-1.jpg",
+   "images": [],
+   "credit": "Photo (the Subarṇarekhā river at Ghāṭaśilā): Pinakpani (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 104,
+   "name": "Thāneśvara",
+   "photo": "com/104-1.jpg",
+   "images": [
+    {
+     "path": "com/104-2.jpg",
+     "cap": "Brahma-sarovara, Kurukṣetra"
+    }
+   ],
+   "credit": "Photos (the temple of Sthāṇvīśvara Mahādeva): OjAg (CC BY-SA 4.0), Sid Sharma5911 (CC BY 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 105,
+   "name": "Siddhavaṭa",
+   "photo": "com/105-1.jpg",
+   "images": [],
+   "credit": "Photo (the fort of Siddhavaṭa): Mahindrakothuri (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 106,
+   "name": "Dakṣiṇa-mathurā (Madurai)",
+   "photo": "com/106-1.jpg",
+   "images": [],
+   "credit": "Photo (the temple of Mīnākṣī): எஸ்ஸார் (CC BY 3.0), Wikimedia Commons"
+  },
+  {
+   "id": 113,
+   "name": "Cāṭigrāma",
+   "photo": "com/113-1.jpg",
+   "images": [
+    {
+     "path": "com/113-2.jpg",
+     "cap": "A boat on the Karṇaphulī river"
+    }
+   ],
+   "credit": "Photos (the Karṇaphulī in the 1830s, a drawing): Jane Blagrave (Public domain), Ganiarachchi (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 118,
+   "name": "Ḍhākā (Śrī Ḍhākeśvarī Pīṭha)",
+   "photo": "com/118-1.jpg",
+   "images": [],
+   "credit": "Photo (the temple of Ḍhākeśvarī): Ishrat jahan (CC BY-SA 3.0), Wikimedia Commons"
+  },
+  {
+   "id": 120,
+   "name": "Guptipāḍā",
+   "photo": "com/120-2.jpg",
+   "images": [
+    {
+     "path": "com/120-1.jpg",
+     "cap": "The group of temples of Guptipāḍā"
+    }
+   ],
+   "credit": "Photos (the temple of Vṛndāvana-candra): Suvendu Mukherjee (Bandel) (CC BY-SA 3.0), Kinjal bose 78 (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 126,
+   "name": "Kāśima-bāzāra",
+   "photo": "com/126-1.jpg",
+   "images": [],
+   "credit": "Photo (the palace of the Roys): GhoshSinchan (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 139,
+   "name": "Puṭiyā",
+   "photo": "com/139-1.jpg",
+   "images": [],
+   "credit": "Photo (the palace of the Rājas of Puṭiyā): Khalidrahman (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 142,
+   "name": "Tamaluka",
+   "photo": "com/142-1.jpg",
+   "images": [],
+   "credit": "Photo (the temple of Bargabhīmā): Arnab Dutta (CC BY-SA 3.0), Wikimedia Commons"
+  },
+  {
+   "id": 143,
+   "name": "Triveṇī",
+   "photo": "com/143-1.jpg",
+   "images": [],
+   "credit": "Photo (the mouth of the Sarasvatī): Pinaki1983 (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 145,
+   "name": "Vakreśvara",
+   "photo": "com/145-1.jpg",
+   "images": [],
+   "credit": "Photo (the temples of Śiva): Pinakpani (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 150,
+   "name": "Dāṅīhāṭa",
+   "photo": "com/150-1.jpg",
+   "images": [],
+   "credit": "Photo (a temple of Dāīhāṭa): Amitabha Gupta (CC BY 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 233,
+   "name": "Mithilā / Tirhut",
+   "photo": "com/233-1.jpg",
+   "images": [
+    {
+     "path": "com/233-2.jpg",
+     "cap": "The temple of Śrī Jānakī at Punaurā, Sītāmaḍhī"
+    }
+   ],
+   "credit": "Photos (the temple of Śrī Jānakī at Janakapura): Abhishek Dutta (CC BY 3.0), Nepalopedia4u (CC0), Wikimedia Commons"
+  },
+  {
+   "id": 53,
+   "name": "Haridāsa Ṭhākura's samādhi",
+   "photo": "com/53-3.jpg",
+   "images": [
+    {
+     "path": "com/53-2.jpg",
+     "cap": "Śrī Caitanya Mahāprabhu lays Haridāsa Ṭhākura in samādhi, on the shore of Purī (painting)"
+    }
+   ],
+   "credit": "Photo: Wikidas (Public domain), Wikimedia Commons; painting: Wikipedia, «Haridasa Thakur» (CC BY-SA 3.0)"
+  }
+ ],
+ "persons": [
+  {
+   "id": 2461,
+   "name": "Śrī Govindadeva (Rādhā-Govinda)",
+   "photo": "gal/i49.jpg"
+  },
+  {
+   "id": 2463,
+   "name": "Śrī Madana-mohana (Vṛndāvana)",
+   "photo": "gal/i50.jpg"
+  },
+  {
+   "id": 2464,
+   "name": "Śrī Rādhā-Gopīnātha (Vṛndāvana)",
+   "photo": "gal/p44.jpg"
+  },
+  {
+   "id": 2465,
+   "name": "Śrī Rādhā-Dāmodara (Vṛndāvana)",
+   "photo": "gal/p41.jpg"
+  },
+  {
+   "id": 2466,
+   "name": "Śrī Rādhā-Ramaṇa (Vṛndāvana)",
+   "photo": "gal/i57.jpg"
+  },
+  {
+   "id": 2467,
+   "name": "Śrī Rādhā-Vinoda of Lokanātha Gosvāmī",
+   "photo": "gal/p43.jpg"
+  },
+  {
+   "id": 2468,
+   "name": "Śrī Rādhā-Gokulānanda (Vṛndāvana)",
+   "photo": "gal/p43.jpg"
+  },
+  {
+   "id": 2471,
+   "name": "Śrī Bāṅke-bihārī (Vṛndāvana)",
+   "photo": "gal/p224.jpg"
+  },
+  {
+   "id": 2475,
+   "name": "Śrī Kṛṣṇa-Balarāma of Ramaṇa-reti",
+   "photo": "gal/i60.jpg"
+  },
+  {
+   "id": 2477,
+   "name": "Śrī Harideva of Govardhana",
+   "photo": "gal/i77.jpg"
+  },
+  {
+   "id": 2478,
+   "name": "Śrī Vṛndā-devī of Kāmyavana",
+   "photo": "ok/vrnda.png"
+  },
+  {
+   "id": 2479,
+   "name": "Śrī Dāūjī (Baladeva of Mahāvana)",
+   "photo": "gal/i106.jpg"
+  },
+  {
+   "id": 2490,
+   "name": "Śrī Gopīnātha of Śrīkhaṇḍa",
+   "photo": "nav/nav-305_1.png"
+  },
+  {
+   "id": 2491,
+   "name": "Śrī Gopīnātha of Khānākula",
+   "photo": "ok/khanakula.png"
+  },
+  {
+   "id": 2492,
+   "name": "Śrī Gaurāṅga of Kāṭwā",
+   "photo": "ok/katwa.png"
+  },
+  {
+   "id": 2493,
+   "name": "Śrī Gaura-Gadādhara of Cāṁpāhāṭi",
+   "photo": "nav/nav-181_3.png"
+  },
+  {
+   "id": 2494,
+   "name": "Śrī Śyāmasundara of Khaḍadaha",
+   "photo": "nav/nav-264_1.png"
+  },
+  {
+   "id": 2495,
+   "name": "Śrī Rādhā-Vallabha of Vallabhapura",
+   "photo": "nav/nav-317_2.png"
+  },
+  {
+   "id": 2496,
+   "name": "Śrī Jagannātha of Maheśa",
+   "photo": "nav/nav-277_3.png"
+  },
+  {
+   "id": 2498,
+   "name": "Śrī Madana-mohana of Viṣṇupura",
+   "photo": "nav/nav-271_1.png"
+  },
+  {
+   "id": 2500,
+   "name": "The six Deities of Kheturī",
+   "photo": "gal/i20.jpg"
+  },
+  {
+   "id": 2502,
+   "name": "Śrī Baṅkima-rāya of Ekacakrā",
+   "photo": "gal/i13.jpg"
+  },
+  {
+   "id": 2472,
+   "name": "Śrī Rādhā-Vallabha (Vṛndāvana)",
+   "photo": "com/2472-1.jpg",
+   "credit": "Ram bond (CC BY-SA 4.0), Wikimedia Commons"
+  },
+  {
+   "id": 2476,
+   "name": "Śrī Nāthajī (Gopāla of Govardhana)",
+   "photo": "com/2476-1.jpg",
+   "credit": "Nathdwara Painter (Public domain), Wikimedia Commons"
+  },
+  {
+   "id": 2506,
+   "name": "Śrī Viṭṭhala of Paṇḍharapura",
+   "photo": "com/2506-1.jpg",
+   "credit": "Balkrishna Kulkarni (Public domain), Wikimedia Commons"
+  },
+  {
+   "id": 2486,
+   "name": "Śrī Ālālanātha (Brahmagiri)",
+   "photo": "com/2486-1.png",
+   "credit": "Kamalakanta777 (CC BY-SA 3.0), Wikimedia Commons (cropped)"
+  }
+ ],
+ "captions": [
+  {
+   "place": 14,
+   "id": 20,
+   "from": "The six deities established by Śrī Narottama dāsa Ṭhākura at the Kheturī festival",
+   "to": "Śrī Gaurāṅga, one of the six Deities established by Śrī Narottama dāsa Ṭhākura at the Kheturī festival, now in Jiagañja"
+  },
+  {
+   "place": 69,
+   "id": 219,
+   "from": "Kāmyavana deity.jpg",
+   "to": "Śrī Vṛndā-devī of Kāmyavana"
+  }
+ ]
+}

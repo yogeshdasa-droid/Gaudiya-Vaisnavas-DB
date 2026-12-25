@@ -1,0 +1,139 @@
+[
+ {
+  "id": 39,
+  "name": "Govindajī temple",
+  "set": {
+   "aka": {
+    "from": "Govindaji, Govinda temple, Rādhā-Govinda mandira, Govindadeva",
+    "to": "Govindaji temple, Govindadeva temple, Rādhā-Govinda mandira"
+   }
+  },
+  "people": [
+   {
+    "personId": 977,
+    "name": "Śrī Narahari Cakravartī (Ghanaśyāma dāsa)",
+    "role": "other"
+   },
+   {
+    "personId": 1832,
+    "name": "Kāśīśvara Paṇḍita (Gaura-Govinda)",
+    "role": "other"
+   }
+  ]
+ },
+ {
+  "id": 40,
+  "name": "Madana-mohana temple",
+  "set": {
+   "aka": {
+    "from": "Madanamohana, Madan Mohan, Dvādaśāditya-ṭilā, Dvadasaditya tila",
+    "to": "Madana-mohana mandira, Madan Mohan temple, Dvādaśāditya-ṭilā, Dvadasaditya tila"
+   }
+  },
+  "people": [
+   {
+    "personId": 426,
+    "name": "Guṇānanda Guhā (Majumdar)",
+    "role": "other"
+   },
+   {
+    "personId": 1045,
+    "name": "Siddha Nityānanda dāsa Bābājī (Madana-mohana Ṭhaurā)",
+    "role": "other"
+   },
+   {
+    "personId": 1795,
+    "name": "Śrīla Bhakti Hṛdaya Bon Mahārāja",
+    "role": "other"
+   },
+   {
+    "personId": 1818,
+    "name": "Gaura Kiśora Śiromaṇi",
+    "role": "other"
+   }
+  ]
+ },
+ {
+  "id": 41,
+  "name": "Rādhā-Dāmodara temple",
+  "set": {
+   "aka": {
+    "from": "Radha Damodara, Rādhā-Dāmodara mandira",
+    "to": "Radha Damodara temple, Rādhā-Dāmodara mandira"
+   }
+  },
+  "people": []
+ },
+ {
+  "id": 42,
+  "name": "Rādhā-ramaṇa temple",
+  "set": {
+   "aka": {
+    "from": "Radharamana, Radha Raman, Rādhā-ramaṇa mandira",
+    "to": "Radharamana temple, Radha Raman temple, Rādhā-ramaṇa mandira"
+   }
+  },
+  "people": [
+   {
+    "personId": 386,
+    "name": "Gopīnātha Pūjārī",
+    "role": "other"
+   },
+   {
+    "personId": 796,
+    "name": "Kṛṣṇaprasāda dāsa Bābājī («Guḍhiḍi Bābā»)",
+    "role": "other"
+   }
+  ]
+ },
+ {
+  "id": 44,
+  "name": "Gopīnātha temple",
+  "set": {
+   "aka": {
+    "from": "Gopinatha, Gopinath, Gopīnātha mandira",
+    "to": "Gopinatha temple, Gopinath temple, Gopīnātha mandira"
+   }
+  },
+  "people": [
+   {
+    "personId": 139,
+    "name": "Bhavānanda Gosvāmī",
+    "role": "other"
+   }
+  ]
+ },
+ {
+  "id": 54,
+  "name": "Ṭoṭā-gopīnātha",
+  "set": {
+   "aka": {
+    "from": "Tota Gopinatha, Ṭoṭā, Tota, Caṭaka-parvata, Chataka parvata",
+    "to": "Tota Gopinatha, Caṭaka-parvata, Chataka parvata"
+   }
+  },
+  "people": []
+ },
+ {
+  "id": 149,
+  "name": "Yaśaḍā",
+  "set": {
+   "aka": {
+    "from": "Yasada, Yaśoḍā, Jasra",
+    "to": "Yasada, Yaśoḍā-grāma, Jasra"
+   }
+  },
+  "people": []
+ },
+ {
+  "id": 177,
+  "name": "Ādi-kedāranātha",
+  "set": {
+   "aka": {
+    "from": "Kedaranatha (Vraja), Adi-kedaranatha",
+    "to": "Adi-kedaranatha, Kedāranātha of Vraja"
+   }
+  },
+  "people": []
+ }
+]

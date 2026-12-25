@@ -7,7 +7,7 @@ import { buildNameIndex } from "../personLinks";
 import { ask } from "./ui";
 import { saveOver } from "../edit";
 import { StatTiles } from "./Home";
-import { namesPlace, placeKeys, textKeys } from "../places";
+import { namesPlace, placeCalled, placeKeys, textKeys } from "../places";
 import { Lang, T } from "../i18n";
 import { foldName } from "./Sidebar";
 import { BORDERS, LAKES, LAND, RIVERS, STATES } from "./mapData";
@@ -400,9 +400,18 @@ const inText = (keys: string[], text: string) => {
 
 function mapPlaces(places: Place[]): MapPlace[] {
   const out: MapPlace[] = PLACES.map(([name, lat, lon, keys]) => ({ name, lat, lon, keys, placeKeys: [], placeId: null, people: new Set() }));
-  for (const pl of places) {
-    if (pl.lat == null || pl.lon == null) continue;
-    const mine = { name: pl.name, lat: pl.lat, lon: pl.lon, placeKeys: placeKeys(pl), placeId: pl.id, people: new Set(pl.people.map((x) => x.personId)) };
+  const put = (pl: Place) => ({ name: pl.name, lat: pl.lat!, lon: pl.lon!, placeKeys: placeKeys(pl), placeId: pl.id, people: new Set(pl.people.map((x) => x.personId)) });
+  // each point is first the place that is called so: «Vṛndāvana» was «Brahma-kuṇḍa (Vṛndāvana)», «Mathurā» was Madurai and
+  // «Dhākā» the Gambhīrā, by its «Rādhākānta» (25-12-2026)
+  const free = places.filter((pl) => pl.lat != null && pl.lon != null);
+  for (const m of out) {
+    const pl = placeCalled(m.name, free);
+    if (!pl) continue;
+    free.splice(free.indexOf(pl), 1);
+    Object.assign(m, put(pl));
+  }
+  for (const pl of free) {
+    const mine = put(pl);
     // only by the point's main spelling: «Godrumadvīpa» must not take «Navadvīpa / Māyāpur»
     const same = out.find((m) => m.placeId === null && inText(m.keys.slice(0, 1), `${pl.name}, ${pl.aka}`));
     if (same) Object.assign(same, mine);

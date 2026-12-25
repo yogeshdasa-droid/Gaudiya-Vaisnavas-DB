@@ -1,6 +1,6 @@
 // Holy places (format 7): finding them in the records' "Place" field.
 import type { Place } from "./api";
-import { foldName } from "./components/Sidebar";
+import { foldName } from "./fold";
 
 /** Words without their final "a" (Jājigrāma = Jajigram, Khaṇḍa = Khand). */
 const strip = (w: string) => (w.length > 3 && w.endsWith("a") ? w.slice(0, -1) : w);
@@ -9,11 +9,27 @@ const strip = (w: string) => (w.length > 3 && w.endsWith("a") ? w.slice(0, -1) :
  *  without spaces ("Śrī Khaṇḍa" = "Srikhanda" = "srikhand"). */
 export const placeKey = (s: string) => foldName(s).split(" ").filter(Boolean).map(strip).join("");
 
+/** In brackets after a name, these say where the place is and are not another name of it: «Brahma-kuṇḍa (Vṛndāvana)»
+ *  is not the place of everyone who lived in Vṛndāvana (25-12-2026). */
+const WHERE = new Set(
+  // prettier-ignore
+  ["Vraja", "Vṛndāvana", "Mathurā", "Govardhana", "Rādhā-kuṇḍa", "Nandagrāma", "Varṣāṇā", "Kāmyavana", "Gokula", "Navadvīpa", "Nadīyā", "Bardhamān", "Vardhamāna", "Hugli", "Murshidabad", "Purī", "Orissa", "Bengal", "Bangladesh", "Choṭī-baiṭhana"].map(placeKey),
+);
+
 /** The keys of a place: its name, its other spellings and what is in brackets
  *  or after a slash ("Kālnā (Ambikā)", "Navadvīpa / Māyāpur"). */
 export function placeKeys(p: { name: string; aka: string }): string[] {
-  const parts = [p.name, ...p.aka.split(","), ...`${p.name},${p.aka}`.split(/[,/()]/)];
+  const all = `${p.name},${p.aka}`;
+  const inside = Array.from(all.matchAll(/\(([^)]*)\)/g), (m) => m[1].split(/[,/]/)).flat();
+  const parts = [p.name, ...p.aka.split(","), ...all.replace(/\([^)]*\)/g, " ").split(/[,/]/), ...inside.filter((s) => !WHERE.has(placeKey(s)))];
   return [...new Set(parts.map(placeKey).filter((k) => k.length >= 3))];
+}
+
+/** The saved place a point of the map stands for («Vṛndāvana», «Rādhā-kuṇḍa / Govardhana»): the one called just that, or
+ *  else the one with that among its other names; never one that only has the word somewhere in it. */
+export function placeCalled<P extends { name: string; aka: string }>(label: string, places: P[]): P | undefined {
+  const key = placeKey(label.split(/[/(]/)[0]);
+  return places.find((p) => placeKey(p.name.replace(/\([^)]*\)/g, " ")) === key) ?? places.find((p) => placeKeys(p).includes(key));
 }
 
 /** All the keys a text could hold: each run of one to three words joined. */

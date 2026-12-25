@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **25-12-2026** (versión **0.26.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **25-12-2026** (versión **0.26.1**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -258,6 +258,8 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Lector**: por páginas, con el marco «Kindle» por defecto (ver abajo); el ojo cambia entre el texto y el PDF (también los de
   Calibre, que están en el PC y no en la base de datos: `bio://…/src/<id>`); «¿Dónde está este libro?». Bloque de verso:
   `::: verse REF … :::`.
+- **Mapa del Panorama, qué lugar es cada punto** (`places.ts`): primero el lugar guardado que se llama igual que el punto (`placeCalled`), después por
+  sus otros nombres. La zona entre paréntesis, «Brahma-kuṇḍa (Vṛndāvana)», no es otro nombre (`WHERE`). Pruebas: `places.test.ts`.
 - **Buscador, uno para todo** (0.26.0): los resultados van en pestañas con su número, Todo / Fichas / Charlas / Versos / Lugares / Textos
   (`resultTabs.ts` decide cuál se abre: escribir desde Versos empieza en «Versos», desde Audios o Hari-kathā en «Charlas»). «#1139» o el
   nombre exacto y Enter abren la ficha; una referencia («bg2.13», «sb 10.14.8») abre el verso, y «sb 10.14» el capítulo; si no, el primer
@@ -410,6 +412,9 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.26.1 (25-12-2026), el mapa del Panorama
+- Qué lugar es cada punto: §5 (`placeCalled`, `WHERE` en `places.ts`). No cambia Rust ni el formato de los datos. 102 pruebas de Rust + 10 «ignored», 132 de la interfaz.
 
 ### 0.26.0 (25-12-2026), Versos, un solo buscador, la barra más corta y «Hoy»
 - Cómo va cada cosa: §5 (Buscador, Versos, «Hoy», «Dos o tres pantallas en un botón»). Comandos nuevos: `verse_cards`, `verse_of_day`.
