@@ -617,7 +617,7 @@ export function Settings(p: Props) {
 
               {tab === "meaning" && <MeaningPane t={t} onToast={p.onToast} />}
 
-              {tab === "convertor" && <ConvertorPane t={t} onToast={p.onToast} />}
+              {tab === "convertor" && <ConvertorPane t={t} onToast={p.onToast} onOpenDoc={(id) => p.onOpenDoc(id, tab)} onChanged={p.onChanged} />}
 
               {tab === "sources" && (
                 <>

@@ -28,6 +28,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { BookView, leave, opensIn } from "../bookView";
 import { ALWAYS_ORIGINAL, api, Bookmark, DocInfo, GANODDESA, VRAJA_LILA, fileUrl, srcPdfUrl, SectionText, TocEntry, Underline } from "../api";
 import { chapterAt, pagesOf } from "../chapters";
 import type { Term } from "../fold";
@@ -103,6 +104,9 @@ interface Props {
   onReveal?: (doc: DocInfo) => void;
 }
 
+/** its text can be read: the ones that keep their own PDF in the database, and the books whose text is the one of their EPUB */
+const goodText = (doc: DocInfo, epub: { same: boolean } | null) => !!doc.original || !!epub?.same;
+
 const NO_LINES: Map<number, Line[]> = new Map();
 
 /** what is underlined in this text, by part: the same lists while they do not change (or the text would be drawn again) */
@@ -136,8 +140,10 @@ export function Reader(p: Props) {
   const [menu, setMenu] = useState(false);
   const [aa, setAa] = useState(false);
   const [view, setView] = useState<"text" | "original">("text");
-  // the books that have their PDF open as they were printed, or as text: as the last one was left (the eye button)
-  const [bookView, setBookView] = usePersisted<"pdf" | "text">("bookView", "pdf");
+  // the books open in their text; the ones that were left otherwise (the eye button), as they were left
+  const [bookViews, setBookViews] = usePersisted<Record<string, BookView>>("bookViews", {});
+  /** its EPUB, to be read outside */
+  const [epub, setEpub] = useState<{ path: string; same: boolean } | null>(null);
   /** where the PDF opens: its page, or what is looked for in it */
   const [pdfAt, setPdfAt] = useState<{ page?: number; find?: string; near?: Near; into?: number }>({});
   const pdfPlace = useRef<{ page: number; of: number } | null>(null);
@@ -158,21 +164,29 @@ export function Reader(p: Props) {
     (async () => {
       const left = target.resume ? await placeLeft(target.docId) : null;
       const ask = left ? left.o : target.ordinal;
-      const [r, there] = await Promise.all([api.getDoc(target.docId), around(target.docId, ask)]);
+      const [r, there, book] = await Promise.all([api.getDoc(target.docId), around(target.docId, ask), api.docEpub(target.docId).catch(() => null)]);
       const ordinal = Math.min(ask, Math.max(0, r.doc.sections - 1));
       const secs = ordinal === ask ? there : await around(target.docId, ordinal);
       // a PDF without text (scanned), or marked «always as original», opens on its original — also a Calibre book
       // whose PDF stays on the PC (09-12-2026: the «rotos» whose letters could not be read open on their PDF).
       // Only for those is it looked for before showing the text; for the rest, after.
-      const marked = r.doc.tags.includes(ALWAYS_ORIGINAL);
-      // (the «Gaṇoddeśa» and the underlined words are of the text)
-      const asPdf = bookView === "pdf" && !target.line && r.doc.collection !== GANODDESA && r.doc.collection !== VRAJA_LILA;
-      const first = !r.doc.original && (marked || r.doc.size < 50 || asPdf);
+      const asPdf =
+        opensIn(
+          {
+            marked: r.doc.tags.includes(ALWAYS_ORIGINAL),
+            size: r.doc.size,
+            ofText: !!target.line || r.doc.collection === GANODDESA || r.doc.collection === VRAJA_LILA,
+            good: goodText(r.doc, book),
+          },
+          bookViews[r.doc.id],
+        ) === "pdf";
+      const first = !r.doc.original && asPdf;
       const srcPdf = first ? await api.docSourcePdf(r.doc.id).catch(() => null) : null;
       if (cancelled) return;
       const pdf = !!r.doc.original?.toLowerCase().endsWith(".pdf") || !!srcPdf;
-      const original = pdf && (marked || asPdf || (r.doc.size < 50 && !target.terms.length));
+      const original = pdf && asPdf;
       setDoc(r.doc);
+      setEpub(book);
       setToc(r.toc);
       setPcPdf(first || r.doc.original ? srcPdf : undefined);
       setView(original ? "original" : "text");
@@ -369,14 +383,14 @@ export function Reader(p: Props) {
     const ord = here?.aim.ord ?? spot.ordinal;
     api.getSections(doc.id, ord, ord).then(([s]) => s && p.onEdit(doc, s), (e) => onToast(String(e)));
   };
-  /** the text and its PDF: each one where the other was. The books that are opened after it, in the same way. */
+  /** the text and its PDF: each one where the other was. This book will open so. */
   const toggleOriginal = () => {
     if (view === "original") {
       const at = pdfPlace.current && placeOfPage(toc, pdfPlace.current.page);
       if (at) setSpot({ ordinal: at.ord, frac: at.frac || undefined });
       else if (here) setSpot({ ordinal: here.aim.ord, c: here.aim.c });
     } else setPdfAt({ page: paper?.page ?? pdfPlace.current?.page, into: read });
-    setBookView(view === "original" ? "text" : "pdf");
+    setBookViews(leave(bookViews, doc.id, view === "original" ? "text" : "pdf", { good: goodText(doc, epub) }));
     setView(view === "original" ? "text" : "original");
   };
   const minutes = minutesFor(toc.reduce((n, e) => n + e.size, 0) * (1 - read));
@@ -499,6 +513,11 @@ export function Reader(p: Props) {
               {view === "original" ? <BookOpenText size={18} /> : <Eye size={18} />}
             </button>
           )}
+          {epub && (
+            <button className="icon-btn epub-btn" title={epub.same ? t.epubOpen : t.epubNewer} onClick={guard(() => api.openEpub(doc.id))}>
+              EPUB
+            </button>
+          )}
           <div className="menu-wrap">
             <button
               className={`icon-btn ${where ? "on" : ""}`}
@@ -536,6 +555,14 @@ export function Reader(p: Props) {
                   </>
                 ) : (
                   <div className="where-path muted">{doc.original ? doc.original : t.whereNoPc}</div>
+                )}
+                {epub && (
+                  <>
+                    <div className="where-path mono" title={epub.path}>{epub.path}</div>
+                    <button onClick={guard(() => api.revealFile(epub.path))}>
+                      <FolderOpen size={15} /> {t.whereShowFolder}
+                    </button>
+                  </>
                 )}
               </div>
             )}

@@ -6,6 +6,7 @@ mod web;
 mod calendar;
 mod check;
 mod chronicle;
+mod convert;
 mod db;
 mod duration;
 mod export;
@@ -701,6 +702,46 @@ async fn set_chapters(state: State<'_, AppState>, id: i64, list: String) -> CmdR
 async fn doc_source_pdf(state: State<'_, AppState>, id: i64) -> CmdResult<Option<String>> {
     let (source, calibre) = state.read(|c| Ok((search::get_doc(c, id).map_err(err)?.source, library::calibre_library(c))))?;
     Ok(library::source_pdf(&calibre, &source).map(|p| p.to_string_lossy().into_owned()))
+}
+
+/// A folder of Documents\Gaudiya Vaisnavas DB, next to the copies.
+fn our_folder(app: &AppHandle, name: &str) -> CmdResult<PathBuf> {
+    Ok(app.path().document_dir().map_err(err)?.join("Gaudiya Vaisnavas DB").join(name))
+}
+
+/// Where the EPUBs made of the books are (in the test app, `BIO_EPUB` says another folder).
+fn epubs_dir(app: &AppHandle) -> CmdResult<PathBuf> {
+    match std::env::var_os("BIO_EPUB").filter(|_| test_library().is_some()) {
+        Some(dir) => Ok(dir.into()),
+        None => our_folder(app, "EPUB"),
+    }
+}
+
+fn epub_of(app: &AppHandle, state: &AppState, id: i64) -> CmdResult<Option<library::Epub>> {
+    let source = state.read(|c| Ok(search::get_doc(c, id).map_err(err)?.source))?;
+    Ok(library::epub_of(&epubs_dir(app)?, &source))
+}
+
+/// The EPUB of a book, if it has one.
+#[tauri::command]
+async fn doc_epub(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<Option<library::Epub>> {
+    epub_of(&app, &state, id)
+}
+
+/// Opens the EPUB of a book with its program.
+#[tauri::command]
+async fn open_epub(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    let path = epub_of(&app, &state, id)?.ok_or("Este libro no tiene EPUB")?.path;
+    open_file(&app, &path)
+}
+
+/// Opens a file with its program (an EPUB, with the reader of Calibre: library::ebook_reader).
+fn open_file(app: &AppHandle, path: &str) -> CmdResult<()> {
+    #[cfg(windows)]
+    if let Some(reader) = library::ebook_reader(Path::new(path)) {
+        return std::process::Command::new(reader).arg(path.strip_prefix(r"\\?\").unwrap_or(path)).spawn().map(|_| ()).map_err(err);
+    }
+    app.opener().open_path(path, None::<&str>).map_err(err)
 }
 
 #[derive(Serialize)]
@@ -1520,7 +1561,7 @@ async fn library_attachments(state: State<'_, AppState>, id: i64, rel: String, n
 async fn library_open(app: AppHandle, state: State<'_, AppState>, id: i64, rel: String) -> CmdResult<()> {
     let f = state.read(|c| library::folder_of(c, id))?.ok_or("Sin carpeta")?;
     let p = if rel.is_empty() { PathBuf::from(&f) } else { library::resolve(&f, &rel).ok_or("No se encuentra el archivo")? };
-    app.opener().open_path(p.to_string_lossy().to_string(), None::<&str>).map_err(err)
+    open_file(&app, &p.to_string_lossy())
 }
 
 // ---------------------------------------------------------------- earlier versions
@@ -1540,7 +1581,7 @@ async fn open_external(app: AppHandle, target: String) -> CmdResult<()> {
     if ["http://", "https://", "mailto:"].iter().any(|p| target.starts_with(p)) {
         app.opener().open_url(target, None::<&str>).map_err(err)
     } else {
-        app.opener().open_path(target, None::<&str>).map_err(err)
+        open_file(&app, &target)
     }
 }
 
@@ -1674,6 +1715,48 @@ async fn convert_pdf(path: String, apply_balaram: bool, force: Option<bool>) -> 
     tauri::async_runtime::spawn_blocking(move || pdf_to_text(&path, apply_balaram, force.unwrap_or(false)))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Is the good converter on this PC? (convert.rs)
+#[tauri::command]
+async fn convert_ready(app: AppHandle) -> CmdResult<bool> {
+    Ok(convert::ready(&our_folder(&app, "Taller de libros")?))
+}
+
+/// Reads a PDF with the workshop: `convert-book` says how it goes. Stopped by the user, the error is empty.
+#[tauri::command]
+async fn convert_book(app: AppHandle, path: String) -> CmdResult<convert::Converted> {
+    let home = our_folder(&app, "Taller de libros")?;
+    tauri::async_runtime::spawn_blocking(move || convert::read(&home, &path, |v| drop(app.emit("convert-book", v)))).await.map_err(err)?
+}
+
+#[tauri::command]
+async fn convert_stop() {
+    convert::stop();
+}
+
+#[derive(Serialize)]
+struct Added {
+    id: i64,
+    epub: Option<String>,
+    /// the book is in, but its EPUB could not be made
+    failed: Option<String>,
+}
+
+/// Puts in the library a book that was read, and makes its EPUB. The same PDF again changes that book.
+#[tauri::command]
+async fn convert_add(app: AppHandle, state: State<'_, AppState>, key: String, title: String, author: String) -> CmdResult<Added> {
+    let home = our_folder(&app, "Taller de libros")?;
+    let b = convert::book(&home, &key)?;
+    let (title, author) = (title.trim().to_string(), author.trim().replace(['/', '\\'], "-"));
+    let dir = if author.is_empty() { "Libros".to_string() } else { format!("Libros/{author}") };
+    let id = store::put_book(&mut state.db(), "Libros", &dir, &title, None, &b.source, b.sections, b.cover.as_deref())?;
+    let epubs = epubs_dir(&app)?;
+    let made = tauri::async_runtime::spawn_blocking(move || convert::epub(&home, &key, &title, &author, &epubs)).await.map_err(err)?;
+    Ok(match made {
+        Ok(path) => Added { id, epub: Some(path), failed: None },
+        Err(e) => Added { id, epub: None, failed: Some(e) },
+    })
 }
 
 /// Write a UTF-8 text file to disk (used by the PDF Convertor «Export» button).
@@ -1901,6 +1984,8 @@ fn main() {
             list_docs,
             get_doc,
             doc_source_pdf,
+            doc_epub,
+            open_epub,
             get_calibre_library,
             set_calibre_library,
             reveal_file,
@@ -2048,6 +2133,10 @@ fn main() {
             semantic_pull,
             semantic_search,
             convert_pdf,
+            convert_ready,
+            convert_book,
+            convert_stop,
+            convert_add,
             write_text_file
         ])
         .run(tauri::generate_context!())

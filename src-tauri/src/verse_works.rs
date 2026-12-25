@@ -34,6 +34,11 @@ struct Book {
 
 const BOOKS: &[Book] = &[
     Book { title: "sankalpakalpavrksa", work: "Saṅkalpa-kalpavṛkṣa", how: How::Bars(&["1", "2", "3", "4", "5"]) },
+    Book {
+        title: "govindalilamrta",
+        work: "Govinda-līlāmṛta",
+        how: How::Bars(&["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"]),
+    },
     Book { title: "kathaupanishad", work: "Kaṭha Upaniṣad", how: How::Bars(&["1.1", "1.2", "1.3", "2.1", "2.2", "2.3"]) },
     // (its introduction and its end have numbers of their own)
     Book { title: "vishnusahasranama", work: "Viṣṇu-sahasranāma", how: How::Bars(&["", "·", ""]) },
@@ -673,7 +678,13 @@ fn bars(all: &str, work: &str, chapters: &[&str]) -> Vec<Numbered> {
                 continue;
             }
             let own = bare(&all[from..a + mark.start]);
-            if in_english(&own) || syllables(&own) + begun.as_ref().map_or(0, |b| syllables(&b.1)) < 14 {
+            let long = syllables(&own) + begun.as_ref().map_or(0, |b| syllables(&b.1));
+            // (some metres are very short, «sā śrīḥ | tvat strī ||73||»: in its box, and with the number that comes)
+            if in_english(&own) || long < 14 && !(long >= 4 && p.starts_with("::: verse") && n.0 == last + 1) {
+                continue;
+            }
+            // («… līlām anu ||14||», at the end of a chapter: the number of the chapter)
+            if n.0 < last && n.0 > 3 {
                 continue;
             }
             if n.0 < last && n.0 <= 2 || last == 0 {
@@ -970,6 +981,19 @@ mod tests {
         let l = said("Sankalpa Kalpavrksa", &all);
         assert_eq!(l.iter().map(|v| v.0.as_str()).collect::<Vec<_>>(), ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"].map(|n| format!("Saṅkalpa-kalpavṛkṣa {n}")));
         assert_eq!(l[0].2.as_deref(), Some("He played in many ways in the nearby places and felt unlimited joy."));
+    }
+
+    /// A very short verse counts when it has its box and the number that comes next; the number of the chapter, in the
+    /// line that closes it, is not the one of a verse.
+    #[test]
+    fn short_verses_and_the_end_of_a_chapter() {
+        let v = |t: &str, n: u32| format!("::: verse\n{t} ||{n}||\n:::\n\nHe played in many ways and felt unlimited joy.\n\n");
+        let long = "yaḥ śrī-bhāṇḍīra-nāmānaṁ baṭaṁ śaśvad aṭann adhāt |\nnānā-krīḍam sa-nīḍānām adabhraṁ bibhrad utsavam";
+        let four: String = (1..=4).map(|n| v(long, n)).collect();
+        let all = format!("## Govinda Līlāmṛta\n\n## Chapter One\n\n{four}{}{}::: verse\nśrī-caitanya-padāravinda-madhupa-śrī-rūpa-sevā-phale |\nsargo’yaṁ rajanī-vilāsa-valitaḥ pūrṇaḥ samāpto’bhavat ||4||\n:::\n\nThus the chapter is complete.\n\n", v("jaya jaya rādhe", 5), v(long, 6));
+        let l = said("Govinda Līlāmṛta", &all);
+        assert_eq!(l.iter().map(|v| v.0.as_str()).collect::<Vec<_>>(), (1..=6).map(|n| format!("Govinda-līlāmṛta 1.{n}")).collect::<Vec<_>>());
+        assert_eq!((l[4].1.as_str(), l[4].2.as_deref()), ("jaya jaya rādhe", Some("He played in many ways and felt unlimited joy.")));
     }
 
     /// «its lines (72)» and «its translation (72)», also of two verses together and with a verse in two halves.

@@ -1,0 +1,1 @@
+{ "name": "taller-de-libros", "private": true, "type": "module", "description": "Reads again the badly scanned PDFs of the library, in the background", "dependencies": { "mupdf": "1.28.6" } }

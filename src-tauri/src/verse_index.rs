@@ -165,7 +165,7 @@ fn same_verse(a: &str, b: &str) -> bool {
 }
 
 /// how the index is made: another number when it changes, and the one made before is made again
-const MADE: &str = "5";
+const MADE: &str = "6";
 
 #[derive(Default)]
 struct Out {

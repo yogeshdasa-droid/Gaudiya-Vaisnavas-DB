@@ -1,0 +1,35 @@
+# Taller de libros
+
+Convierte los libros en texto limpio y en EPUB. La app es la matriz (los textos viven en su base de datos); los EPUB son copias para
+leer fuera; los PDF no se tocan, los usa el Calibre de Whisper (decidido el 25-12-2026).
+
+| Archivo | Qué hace |
+|---|---|
+| `epubs.mjs` | Los libros con buen texto → `O:\Gaudiya Vaisnavas DB\EPUB\<autor>\<título>.epub`. Solo lee la biblioteca. Con `--solo=6623`, uno. |
+| `epub.mjs` | El EPUB en sí, y `lost()`: comprueba que no falte ni una letra ni un número. |
+| `taller.mjs` | El programa de fondo: lee los libros que son foto, uno por uno. Arranca con Windows (`arranca.vbs`, acceso directo en Inicio). |
+| `lee.mjs` | Dibuja cada página y la lee con Tesseract y el modelo IAST. Guarda página a página. |
+| `letras.mjs` | Corrige las letras mal leídas con las palabras de la propia biblioteca (`vocabulario.mjs`). |
+| `forma.mjs` | Palabras → párrafos, versos, títulos; quita cabeceras y números de página. |
+| `descifra.mjs` | Los PDF con una letra propia («K®ß√a» por «Kṛṣṇa»): lee unas páginas dibujadas y vota qué es cada letra del PDF. Sale el texto que se tecleó, sin errores de lectura. |
+| `uno.mjs` | **El conversor de la app** («Ajustes › Convertor PDF»): un PDF cualquiera → mira de qué está hecho, lo lee como convenga y hace su EPUB. |
+| `signos.mjs` | Un libro impreso sin signos («Vrndavana»): le pone los que ya tenía el texto de la app, palabra por palabra, sin cambiar ninguna letra. Antes de `libro.mjs`. |
+| `libro.mjs` | Los libros de la app y sus archivos, y lo que se deja de cada uno: `textos\<ficha>.json`, su EPUB y su línea en la lista. `node libro.mjs <carpeta>` lo hace con lo descifrado. |
+| `indice.mjs` | La lista `EPUB\indice.jsonl`: qué EPUB es de cada libro, y si la app tiene ya ese mismo texto (`app:true`: el libro se abre en su texto). |
+| `cambia.mjs` | Cambia un PDF por otro y aparta el antiguo (se usó una vez, con la Govinda-līlāmṛta). `--volver` lo deshace. |
+
+Todo lo que genera está en `O:\Gaudiya Vaisnavas DB\Taller de libros`: `Informe.html` (cómo va), `registro.log`, `estado.json`,
+`paginas\<ficha>` (lo leído), `textos\<ficha>.json` (las secciones, listas para `../ocr/pdfjs/cargar-uno.mjs`), los botones de parar y seguir.
+`lista.json` dice de qué clase es cada libro: `listo`, `foto`, `letras` (letras propias: hay que descifrarlas del PDF) o `sin texto`.
+
+- El conversor de la app encuentra `uno.mjs` por `taller.json` (carpeta del taller); lo escribe `node uno.mjs --registrar`. Si se mueve el
+  proyecto, volver a escribirlo. Sin él, la app enseña el conversor sencillo de antes. Lo leído queda en `convertidos\<clave>`, página a
+  página: el mismo PDF, otra vez, sigue donde iba. Si lo descifrado reconoce menos del 90 % de las palabras, prueba también a leerlo como foto
+  y se queda con lo mejor.
+- El taller lee su código al arrancar: si se cambia `forma.mjs` o `letras.mjs`, hay que pararlo (fichero `PARAR`, esperar «parado») y seguir.
+- Modelo de lectura: IAST e IASTuned de Shreeshrii (Apache-2.0, `tess5training-sanskrit-iast`), en `modelos\`. Medido con tres páginas de la
+  Govinda-līlāmṛta contra su texto exacto: 94 % de las palabras con signos (con «Latin», 61 %) y cuatro veces más rápido.
+- No usar `ocr/corregir-ocr.mjs`: convierte «Hari» en «Haṁ» y «Kali» en «Kaḥ» (63 de los 81 libros leídos en diciembre lo tienen; están
+  en la lista `foto` para leerlos otra vez).
+- PDF hechos desde la app o Edge: letra con ṇ, ṣ, ṁ enteras (Consolas). Con Cascadia Code salen en dos piezas y Acrobat no las encuentra;
+  al comprobarlo, no normalizar (NFC) antes de comparar.

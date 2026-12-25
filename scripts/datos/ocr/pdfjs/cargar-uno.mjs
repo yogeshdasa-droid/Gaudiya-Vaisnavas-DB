@@ -1,0 +1,39 @@
+// node cargar-uno.mjs <puerto> <docId> <secciones.json>        (25-12-2026) Puts the new sections [{ heading, text }] of ONE book, or
+// node cargar-uno.mjs <puerto> <id,id,…> <carpeta>             of several (<carpeta>/<id>.json: { sections }, as the workshop leaves them),
+// already in the library: put_book with the book's own source, so it stays the same book (number, folder, title, cover).
+// The app must be open with CDP on <puerto>: 9333 the test copy ($env:BIO_DB), 9336 the installed one (a backup first).
+import fs from "node:fs";
+import { inApp } from "../../taller/indice.mjs";
+
+const [port, ids, from] = process.argv.slice(2);
+const read = (id) => {
+  const r = JSON.parse(fs.readFileSync(fs.statSync(from).isDirectory() ? `${from}/${id}.json` : from, "utf8")), sections = (r.sections ?? r).map((s) => ({ heading: s.heading, text: s.text }));
+  if (!sections.length || sections.some((s) => typeof s.text !== "string" || !s.text.trim())) throw new Error(`${id}: secciones vacías`);
+  return sections;
+};
+const books = ids.split(",").map((id) => [Number(id), read(id)]); // (all of them are looked at before the first one goes in)
+const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === "page");
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((res) => (ws.onopen = res));
+let n = 0;
+const call = (expr) => new Promise((res) => {
+  const k = ++n;
+  const h = (m) => { const d = JSON.parse(m.data); if (d.id === k) { ws.removeEventListener("message", h); res(d.result?.result?.value); } };
+  ws.addEventListener("message", h);
+  ws.send(JSON.stringify({ id: k, method: "Runtime.evaluate", params: { expression: expr, awaitPromise: true, returnByValue: true } }));
+});
+const inv = (cmd, a) => call(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(a)}).catch((e) => ({ __err: String(e) }))`);
+let bad = 0;
+const live = new Set((await inv("list_docs", {})).map((d) => d.id)); // (a book in the recycle bin would come out twice)
+for (const [id, sections] of books) {
+  if (!live.has(id)) { console.log(`✗ #${id}: está en la papelera, o no existe`); bad++; continue; }
+  const d = (await inv("get_doc", { id }))?.doc;
+  if (!d?.source?.startsWith("calibre:") && !d?.source?.startsWith("narayana:")) { console.log(`✗ #${id}: no es un libro de la biblioteca (${d?.title ?? "?"})`); bad++; continue; }
+  const r = await inv("put_book", { collection: d.collection, dir: d.dir, title: d.title, date: d.date ?? null, source: d.source, sections, cover: null });
+  if (r !== id) bad++;
+  console.log(r === id ? `#${id} «${d.title}»: ${sections.length} secciones puestas` : `✗ #${id} ${JSON.stringify(r)}`);
+  // its EPUB is now the text of the app: the book opens in its text
+  if (r === id && port === "9336") inApp(d.source);
+}
+console.log(`${books.length - bad} de ${books.length}`);
+ws.close();

@@ -315,6 +315,81 @@ pub fn source_pdf(calibre: &str, source: &str) -> Option<PathBuf> {
     (p.is_absolute() && crate::extract::ext(p) == "pdf" && p.is_file()).then(|| p.to_path_buf())
 }
 
+/// The EPUB made of a text of the app, to be read outside it (scripts/datos/taller).
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Epub {
+    pub path: String,
+    /// The text of the app is the one of this EPUB. If not, the EPUB has been read again from the pictures of the pages,
+    /// and the text of the app is still the old one.
+    pub same: bool,
+}
+
+/// The EPUB of the text that came from `source`: `indice.jsonl`, in the folder of the EPUBs, has a line for each one
+/// (`{"source", "file", "app"}`), and the last one of a text is the good one.
+pub fn epub_of(folder: &Path, source: &str) -> Option<Epub> {
+    if source.is_empty() {
+        return None;
+    }
+    let list = std::fs::read_to_string(folder.join("indice.jsonl")).ok()?;
+    // (as it is written there: with the bars of «C:\libro.pdf» twice)
+    let written = serde_json::to_string(source).ok()?;
+    let line = list
+        .lines()
+        .rev()
+        .filter(|l| l.contains(&written))
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .find(|l| l["source"] == source)?;
+    let rel = Path::new(line["file"].as_str()?);
+    // (only what is inside that folder)
+    if !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+        return None;
+    }
+    let path: PathBuf = folder.components().chain(rel.components()).collect();
+    path.is_file().then(|| Epub { path: path.to_string_lossy().into_owned(), same: line["app"] == true })
+}
+
+/// The books that Calibre can read, and Windows usually cannot.
+const EBOOKS: [&str; 5] = ["epub", "mobi", "azw3", "azw", "fb2"];
+
+/// The program for an EPUB (or another book of its kind), if it is not the one that Windows would use: the *reader* of Calibre.
+/// Windows gives them to Calibre itself, that does not show the book: it takes it into its library (Whisper, 25-12-2026: Calibre
+/// is not to be touched). With another program chosen in Windows, that one (None).
+#[cfg(windows)]
+pub fn ebook_reader(path: &Path) -> Option<PathBuf> {
+    let ext = crate::extract::ext(path);
+    if !EBOOKS.contains(&ext.as_str()) || !calibre_takes(&program_id(&ext)) {
+        return None;
+    }
+    ["ProgramFiles", "ProgramFiles(x86)"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(|p| Path::new(&p).join("Calibre2").join("ebook-viewer.exe"))
+        .find(|p| p.is_file())
+}
+
+/// «calibre64bit.AssocFile.EPUB»; without a program, Windows would ask each time.
+fn calibre_takes(program: &str) -> bool {
+    program.is_empty() || program.to_lowercase().starts_with("calibre")
+}
+
+/// The name in the registry of the program that Windows has for this kind of file (empty: none).
+#[cfg(windows)]
+fn program_id(ext: &str) -> String {
+    #[link(name = "shlwapi")]
+    extern "system" {
+        fn AssocQueryStringW(flags: u32, what: u32, ext: *const u16, extra: *const u16, out: *mut u16, len: *mut u32) -> i32;
+    }
+    const PROGID: u32 = 20;
+    let ext: Vec<u16> = format!(".{ext}\0").encode_utf16().collect();
+    let mut name = [0u16; 512];
+    let mut len = name.len() as u32;
+    // SAFETY: both texts end in 0 or have their length with them, and live until the call is over
+    if unsafe { AssocQueryStringW(0, PROGID, ext.as_ptr(), std::ptr::null(), name.as_mut_ptr(), &mut len) } != 0 {
+        return String::new();
+    }
+    String::from_utf16_lossy(&name[..name.iter().position(|&c| c == 0).unwrap_or(0)])
+}
+
 /// The file of a library a `lib/<id>/<path>` address asks for, only if it is inside that folder.
 pub fn resolve(folder: &str, rel: &str) -> Option<PathBuf> {
     let root = std::fs::canonicalize(folder).ok()?;
@@ -639,6 +714,44 @@ mod tests {
                 Err(err) => println!("#{id} {folder}: ERROR {err}"),
             }
         }
+    }
+
+    #[test]
+    fn the_epub_of_a_book() {
+        let dir = std::env::temp_dir().join(format!("epubs-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Bhānu Svāmī")).unwrap();
+        std::fs::write(dir.join("Bhānu Svāmī").join("Ujjvala-nīlamaṇi.epub"), "x").unwrap();
+        std::fs::write(
+            dir.join("indice.jsonl"),
+            concat!(
+                r#"{"source":"calibre:2309","file":"Bhānu Svāmī/Viejo.epub","app":false}"#, "\n",
+                r#"{"source":"calibre:2309","file":"Bhānu Svāmī/Ujjvala-nīlamaṇi.epub","app":false}"#, "\n",
+                r#"{"source":"calibre:23","file":"../fuera.epub","app":true}"#, "\n",
+                r#"{"source":"calibre:24","file":"no está.epub","app":true}"#, "\n",
+                r#"{"source":"C:\\libros\\Uno.pdf","file":"Bhānu Svāmī/Ujjvala-nīlamaṇi.epub","app":true}"#, "\n",
+                r#"{"source":"calibre:2309","fi"#, // (the power went off)
+            ),
+        )
+        .unwrap();
+        let e = epub_of(&dir, "calibre:2309").unwrap();
+        assert!(e.path.ends_with("Ujjvala-nīlamaṇi.epub") && !e.path.contains('/') == cfg!(windows) && !e.same);
+        assert!(epub_of(&dir, "C:\\libros\\Uno.pdf").unwrap().same);
+        // «calibre:23» is not «calibre:2309», and nothing outside the folder nor a file that is not there
+        for no in ["calibre:23", "calibre:24", "calibre:230", ""] {
+            assert_eq!(epub_of(&dir, no), None, "{no}");
+        }
+        assert_eq!(epub_of(&dir.join("otra"), "calibre:2309"), None);
+        // Calibre itself would take the book into its library
+        for (program, takes) in [("calibre64bit.AssocFile.EPUB", true), ("", true), ("Thorium.epub", false), ("AppXvepbp3z66accmsd0x877zbbxjctkpr6t", false)] {
+            assert_eq!(calibre_takes(program), takes, "{program}");
+        }
+        #[cfg(windows)]
+        assert_eq!(ebook_reader(Path::new("C:\\libro.pdf")), None);
+        // its text has gone into the app
+        let list = std::fs::read_to_string(dir.join("indice.jsonl")).unwrap();
+        std::fs::write(dir.join("indice.jsonl"), list + "\n" + r#"{"source":"calibre:2309","file":"Bhānu Svāmī/Ujjvala-nīlamaṇi.epub","app":true}"#).unwrap();
+        assert!(epub_of(&dir, "calibre:2309").unwrap().same);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

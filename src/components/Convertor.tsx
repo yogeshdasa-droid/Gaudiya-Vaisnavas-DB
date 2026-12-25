@@ -1,15 +1,190 @@
 import { useEffect, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import { AlertCircle, BookOpen, CheckCircle2, Download, Upload } from "lucide-react";
+import { AlertCircle, BookOpen, CheckCircle2, Download, Upload, X } from "lucide-react";
 import { api, PdfConvertResult } from "../api";
+import { add, convert, drop, Job, minutesLeft, useJobs, write } from "../convertJobs";
 import { T } from "../i18n";
 
 /** true while the convertor is on screen: the window's own drop (import dialog) must leave a dropped PDF to it */
 export const convertorState = { active: false };
 
-/** Ajustes › Convertor PDF: drag a PDF, convert Balaram→IAST, add to library or export. */
-export function ConvertorPane({ t, onToast }: { t: T; onToast: (msg: string) => void }) {
+interface Pane {
+  t: T;
+  onToast: (msg: string) => void;
+  onOpenDoc: (id: number) => void;
+  /** the library has a book more */
+  onChanged: () => void;
+}
+
+/** Ajustes › Convertor PDF: with the workshop of books on this PC, any PDF (BookConvertor); without it, the simple one. */
+export function ConvertorPane(p: Pane) {
+  const [ready, setReady] = useState<boolean | null>(null);
+  useEffect(() => {
+    api.convertReady().then(setReady, () => setReady(false));
+  }, []);
+  if (ready === null) return null;
+  return ready ? <BookConvertor {...p} /> : <SimpleConvertor t={p.t} onToast={p.onToast} />;
+}
+
+/** what is dropped on the window while this is on screen */
+function useDrop(onPaths: (paths: string[]) => void): boolean {
+  const [over, setOver] = useState(false);
+  const last = useRef(onPaths);
+  useEffect(() => {
+    last.current = onPaths;
+  });
+  useEffect(() => {
+    convertorState.active = true;
+    const all = [
+      listen<{ paths: string[] }>("tauri://drag-drop", (e) => (setOver(false), last.current(e.payload.paths))),
+      listen("tauri://drag-over", () => setOver(true)),
+      listen("tauri://drag-leave", () => setOver(false)),
+    ];
+    return () => {
+      convertorState.active = false;
+      all.forEach((x) => void x.then((f) => f()));
+    };
+  }, []);
+  return over;
+}
+
+/** Any PDF, or several: read by the workshop, looked at here, and into the library with its EPUB. */
+function BookConvertor({ t, onToast, onOpenDoc, onChanged }: Pane) {
+  const c = t.conv;
+  const jobs = useJobs();
+  const [authors, setAuthors] = useState<string[]>([]);
+  useEffect(() => {
+    api
+      .listDocs()
+      .then((l) => setAuthors([...new Set(l.flatMap((d) => (d.dir.startsWith("Libros/") ? [d.dir.slice(7)] : [])))].sort((a, b) => a.localeCompare(b))))
+      .catch(() => {});
+  }, []);
+  const start = (paths: string[]) =>
+    convert(paths, (j) => {
+      // (with the settings closed, it says that it is over)
+      if (!convertorState.active || j.state === "failed") onToast(j.state === "failed" ? c.failed(j.name, j.error ?? "") : c.ready(j.name));
+    });
+  const over = useDrop(start);
+  const pick = async () => {
+    const p = await open({ multiple: true, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    if (p) start(Array.isArray(p) ? p : [p]);
+  };
+  const put = async (j: Job) => {
+    const r = await add(j);
+    if (r.state !== "added") return;
+    onChanged();
+    onToast(r.error ? c.noEpub(r.error) : t.convertorAdded(r.title.trim(), r.id!));
+  };
+  return (
+    <div className="conv-pane">
+      <button className={`conv-drop${over ? " drag-over" : ""}`} onClick={pick}>
+        <Upload size={28} />
+        <span className="conv-drop-name">{c.drop}</span>
+        <small className="muted">{c.dropHint}</small>
+      </button>
+      <datalist id="conv-authors">
+        {authors.map((a) => (
+          <option key={a} value={a} />
+        ))}
+      </datalist>
+      {jobs.map((j) => (
+        <JobCard key={j.path} t={t} j={j} onAdd={() => void put(j)} onAgain={() => start([j.path])} onOpenDoc={onOpenDoc} onToast={onToast} />
+      ))}
+    </div>
+  );
+}
+
+function JobCard({ t, j, onAdd, onAgain, onOpenDoc, onToast }: { t: T; j: Job; onAdd: () => void; onAgain: () => void; onOpenDoc: (id: number) => void; onToast: (msg: string) => void }) {
+  const c = t.conv, b = j.book, q = b ? Math.round(b.quality * 100) : 0;
+  // the time that is left, although no page has been finished meanwhile
+  const [now, setNow] = useState(() => Date.now());
+  const reading = j.state === "reading";
+  useEffect(() => {
+    if (!reading) return;
+    const timer = setInterval(() => setNow(Date.now()), 2000);
+    return () => clearInterval(timer);
+  }, [reading]);
+  const left = reading ? minutesLeft(j, now) : null;
+  return (
+    <section className="conv-job">
+      <header>
+        <b title={j.path}>{j.name}</b>
+        {j.state !== "adding" && (
+          <button className="icon-btn" title={reading ? c.stop : c.out} onClick={() => drop(j)}>
+            <X size={16} />
+          </button>
+        )}
+      </header>
+      {j.state === "waiting" && <p className="muted small">{c.waiting}</p>}
+      {reading && (
+        <>
+          <progress max={j.of || undefined} value={j.of ? j.done : undefined} />
+          <p className="muted small">
+            {j.of && j.done >= 1 ? c.reading(Math.floor(j.done), j.of) : c.looking}
+            {left !== null && ` · ${c.left(left)}`}
+          </p>
+          {j.photo && <p className="muted small">{c.photo}</p>}
+        </>
+      )}
+      {j.state === "failed" && (
+        <div className="btn-row">
+          <span className="conv-badge">
+            <AlertCircle size={14} className="conv-warn" /> {j.error}
+          </span>
+          <button className="btn ghost small" onClick={onAgain}>
+            {c.again}
+          </button>
+        </div>
+      )}
+      {b && (
+        <div className="conv-badge">
+          {q >= 90 ? <CheckCircle2 size={14} className="conv-ok" /> : <AlertCircle size={14} className="conv-warn" />}
+          <span>{c.kind[b.kind]}</span>
+          <span className="muted">
+            {[t.convertorPages(b.pages), c.known(q), b.verses > 0 && c.verses(b.verses)].filter(Boolean).join(" · ")}
+          </span>
+        </div>
+      )}
+      {b && q < 90 && <p className="small">{c.poor}</p>}
+      {b && (j.state === "read" || j.state === "adding") && (
+        <>
+          <div className="conv-preview book">{b.preview}</div>
+          <div className="conv-form">
+            <label className="conv-label">{c.title}</label>
+            <input className="inp" value={j.title} onChange={(e) => write(j.path, { title: e.target.value })} />
+            <label className="conv-label">{c.author}</label>
+            <input className="inp" list="conv-authors" value={j.author} placeholder={c.authorHint} onChange={(e) => write(j.path, { author: e.target.value })} />
+          </div>
+          {j.error && <p className="small conv-warn">{j.error}</p>}
+          <div className="btn-row">
+            <button className="btn" disabled={j.state === "adding" || !j.title.trim()} onClick={onAdd}>
+              {j.state === "adding" ? <span className="spinner" /> : <BookOpen size={15} />} {j.state === "adding" ? c.adding : c.add}
+            </button>
+          </div>
+        </>
+      )}
+      {j.state === "added" && (
+        <div className="btn-row">
+          <span className="conv-badge">
+            <CheckCircle2 size={14} className="conv-ok" /> {c.added}
+          </span>
+          <button className="btn" onClick={() => onOpenDoc(j.id!)}>
+            <BookOpen size={15} /> {c.open}
+          </button>
+          {j.epub && (
+            <button className="btn ghost" onClick={() => void api.openEpub(j.id!).catch((e) => onToast(String(e)))}>
+              {c.epub}
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The one of before, for a PC without the workshop: the text as it is in the PDF, and Balaram→IAST. */
+function SimpleConvertor({ t, onToast }: { t: T; onToast: (msg: string) => void }) {
   const [path, setPath] = useState<string | null>(null);
   const [result, setResult] = useState<PdfConvertResult | null>(null);
   const [applyBalaram, setApplyBalaram] = useState(true);

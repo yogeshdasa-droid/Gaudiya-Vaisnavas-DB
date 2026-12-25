@@ -262,6 +262,12 @@ fn lila(name: &str) -> Option<&'static str> {
     if l.contains("adi") { Some("Ādi") } else if l.contains("madhya") { Some("Madhya") } else if l.contains("antya") { Some("Antya") } else { None }
 }
 
+/// The part of the Bhakti-rasāmṛta-sindhu, that is called by its side of the ocean.
+fn vibhaga(name: &str) -> Option<u32> {
+    let l = letters(name);
+    [("purva", 1), ("daksina", 2), ("pascima", 3), ("uttara", 4)].into_iter().find(|(w, _)| l.contains(&format!("{w}vibhag"))).map(|(_, n)| n)
+}
+
 /// Words that have a number after them and are no work.
 const NO_WORK: &[&str] = &[
     "chapter", "text", "texts", "verse", "verses", "page", "part", "volume", "vol", "canto", "lecture", "class", "note", "section", "capitulo", "verso", "texto", "pagina",
@@ -295,6 +301,8 @@ pub fn read(raw: &str) -> Option<Cite> {
             }
             "SB" if parts != 3 => return None,
             "BG" if parts != 2 => return None,
+            // «Bhakti-rasāmṛta-sindhu: Pūrva-vibhāga, 2.234»
+            "BRS" if parts == 2 && vibhaga(first).is_some() => Cite { work: work.to_string(), nums: format!("{}.{nums}", vibhaga(first)?) },
             // (it has four parts, and each one its chapters: «80.57» is a page of some book)
             "BRS" if parts < 3 || chapter > 4 => Cite { work: work.to_string(), nums: String::new() },
             "Manaḥ-śikṣā" if chapter > 12 => return None,
@@ -402,6 +410,8 @@ mod tests {
             ("Śrī Vraja-vilāsa-stava 5", "Vraja-vilāsa-stava 5"),
             ("Padma Purāṇa", "Padma Purāṇa"),
             ("Bhakti-rasāmṛta-sindhu 80.57", "BRS"),
+            ("Śrī Bhakti-rasāmṛta-sindhu: Pūrva-vibhāga, 2.234", "BRS 1.2.234"),
+            ("Bhakti-rasāmṛta-sindhu, Dakṣiṇa-vibhāga 1.41", "BRS 2.1.41"),
         ] {
             assert_eq!(shown(raw).as_deref(), Some(want), "{raw}");
         }

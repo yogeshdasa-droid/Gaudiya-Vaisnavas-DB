@@ -637,6 +637,9 @@ export const api = {
   openOriginal: (docId: number) => invoke<void>("open_original", { docId }),
   /** the PDF on the PC a text came from (its Calibre book), if it is there */
   docSourcePdf: (id: number) => invoke<string | null>("doc_source_pdf", { id }),
+  /** the EPUB made of a book, to be read outside the app (same: the text of the app is the one of the EPUB) */
+  docEpub: (id: number) => invoke<{ path: string; same: boolean } | null>("doc_epub", { id }),
+  openEpub: (id: number) => invoke<void>("open_epub", { id }),
   /** a file shown selected in the Windows Explorer */
   revealFile: (path: string) => invoke<void>("reveal_file", { path }),
   /** where the Whisper Library of Calibre is (the PDFs of the books loaded from it) */
@@ -741,6 +744,13 @@ export const api = {
 
   /** Convert a PDF file to text with optional Balaram→IAST encoding */
   convertPdf: (path: string, applyBalaram: boolean, force = false) => invoke<PdfConvertResult>("convert_pdf", { path, applyBalaram, force }),
+  /** is the good converter on this PC? (the workshop of books) */
+  convertReady: () => invoke<boolean>("convert_ready"),
+  /** reads a PDF with it, whatever it is made of; the event «convert-book» says how it goes. Stopped: the error is empty */
+  convertBook: (path: string) => invoke<Converted>("convert_book", { path }),
+  convertStop: () => invoke<void>("convert_stop"),
+  /** puts in the library the book that was read, and makes its EPUB */
+  convertAdd: (key: string, title: string, author: string) => invoke<{ id: number; epub: string | null; failed: string | null }>("convert_add", { key, title, author }),
   /** Write a UTF-8 text file to disk */
   writeTextFile: (path: string, text: string) => invoke<void>("write_text_file", { path, text }),
   /** Add a whole book (title + sections) to the library; replaces if same source */
@@ -756,6 +766,21 @@ export interface PdfConvertResult {
   text: string;
   pages: number;
   is_balaram: boolean;
+}
+
+/** A PDF that was read, before it goes into the library. */
+export interface Converted {
+  key: string;
+  /** its letters were good; it had letters of its own; or they were photos of the pages */
+  kind: "listo" | "letras" | "foto";
+  pages: number;
+  title: string;
+  author: string;
+  /** the part of its words that are known, 0–1 */
+  quality: number;
+  verses: number;
+  parts: number;
+  preview: string;
 }
 
 export interface BookSection {

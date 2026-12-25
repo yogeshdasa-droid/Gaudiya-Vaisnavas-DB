@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **25-12-2026** (versión **0.28.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **25-12-2026** (versión **0.29.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -154,7 +154,8 @@ src-tauri/src/                       (Rust: datos y lógica)
   verse_cites.rs  las referencias, escritas o tecleadas de cualquier manera («Bhag. 10.14.8», «cb madhya 28.200») → una sola
   verse_tidy.rs   lo que parece un verso y no lo es (índices, palabra por palabra suelta, frases en español) y las traducciones, limpias
   readers.rs  conexiones que solo leen, varias a la vez (`state.read`); la que escribe es `state.db()`
-  library.rs  la Library de una ficha (carpeta del PC), los PDF de Calibre y los archivos por trozos
+  library.rs  la Library de una ficha (carpeta del PC), los PDF de Calibre, el EPUB de cada libro y los archivos por trozos
+  convert.rs  el Convertor PDF: arranca `scripts/datos/taller/uno.mjs`, cuenta cómo va y lo para; el libro hecho entra en la Biblioteca
   places.rs   tīrthas: datos, personas, fotos y textos
   overview.rs, chronicle.rs, check.rs   Panorama; cronologías (Digdarśanī); «Comprobar los datos»
   fill.rs, ai.rs   propuestas para rellenar fichas, también con un modelo de Ollama
@@ -235,6 +236,7 @@ src/                                 (React: la interfaz)
   phrase.ts, find.ts, pdfFind.ts   encontrar una frase por sus letras (sin signos, con una errata) en un texto o en un PDF
   devanagari.ts, synonyms.ts       la transliteración → devanāgarī; la palabra por palabra, en parejas
   verseRefs.ts      referencias de versos escritas de cualquier manera; resultTabs.ts, las pestañas de los resultados (con pruebas)
+  bookView.ts       ¿un libro se abre en su texto o en su PDF?; convertJobs.ts, la cola del Convertor PDF (con pruebas)
   update.ts         ¿hay versión nueva en GitHub? (una vez al día; aviso en la barra de estado)
 ```
 
@@ -263,8 +265,8 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Etiquetas fijas** que cambian cómo se comporta algo (constantes en `api.ts`): «Homónimos», «Poetas», «Deidades»,
   «Bhāgavata-maṇḍala» y «Favoritas» en las fichas, y `original` en los textos (uno que
   se abre siempre en su PDF).
-- **Lector**: los libros que tienen PDF se abren en su **PDF** (`bookView`; Whisper, 25-12-2026: «se ve mejor como pdf»), y el botón del libro
-  cambia al texto por páginas y se recuerda (los de Calibre están en el PC y no en la base de datos: `bio://…/src/<id>`); «¿Dónde está este libro?». Bloque de verso:
+- **Lector**: un libro se abre en su **texto** si es bueno, y si no en su **PDF** (`bookView.ts`, §7 «0.29.0»); el ojo
+  cambia de uno a otro y se recuerda en cada libro; el botón EPUB lo abre fuera (los de Calibre están en el PC y no en la base de datos: `bio://…/src/<id>`); «¿Dónde está este libro?». Bloque de verso:
   `::: verse REF … :::`.
 - **Mapa del Panorama, qué lugar es cada punto** (`places.ts`): primero el lugar guardado que se llama igual que el punto (`placeCalled`), después por
   sus otros nombres. La zona entre paréntesis, «Brahma-kuṇḍa (Vṛndāvana)», no es otro nombre (`WHERE`). Pruebas: `places.test.ts`.
@@ -275,7 +277,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Búsqueda**: por palabras (FTS5, sin diacríticos), por significado (Ollama) y de versos (índice de toda la biblioteca,
   derivado, que se rehace solo).
 - **Versos, la base de versos** (`verse_index.rs`; Whisper, 25-12-2026: «como el Vedabase»): `gather()` lee la biblioteca sin parar a nadie y
-  `write()` guarda; unos 35 segundos. 75.250 versos: los de «Versos» (`sure` 2), los de un libro que los numera (1: el Caitanya-bhāgavata, el
+  `write()` guarda; unos 35 segundos. 77.478 versos: los de «Versos» (`sure` 2), los de un libro que los numera (1: el Caitanya-bhāgavata, el
   Bhakti-rasāmṛta-sindhu y las obras de `verse_works.rs`) y los que están en los demás libros (0: Ślokāmṛta, Gauḍīya Gīti-guccha, Arcana-dīpikā…).
   - **Se prepara sola** unos segundos después de abrir la app, si no la hay o se hizo de otra manera (`prepareVerses`, `usePreparing` en
     `useVerses.ts`). Mientras tanto nada falla: `ready()` da 0 y cada función contesta «nada», los resultados avisan, y al acabar se busca otra vez.
@@ -462,12 +464,28 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
+### 0.29.0 (25-12-2026), los libros en su texto, EPUB, Convertor PDF y el taller de libros
+- **Govinda-līlāmṛta** (#6623): su PDF, descifrado letra por letra (número de glifo → letra), y puesto en la biblioteca de Whisper. El lector (`verse_works.rs`, `How::Bars`) admite
+  versos muy cortos en su recuadro y no toma el número del colofón por uno de verso. 2.487 versos con su traducción; falta el 14.15, que el libro impreso no trae.
+  `MADE` 6: la base de versos se rehace sola con esta versión. 149 pruebas de Rust + 11 «ignored», 173 de la interfaz.
+- **EPUB** y **taller**: `scripts/datos/taller/LEEME.md`. La app es la matriz; los EPUB, copias para leer fuera; los PDF no se tocan (Calibre).
+- **Los libros se abren en su texto** si es bueno (`bookView.ts`: `opensIn`; bueno = marcado «original» o con `app:true` en `EPUB\indice.jsonl`); si no, en su PDF. El ojo lo
+  cambia y cada libro recuerda cómo se dejó (`bio.bookViews`). Botón **EPUB** (`doc_epub`, `open_epub`): lo abre con el programa que tenga Windows; si es Calibre, con su
+  visor (`ebook-viewer.exe`), porque Calibre a secas mete el archivo en su biblioteca. En la app de pruebas, `BIO_EPUB` dice otra carpeta de EPUB.
+- **Convertor PDF** (Ajustes): se arrastran uno o varios PDF; `convertJobs.ts` los lleva en cola, `convert.rs` arranca `taller/uno.mjs` y enseña cómo va; se ve el resultado, se
+  corrige título y autor, y «Añadir» lo mete en la Biblioteca (`put_book`, con el PDF por fuente) y hace su EPUB. Al cerrar la app, se para solo.
+- **Libros con letra propia**: 28 de los 93 de la clase `letras` ya estaban como el libro impreso; los otros 65, y 44 más que tenían letras de verdad, descifrados con `descifra.mjs`.
+  Puestos en la biblioteca de Whisper, con su «sí»: 105 libros (copia «antes de textos descifrados»). Se quedan como estaban #5939 (El Pináculo: su letra no viene en el PDF), #6489 (un mapa) y
+  #6758. A 13 impresos sin signos (Sandarbhas, Caitanya-śikṣāmṛta…) se les han puesto los que ya tenía la app (`signos.mjs`).
+  «Bhakti-rasāmṛta-sindhu: Pūrva-vibhāga, 2.234» se entiende como 1.2.234 (`vibhaga` en `verse_cites.rs`).
+- Lo que sigue: (1) cuando el taller acabe un libro, su texto está en `textos/<ficha>.json`: con copia de seguridad y su «sí», `ocr/pdfjs/cargar-uno.mjs`; (2) que
+  «Biblioteca» abra los EPUB; (3) después, si Whisper quiere, en las carpetas de autores cambiar los PDF por EPUB: 426 de 428 son el mismo archivo que en Whisper Library (enlaces duros), no se gana espacio.
+
 ### 0.28.0 (25-12-2026), las demás obras que numeran sus versos
 - Cómo va: §5 (Versos). Archivo nuevo: `verse_works.rs`. La base de versos se rehace sola al arrancar (`MADE` 5). 144 pruebas de Rust + 11 «ignored», 165 de la interfaz.
 - No pueden entrar, porque su libro solo trae la traducción: Gopāla-campū (#4330, #4331, #6490, #6491), Vṛndāvana-mahimāmṛta (#7001), Kṛṣṇa-bhāvanāmṛta (#6246,
   #6762), Caitanya-candrāmṛta (#6228), Saṅgīta-mādhava (#6734), Mādhava-mahotsava (#6372), Kṛṣṇāhnika-kaumudī (#6750, #6371) y otra Ujjvala-nīlamaṇi (#6070).
-- Ujjvala-nīlamaṇi #6499: escaneo a dos columnas, sin signos y lleno de erratas. Govinda-līlāmṛta #6623: el texto salió con las letras cambiadas; habría que volver
-  a leer su PDF.
+- Ujjvala-nīlamaṇi #6499: escaneo a dos columnas, sin signos y lleno de erratas. El taller lo está leyendo de nuevo de sus imágenes.
 - Idea para seguir: Bṛhad-bhāgavatāmṛta (#6998, #6999, #6658, #6659), Vidagdha-mādhava (#6071), Lalita-mādhava (#6947), Harināma-cintāmaṇi (#6447), Kṛṣṇa-karṇāmṛta
   (#6874), Mathurā-māhātmya (#6080), Laghu-bhāgavatāmṛta (#6477), Padyāvalī (#5880), Gīta-govinda (#5872), Gītāvalī (#6990), Śaraṇāgati (#6905),
   Nārada-pañcarātra (#6736, #6737), Nārada-bhakti-sūtra (#6652), Kṛṣṇa-līlā-stava (#6412, sin números).
