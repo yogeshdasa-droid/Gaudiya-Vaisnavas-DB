@@ -19,6 +19,11 @@ const WHERE = new Set(
 /** The keys of a place: its name, its other spellings and what is in brackets
  *  or after a slash ("Kālnā (Ambikā)", "Navadvīpa / Māyāpur"). */
 export function placeKeys(p: { name: string; aka: string }): string[] {
+  return keysOf.get(p) ?? keysOf.set(p, readKeys(p)).get(p)!;
+}
+/** (once for each place: every record is compared with all of them) */
+const keysOf = new WeakMap<object, string[]>();
+function readKeys(p: { name: string; aka: string }): string[] {
   const all = `${p.name},${p.aka}`;
   const inside = Array.from(all.matchAll(/\(([^)]*)\)/g), (m) => m[1].split(/[,/]/)).flat();
   const parts = [p.name, ...p.aka.split(","), ...all.replace(/\([^)]*\)/g, " ").split(/[,/]/), ...inside.filter((s) => !WHERE.has(placeKey(s)))];

@@ -22,6 +22,7 @@ fn is_stopword(t: &str) -> bool {
     STOPWORDS.contains(&t)
 }
 
+#[derive(Clone)]
 struct Clause {
     tokens: Vec<String>,
     prefix: bool,
@@ -31,11 +32,25 @@ pub struct Parsed {
     /// FTS5 MATCH expression, `None` when there is nothing positive to search.
     pub fts: Option<String>,
     pub terms: Vec<Term>,
+    /// the words one after the other, when they are three or more (a verse, a mantra, a sentence): the texts that have
+    /// them so go first
+    phrase: Option<(String, Vec<Term>)>,
+}
+
+/// What is typed, read: groups of OR-ed clauses, all of them needed; and what must not be there.
+#[derive(Default)]
+struct Query {
+    groups: Vec<Vec<Clause>>,
+    negs: Vec<Clause>,
+}
+
+pub fn parse_query(q: &str, prefix_all: bool) -> Parsed {
+    read_query(q, prefix_all).parsed()
 }
 
 /// User syntax: words (all required), "exact phrase", word* (prefix),
 /// -word / -"phrase" (exclude), OR between alternatives.
-pub fn parse_query(q: &str, prefix_all: bool) -> Parsed {
+fn read_query(q: &str, prefix_all: bool) -> Query {
     // Typographic / Spanish quotes (pasted from Word, the web, Obsidian…) are
     // phrase quotes too.
     let chars: Vec<char> = q
@@ -100,33 +115,121 @@ pub fn parse_query(q: &str, prefix_all: bool) -> Parsed {
             groups.push(vec![clause]);
         }
     }
+    Query { groups, negs }
+}
 
-    let render = |c: &Clause| format!("\"{}\"{}", c.tokens.join(" "), if c.prefix { "*" } else { "" });
-    // A quoted phrase stays one term so it is highlighted only where its
-    // words are together, exactly like the FTS phrase query matches.
-    let mut terms: Vec<Term> = groups
-        .iter()
-        .flatten()
-        .map(|c| Term { words: c.tokens.clone(), prefix: c.prefix })
-        .collect();
-    // Words like "of" / "de" still have to match, but highlighting them
-    // everywhere is noise when the query has meaningful words too.
-    let noise = |t: &Term| t.words.len() == 1 && !t.prefix && is_stopword(&t.words[0]);
-    if terms.iter().any(|t| !noise(t)) {
-        terms.retain(|t| !noise(t));
+fn render(c: &Clause) -> String {
+    format!("\"{}\"{}", c.tokens.join(" "), if c.prefix { "*" } else { "" })
+}
+
+impl Query {
+    fn parsed(&self) -> Parsed {
+        let Query { groups, negs } = self;
+        // A quoted phrase stays one term so it is highlighted only where its
+        // words are together, exactly like the FTS phrase query matches.
+        let mut terms: Vec<Term> = groups
+            .iter()
+            .flatten()
+            .map(|c| Term { words: c.tokens.clone(), prefix: c.prefix })
+            .collect();
+        // Words like "of" / "de" still have to match, but highlighting them
+        // everywhere is noise when the query has meaningful words too.
+        let noise = |t: &Term| t.words.len() == 1 && !t.prefix && is_stopword(&t.words[0]);
+        if terms.iter().any(|t| !noise(t)) {
+            terms.retain(|t| !noise(t));
+        }
+        if groups.is_empty() {
+            return Parsed { fts: None, terms, phrase: None };
+        }
+        let mut expr = groups
+            .iter()
+            .map(|g| format!("({})", g.iter().map(render).collect::<Vec<_>>().join(" OR ")))
+            .collect::<Vec<_>>()
+            .join(" AND ");
+        if !negs.is_empty() {
+            expr = format!("({expr}) NOT ({})", negs.iter().map(render).collect::<Vec<_>>().join(" OR "));
+        }
+        Parsed { fts: Some(expr), terms, phrase: self.phrase() }
     }
-    if groups.is_empty() {
-        return Parsed { fts: None, terms };
+
+    /// The words of the query as one phrase (as several, when some word has another way of writing it).
+    fn phrase(&self) -> Option<(String, Vec<Term>)> {
+        if self.groups.len() < 3 || self.groups.iter().any(|g| g.iter().any(|c| c.tokens.len() > 1)) {
+            return None;
+        }
+        let mut all: Vec<Clause> = vec![Clause { tokens: vec![], prefix: false }];
+        for g in &self.groups {
+            all = all.iter().flat_map(|p| g.iter().map(|c| Clause { tokens: [p.tokens.clone(), c.tokens.clone()].concat(), prefix: c.prefix })).take(16).collect();
+        }
+        let terms = all.iter().map(|c| Term { words: c.tokens.clone(), prefix: c.prefix }).collect();
+        Some((all.iter().map(render).collect::<Vec<_>>().join(" OR "), terms))
     }
-    let mut expr = groups
-        .iter()
-        .map(|g| format!("({})", g.iter().map(render).collect::<Vec<_>>().join(" OR ")))
-        .collect::<Vec<_>>()
-        .join(" AND ");
-    if !negs.is_empty() {
-        expr = format!("({expr}) NOT ({})", negs.iter().map(render).collect::<Vec<_>>().join(" OR "));
+
+    /// The same query with the words of the library that differ in a letter («guruve» → also «gurave»), and which they are.
+    fn with_near(&self, conn: &Connection) -> rusqlite::Result<(Query, Vec<String>)> {
+        let mut said = vec![];
+        let mut groups = self.groups.clone();
+        for g in &mut groups {
+            if let [Clause { tokens, prefix }] = g.as_slice() {
+                if let [word] = tokens.as_slice() {
+                    let near = near_words(conn, word)?;
+                    let prefix = *prefix;
+                    said.extend(near.iter().cloned());
+                    g.extend(near.into_iter().map(|w| Clause { tokens: vec![w], prefix }));
+                }
+            }
+        }
+        Ok((Query { groups, negs: self.negs.clone() }, said))
     }
-    Parsed { fts: Some(expr), terms }
+}
+
+/// The words of the library (as the search has them): a table of FTS5 that takes no room. The connections that only read
+/// have it from when they are opened (readers.rs).
+pub const WORDS: &str = "CREATE VIRTUAL TABLE IF NOT EXISTS temp.library_words USING fts5vocab(main, sections_fts, row)";
+
+/// Words with a letter changed, missing or too many (two in the long ones) that many more texts have: the same beginning,
+/// at most three.
+fn near_words(conn: &Connection, word: &str) -> rusqlite::Result<Vec<String>> {
+    let n = word.chars().count();
+    if n < 5 || !word.is_ascii() || is_stopword(word) {
+        return Ok(vec![]);
+    }
+    if !conn.query_row("SELECT count(*) > 0 FROM temp.sqlite_master WHERE name = 'library_words'", [], |r| r.get::<_, bool>(0))? {
+        conn.execute_batch(WORDS)?;
+    }
+    let most = if n >= 9 { 2 } else { 1 };
+    let mut st = conn.prepare_cached("SELECT term, doc FROM temp.library_words WHERE term >= ?1 AND term < ?2")?;
+    let mut rows = st.query([&word[..2], &format!("{}\u{7f}", &word[..2])])?;
+    let mut own = 0i64;
+    let mut found: Vec<(usize, i64, String)> = vec![];
+    while let Some(r) = rows.next()? {
+        let term = r.get_ref(0)?.as_str().unwrap_or("");
+        if term == word {
+            own = r.get(1)?;
+        } else if term.len().abs_diff(n) <= most {
+            let wrong = distance(word.as_bytes(), term.as_bytes());
+            if wrong <= most {
+                found.push((wrong, r.get(1)?, term.to_string()));
+            }
+        }
+    }
+    found.retain(|f| f.1 >= 3 && f.1 > own * 4);
+    found.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+    Ok(found.into_iter().take(3).map(|f| f.2).collect())
+}
+
+/// How many letters have to be changed, taken away or put for one word to be the other.
+fn distance(a: &[u8], b: &[u8]) -> usize {
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut diag = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let k = (diag + usize::from(x != y)).min(row[j] + 1).min(row[j + 1] + 1);
+            diag = std::mem::replace(&mut row[j + 1], k);
+        }
+    }
+    row[b.len()]
 }
 // ---------------------------------------------------------------- search
 
@@ -207,6 +310,8 @@ pub struct SearchResult {
     pub persons: Vec<PersonHit>,
     pub facets: Vec<Facet>,
     pub terms: Vec<Term>,
+    /// words of the library that were looked for too, because what was typed is almost nowhere («guruve» → «gurave»)
+    pub also: Vec<String>,
     pub millis: u128,
     pub error: Option<String>,
 }
@@ -262,14 +367,15 @@ fn filters(p: &SearchParams, with_collections: bool) -> Filters {
     Filters { sql, args }
 }
 
-fn order_by(sort: &str, rank: &str) -> String {
+/// `first`: the texts that go before the others (those with the words one after the other)
+fn order_by(sort: &str, rank: &str, first: &str) -> String {
     match sort {
         "title" => "d.title COLLATE NOCASE, s.ordinal".into(),
         "person" => "p.name IS NULL, p.name COLLATE NOCASE, d.title COLLATE NOCASE, s.ordinal".into(),
         "path" => "d.dir COLLATE NOCASE, d.title COLLATE NOCASE, s.ordinal".into(),
         // the Guru Paramparā first: the focus of the library; then the texts of the other
         // records, and last the books that are no one's (Whisper, 05-11-2026: «las fichas primero»)
-        _ => format!("{IN_TREE} DESC, d.person_id IS NULL, {rank}, d.id, s.ordinal"),
+        _ => format!("{first}{IN_TREE} DESC, d.person_id IS NULL, {rank}, d.id, s.ordinal"),
     }
 }
 
@@ -279,9 +385,28 @@ const HIT_COLS: &str =
     "s.id, s.doc_id, s.ordinal, d.sections, s.heading, d.title, d.collection, d.dir, d.person_id, p.name,
      COALESCE(d.person_id IN (SELECT person_id FROM person_tree), 0)";
 
+/// With fewer texts than this, words that differ in a letter are looked for too.
+const FEW: i64 = 4;
+
 pub fn search(conn: &Connection, p: &SearchParams) -> rusqlite::Result<SearchResult> {
     let started = std::time::Instant::now();
-    let parsed = parse_query(&p.query, p.prefix);
+    let query = read_query(&p.query, p.prefix);
+    let mut out = run(conn, p, query.parsed())?;
+    if out.total < FEW && out.error.is_none() && !query.groups.is_empty() {
+        let (wider, also) = query.with_near(conn)?;
+        if !also.is_empty() {
+            let more = run(conn, p, wider.parsed())?;
+            if more.total > out.total {
+                out = SearchResult { also, persons: out.persons, ..more };
+            }
+        }
+    }
+    out.millis = started.elapsed().as_millis();
+    Ok(out)
+}
+
+fn run(conn: &Connection, p: &SearchParams, parsed: Parsed) -> rusqlite::Result<SearchResult> {
+    let started = std::time::Instant::now();
     let limit = p.limit.unwrap_or(50).clamp(1, 500);
     let fl = filters(p, true);
     let ff = filters(p, false);
@@ -335,6 +460,7 @@ pub fn search(conn: &Connection, p: &SearchParams) -> rusqlite::Result<SearchRes
                 hits: vec![],
                 persons: vec![],
                 facets: vec![],
+                also: vec![],
                 terms: parsed.terms,
                 millis: started.elapsed().as_millis(),
                 error: Some(e.to_string()),
@@ -349,15 +475,17 @@ pub fn search(conn: &Connection, p: &SearchParams) -> rusqlite::Result<SearchRes
         .sum();
 
     let sort = if parsed.fts.is_none() && p.sort == "relevance" { "path" } else { p.sort.as_str() };
+    let together = parsed.phrase.as_ref().filter(|_| !p.titles_only && sort != "title" && sort != "person");
+    let first = if together.is_some() { "s.id IN (SELECT rowid FROM sections_fts WHERE sections_fts MATCH ?) DESC, " } else { "" };
     let sql = format!(
         "SELECT {HIT_COLS} FROM {from}{} ORDER BY {} LIMIT {limit} OFFSET {}",
         fl.sql,
-        order_by(sort, rank),
+        order_by(sort, rank, first),
         p.offset.max(0)
     );
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt
-        .query_map(params_from_iter(with_match(&fl.args)), |r| {
+        .query_map(params_from_iter(with_match(&fl.args).into_iter().chain(together.map(|t| Value::Text(t.0.clone())))), |r| {
             Ok(Hit {
                 section_id: r.get(0)?,
                 doc_id: r.get(1)?,
@@ -377,13 +505,14 @@ pub fn search(conn: &Connection, p: &SearchParams) -> rusqlite::Result<SearchRes
         .collect::<Result<Vec<_>, _>>()?;
 
     // Snippets: section text is fetched only for the visible page.
+    let shown: Vec<Term> = parsed.terms.iter().cloned().chain(parsed.phrase.iter().flat_map(|x| x.1.clone())).collect();
     let mut text_stmt = conn.prepare_cached("SELECT text FROM sections WHERE id = ?1")?;
     let hits = rows
         .into_iter()
         .map(|mut h| {
             let t: String = text_stmt.query_row([h.section_id], |r| r.get(0)).unwrap_or_default();
             let words = if parsed.fts.is_some() && !p.titles_only { 42 } else { 30 };
-            let (snip, n) = text::snippet(&t, &parsed.terms, words);
+            let (snip, n) = text::snippet(&t, &shown, words);
             h.snippet = snip;
             h.hits = n;
             h
@@ -435,6 +564,7 @@ pub fn search(conn: &Connection, p: &SearchParams) -> rusqlite::Result<SearchRes
         hits,
         persons,
         facets,
+        also: vec![],
         terms: parsed.terms,
         millis: started.elapsed().as_millis(),
         error: None,
@@ -574,6 +704,20 @@ pub fn get_toc(conn: &Connection, doc_id: i64) -> rusqlite::Result<Vec<TocEntry>
     let mut st = conn.prepare("SELECT ordinal, heading, octet_length(text) FROM sections WHERE doc_id = ?1 ORDER BY ordinal")?;
     let rows = st.query_map([doc_id], |r| Ok(TocEntry { ordinal: r.get(0)?, heading: r.get(1)?, size: r.get(2)? }))?;
     rows.collect()
+}
+
+/// The headings of several texts in one go: text, part, heading (the books of verses, the Anthology: a hundred texts that
+/// were asked for one by one when the app started).
+pub fn get_headings(conn: &Connection, docs: &[i64]) -> rusqlite::Result<Vec<(i64, i64, String)>> {
+    let mut st = conn.prepare("SELECT ordinal, heading FROM sections WHERE doc_id = ?1 AND heading IS NOT NULL ORDER BY ordinal")?;
+    let mut out = vec![];
+    for doc in docs {
+        let mut rows = st.query([doc])?;
+        while let Some(r) = rows.next()? {
+            out.push((*doc, r.get(0)?, r.get(1)?));
+        }
+    }
+    Ok(out)
 }
 
 #[derive(Serialize)]
@@ -1011,6 +1155,39 @@ mod tests {
         .unwrap();
         let order: Vec<i64> = r.hits.iter().map(|h| h.doc_id).collect();
         assert_eq!(order, vec![text, book]);
+    }
+
+    /// «idam acamaniyam aim guruve namah» (Whisper, 25-12-2026): a letter wrong, and the texts with the words one after the
+    /// other before those that only have them all.
+    #[test]
+    fn a_letter_wrong_and_the_phrase_first() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        for (title, text) in [
+            ("Loose", "namaḥ aiṁ, and gurave; idam. Later: ācamanīyam. idam idam ācamanīyam ācamanīyam gurave gurave aiṁ aiṁ namaḥ namaḥ."),
+            ("Arcana", "Offer water: idam ācamanīyam aiṁ gurave namaḥ, and the rest of the articles of worship, one after another, in their order."),
+            ("Third", "To the guru: gurave namaḥ."),
+        ] {
+            let d = crate::store::create_doc(&mut conn, None, title, "Libros").unwrap();
+            crate::store::save_section(&mut conn, d, 0, text).unwrap();
+        }
+        let ask = |q: &str| {
+            let p: SearchParams = serde_json::from_value(serde_json::json!({ "query": q })).unwrap();
+            let r = search(&conn, &p).unwrap();
+            (r.hits.iter().map(|h| h.title.clone()).collect::<Vec<_>>(), r.also, r.hits.first().map(|h| h.snippet.clone()).unwrap_or_default())
+        };
+        let (titles, also, snippet) = ask("idam acamaniyam aim gurave namah");
+        assert_eq!((titles, also.is_empty()), (vec!["Arcana".to_string(), "Loose".into()], true));
+        assert!(snippet.contains("<mark>idam ācamanīyam aiṁ gurave namaḥ</mark>"), "{snippet}");
+        let (titles, also, _) = ask("idam acamaniyam aim guruve namah");
+        assert_eq!((titles, also), (vec!["Arcana".to_string(), "Loose".into()], vec!["gurave".to_string()]));
+        assert!(ask("idam svaha guruve").0.is_empty());
+    }
+
+    #[test]
+    fn letters_apart() {
+        let d = |a: &str, b: &str| distance(a.as_bytes(), b.as_bytes());
+        assert_eq!((d("guruve", "gurave"), d("guruve", "guruve"), d("gurve", "gurave"), d("gurave", "gurvva")), (1, 0, 1, 2));
     }
 
     #[test]

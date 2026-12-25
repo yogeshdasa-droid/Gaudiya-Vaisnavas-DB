@@ -1,0 +1,32 @@
+[
+ {
+  "id": 165,
+  "name": "Cakleśvara (Cakra-tīrtha)",
+  "set": {
+   "name": {
+    "from": "Cakleśvara (Cakra-tīrtha)",
+    "to": "Cakleśvara"
+   },
+   "aka": {
+    "from": "Cakresvara Mahadeva, Cakalesvara, Cakra-tirtha (Govardhana)",
+    "to": "Cakresvara Mahadeva, Cakalesvara, Cakra-tīrtha of Govardhana"
+   }
+  },
+  "people": []
+ },
+ {
+  "id": 197,
+  "name": "Chatravana (Chātā)",
+  "set": {
+   "name": {
+    "from": "Chatravana (Chātā)",
+    "to": "Chatravana"
+   },
+   "aka": {
+    "from": "Chatravana, Chata, Chhata",
+    "to": "Chātā town, Chhata town"
+   }
+  },
+  "people": []
+ }
+]

@@ -382,7 +382,7 @@ interface MapPlace {
   name: string;
   lat: number;
   lon: number;
-  /** PLACES' ways of writing it (folded, found anywhere in the text) */
+  /** PLACES' ways of writing it (found anywhere in the text) */
   keys: string[];
   /** a saved place's keys (whole words: places.ts) */
   placeKeys: string[];
@@ -393,10 +393,12 @@ interface MapPlace {
   district?: boolean;
 }
 
-const inText = (keys: string[], text: string) => {
-  const f = ` ${foldName(text)} `;
-  return keys.some((k) => f.includes(foldName(k)));
-};
+/** the ways of writing of PLACES, folded once: they are compared with the «Place» of every record */
+const foldedKeys = new Map<string, string>();
+const foldKey = (k: string) => foldedKeys.get(k) ?? foldedKeys.set(k, foldName(k)).get(k)!;
+/** `folded`: the text already folded, between spaces */
+const inText = (keys: string[], folded: string) => keys.some((k) => folded.includes(foldKey(k)));
+const folded = (text: string) => ` ${foldName(text)} `;
 
 function mapPlaces(places: Place[]): MapPlace[] {
   const out: MapPlace[] = PLACES.map(([name, lat, lon, keys]) => ({ name, lat, lon, keys, placeKeys: [], placeId: null, people: new Set() }));
@@ -413,7 +415,8 @@ function mapPlaces(places: Place[]): MapPlace[] {
   for (const pl of free) {
     const mine = put(pl);
     // only by the point's main spelling: «Godrumadvīpa» must not take «Navadvīpa / Māyāpur»
-    const same = out.find((m) => m.placeId === null && inText(m.keys.slice(0, 1), `${pl.name}, ${pl.aka}`));
+    const names = folded(`${pl.name}, ${pl.aka}`);
+    const same = out.find((m) => m.placeId === null && inText(m.keys.slice(0, 1), names));
     if (same) Object.assign(same, mine);
     else out.push({ ...mine, keys: [] });
   }
@@ -426,10 +429,18 @@ function mapPlaces(places: Place[]): MapPlace[] {
   return out;
 }
 
+/** worked out once for each record while the places of the map are the same: the list, the size of the dots and the ages all
+ *  ask for it (25-12-2026: 1500 records against 260 places, folding the words each time, held the window for two seconds) */
+const placed = new WeakMap<MapPlace[], WeakMap<OverviewPerson, number[]>>();
 function placesOf(p: OverviewPerson, mp: MapPlace[]): number[] {
+  const known = placed.get(mp) ?? placed.set(mp, new WeakMap()).get(mp)!;
+  return known.get(p) ?? known.set(p, findPlaces(p, mp)).get(p)!;
+}
+function findPlaces(p: OverviewPerson, mp: MapPlace[]): number[] {
+  const said = p.place.trim() ? folded(p.place) : "";
   const words = textKeys(p.place);
   const out: number[] = [];
-  const named = (m: MapPlace) => m.people.has(p.id) || (p.place.trim() && (inText(m.keys, p.place) || namesPlace(words, m.placeKeys)));
+  const named = (m: MapPlace) => m.people.has(p.id) || (said && (inText(m.keys, said) || namesPlace(words, m.placeKeys)));
   mp.forEach((m, i) => {
     if (!m.district && named(m)) out.push(i);
   });
@@ -1291,7 +1302,7 @@ function PlacesMap({
   const onTile = (ok: boolean) => setTiles((c) => (ok ? { ...c, ok: c.ok + 1 } : { ...c, bad: c.bad + 1 }));
   const at = useMemo(() => {
     const by = new Map<number, OverviewPerson[]>();
-    for (const p of list) for (const i of placesOf(p, mp)) by.set(i, [...(by.get(i) ?? []), p]);
+    for (const p of list) for (const i of placesOf(p, mp)) (by.get(i) ?? by.set(i, []).get(i)!).push(p);
     // a saved place is on the map even with nobody yet (not while a line or an age is shown)
     if (list === all) mp.forEach((m, i) => m.placeId !== null && !by.has(i) && by.set(i, []));
     return by;

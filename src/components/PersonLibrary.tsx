@@ -2,7 +2,7 @@
 // the files of a folder on the PC linked to the record, by kind and sub-folder, opened inside the window — books and
 // written lectures in a viewer, videos with their player (and subtitles), audio in the bar at the bottom of the
 // window (App.tsx) — and a search only in this library's books, lectures and subtitles.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, BookOpen, FileText, Film, Folder, FolderOpen, Globe, Image as ImageIcon, Library, Link2Off, Music, Pause, Play, Plus, RotateCw, Search, X } from "lucide-react";
 import { api, EMPTY_PERSON, fileUrl, LibEntry, LibHit, libUrl, LibraryView, PersonFields } from "../api";
@@ -15,6 +15,8 @@ import { letterSize } from "../reading";
 import { PdfThumb } from "./PdfThumb";
 import { VideoThumb } from "./VideoThumb";
 import { player as audiosPlayer } from "../audioPlayer";
+
+const PdfView = lazy(() => import("./reader/PdfView").then((m) => ({ default: m.PdfView })));
 
 const NO_TERMS: never[] = [];
 
@@ -527,7 +529,14 @@ export function PersonLibrary({
               // a written lecture in Markdown (Obsidian): read like the app's texts, in the reading style chosen
               <TextFile key={e.rel} id={id} rel={e.rel} url={url} readerStyle={readerStyle} fontSize={fontSize} />
             ) : (
-              // (a page saved from the internet: only read, its programs do not run; the PDF viewer needs them)
+              /\.pdf$/i.test(e.name) ? (
+              <div className="lib-frame">
+                <Suspense fallback={null}>
+                  <PdfView key={e.rel} t={t} url={url} page={shown.at || 1} onError={(x) => onToast(String(x))} />
+                </Suspense>
+              </div>
+            ) : (
+              // (a page saved from the internet: only read, its programs do not run)
               <iframe
                 key={e.rel + (shown.at ?? "")}
                 className="lib-frame"
@@ -535,7 +544,7 @@ export function PersonLibrary({
                 title={tt.title}
                 {...(e.kind === "page" ? { sandbox: "allow-popups" } : {})}
               />
-            )
+            ))
           )}
         </div>
       </div>

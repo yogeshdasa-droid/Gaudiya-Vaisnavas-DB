@@ -68,9 +68,11 @@ impl Readers {
     fn open(&self) -> rusqlite::Result<Connection> {
         let conn = Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
         conn.busy_timeout(std::time::Duration::from_secs(30))?;
+        conn.pragma_update(None, "temp_store", "MEMORY")?;
+        // (once it only reads, not even this list of words can be asked for)
+        conn.execute_batch(crate::search::WORDS)?;
         conn.pragma_update(None, "query_only", true)?;
         conn.pragma_update(None, "cache_size", -16000)?;
-        conn.pragma_update(None, "temp_store", "MEMORY")?;
         // answers with the size it takes
         conn.query_row(&format!("PRAGMA mmap_size = {MMAP}"), [], |_| Ok(()))?;
         Ok(conn)

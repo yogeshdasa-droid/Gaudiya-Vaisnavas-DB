@@ -1,11 +1,21 @@
 // Same folding rules as src-tauri/src/fold.rs (used to highlight matches in
 // the reader). Keep both files in sync.
+import { findPhrase, lettersOf, type Place } from "./phrase";
 
 /** A word, or a quoted phrase whose words must be consecutive. */
 export interface Term {
   words: string[];
   prefix: boolean;
+  /** a verse or some words in a row, looked for by their letters (phrase.ts): with it, only that is marked… */
+  phrase?: string;
+  /** …with this many letters wrong at most */
+  wrong?: number;
 }
+/** What was typed, or a verse, to be found as it is; `one`: a letter wrong in so many. */
+export const phraseTerm = (phrase: string, one = 8): Term => {
+  const n = lettersOf(phrase).s.length;
+  return { words: [], prefix: false, phrase, wrong: n < 10 ? 0 : Math.max(1, Math.floor(n / one)) };
+};
 
 const MARKS = /\p{M}/gu;
 const WORD = /[\p{L}\p{N}\p{M}]+/gu;
@@ -88,6 +98,8 @@ let matchSeq = 0;
  */
 export function highlightDom(root: HTMLElement, terms: Term[]): void {
   if (!terms.length) return;
+  const phrase = terms.find((t) => t.phrase);
+  if (phrase) return markPhrase(root, phrase.phrase!, phrase.wrong ?? 0);
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const words: { node: Text; s: number; e: number; f: string }[] = [];
   while (walker.nextNode()) {
@@ -115,6 +127,43 @@ export function highlightDom(root: HTMLElement, terms: Term[]): void {
       k = j + 1;
     }
   }
+  wrap(perNode);
+}
+
+/** The places of a phrase in what is drawn, whatever tags it goes through. */
+export function phraseIn(root: Node, phrase: string, wrong: number, change?: (c: string) => string): { places: Place[]; nodes: Text[]; from: number[] } {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  const from: number[] = [];
+  let all = "";
+  while (walker.nextNode()) {
+    nodes.push(walker.currentNode as Text);
+    from.push(all.length);
+    all += (walker.currentNode as Text).data;
+  }
+  return { places: findPhrase(lettersOf(all, change), phrase, wrong), nodes, from };
+}
+
+function markPhrase(root: HTMLElement, phrase: string, wrong: number): void {
+  const { places, nodes, from } = phraseIn(root, phrase, wrong);
+  const perNode = new Map<Text, { s: number; e: number; id: number; start: boolean }[]>();
+  for (const p of places) {
+    const id = ++matchSeq;
+    let first = true;
+    for (let k = 0; k < nodes.length; k++) {
+      const s = Math.max(0, p.from - from[k]);
+      const e = Math.min(nodes[k].data.length, p.to - from[k]);
+      if (s >= e || !nodes[k].data.slice(s, e).trim()) continue;
+      const list = perNode.get(nodes[k]) ?? [];
+      list.push({ s, e, id, start: first });
+      perNode.set(nodes[k], list);
+      first = false;
+    }
+  }
+  wrap(perNode);
+}
+
+function wrap(perNode: Map<Text, { s: number; e: number; id: number; start: boolean }[]>): void {
   for (const [node, ranges] of perNode) {
     const text = node.data;
     const frag = document.createDocumentFragment();

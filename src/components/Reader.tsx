@@ -1,5 +1,5 @@
 // The reader: a text of the library, with what can be done with it. The text itself is drawn in reader/ReaderText.tsx.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowLeft,
@@ -29,10 +29,13 @@ import {
   X,
 } from "lucide-react";
 import { ALWAYS_ORIGINAL, api, Bookmark, DocInfo, GANODDESA, VRAJA_LILA, fileUrl, srcPdfUrl, SectionText, TocEntry, Underline } from "../api";
-import { chapterAt } from "../chapters";
+import { chapterAt, pagesOf } from "../chapters";
 import type { Term } from "../fold";
+import { toFind } from "../find";
 import { formatDate, Lang, T } from "../i18n";
-import { flows, goesOn, minutesFor, paperPage, readUpTo } from "../pages";
+import { flows, goesOn, minutesFor, paperPage, placeOfPage, readUpTo } from "../pages";
+import type { Near } from "../pdfFind";
+import { usePersisted } from "../persisted";
 import type { NameIndex } from "../personLinks";
 import { keepPlace, placeLeft, useReading } from "../reading";
 import { CollectionChip } from "./ui";
@@ -42,6 +45,8 @@ import { around, Here, ReaderText, Spot, TextHandle } from "./reader/ReaderText"
 import { Colour, Piece, SelectBar } from "./reader/SelectBar";
 import type { Line } from "./reader/SectionView";
 import { useChapters } from "./reader/useChapters";
+
+const PdfView = lazy(() => import("./reader/PdfView").then((m) => ({ default: m.PdfView })));
 
 /** "editor" shows the markdown as written (coloured signs); "kindle", the frame of the device. The letter is apart (reading.ts). */
 export type ReaderStyle = "editor" | "plain" | "kindle";
@@ -131,6 +136,11 @@ export function Reader(p: Props) {
   const [menu, setMenu] = useState(false);
   const [aa, setAa] = useState(false);
   const [view, setView] = useState<"text" | "original">("text");
+  // the books that have their PDF open as they were printed, or as text: as the last one was left (the eye button)
+  const [bookView, setBookView] = usePersisted<"pdf" | "text">("bookView", "pdf");
+  /** where the PDF opens: its page, or what is looked for in it */
+  const [pdfAt, setPdfAt] = useState<{ page?: number; find?: string; near?: Near; into?: number }>({});
+  const pdfPlace = useRef<{ page: number; of: number } | null>(null);
   // all the screen for the text (F11), and the bar on top shown when the mouse goes there
   const [full, setFull] = useState(false);
   const [peek, setPeek] = useState(false);
@@ -139,7 +149,8 @@ export function Reader(p: Props) {
   const [pcPdf, setPcPdf] = useState<string | null | undefined>(undefined);
   const text = useRef<TextHandle>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const terms = target.terms;
+  // what is marked: the phrase looked for if the text has it, and if not its words
+  const [terms, setTerms] = useState<Term[]>(target.terms);
   const count = doc?.sections ?? 0;
 
   useEffect(() => {
@@ -154,20 +165,35 @@ export function Reader(p: Props) {
       // whose PDF stays on the PC (09-12-2026: the «rotos» whose letters could not be read open on their PDF).
       // Only for those is it looked for before showing the text; for the rest, after.
       const marked = r.doc.tags.includes(ALWAYS_ORIGINAL);
-      const first = !r.doc.original && (marked || r.doc.size < 50);
+      // (the «Gaṇoddeśa» and the underlined words are of the text)
+      const asPdf = bookView === "pdf" && !target.line && r.doc.collection !== GANODDESA && r.doc.collection !== VRAJA_LILA;
+      const first = !r.doc.original && (marked || r.doc.size < 50 || asPdf);
       const srcPdf = first ? await api.docSourcePdf(r.doc.id).catch(() => null) : null;
       if (cancelled) return;
       const pdf = !!r.doc.original?.toLowerCase().endsWith(".pdf") || !!srcPdf;
-      const original = pdf && (marked || (r.doc.size < 50 && !target.terms.length));
+      const original = pdf && (marked || asPdf || (r.doc.size < 50 && !target.terms.length));
       setDoc(r.doc);
       setToc(r.toc);
       setPcPdf(first || r.doc.original ? srcPdf : undefined);
       setView(original ? "original" : "text");
       setResumed(left ? left.p : null);
+      const find = toFind(target.terms, secs, ordinal);
+      setTerms(find.terms);
+      if (original) {
+        const ord = target.terms.length ? find.ordinal : ordinal;
+        const pages = pagesOf(r.toc[ord]?.heading);
+        const typed = target.terms.find((x) => x.phrase)?.phrase ?? target.terms.map((x) => x.words.join(" ")).join(" ");
+        const frac = (c: number) => Math.min(0.999, c / Math.max(1, r.toc[ord]?.size ?? 1));
+        setPdfAt(
+          typed
+            ? { find: typed, near: pages ? { from: pages[0], to: pages[1], sure: true } : undefined, into: readUpTo(r.toc, ord, 0) }
+            : { page: left?.pg ?? paperPage(r.toc, ord, frac(left?.c ?? target.c ?? 0))?.page ?? (ord > 0 ? undefined : 1), into: readUpTo(r.toc, ord, 0) },
+        );
+      }
       setSpot(
         left
           ? { ordinal, c: left.c, secs }
-          : { ordinal, c: target.c, line: target.line, hit: target.terms.length > 0 && target.c === undefined && !target.line, secs },
+          : { ordinal: target.c === undefined && !target.line ? find.ordinal : ordinal, c: target.c, line: target.line, hit: target.terms.length > 0 && target.c === undefined && !target.line, secs },
       );
       onLoaded(r.doc);
       if (first || r.doc.original) return;
@@ -196,6 +222,24 @@ export function Reader(p: Props) {
     return first ? found : [{ title: t.rd.beginning, ord: 0, at: 0, level: 0 }, ...found];
   }, [found, toc, doc?.title, t]);
   const flowing = useMemo(() => flows(toc), [toc]);
+  // the same contents by the pages of the PDF, in the books that are kept by pages
+  const pdfContents = useMemo(() => {
+    const list = chapters.flatMap((c) => {
+      const p = paperPage(toc, c.ord, c.at);
+      return p ? [{ title: c.title, page: p.page, level: c.level }] : [];
+    });
+    return found.length > 0 && list.length === chapters.length ? list : undefined;
+  }, [chapters, toc, found.length]);
+  const onPdfPage = useCallback(
+    (page: number, of: number) => {
+      pdfPlace.current = { page, of };
+      if (!doc) return;
+      const at = placeOfPage(toc, page);
+      p.onPlace(doc.id, { ordinal: at?.ord ?? 0, c: 0 });
+      if (!target.terms.length) keepPlace(doc.id, { o: at?.ord ?? 0, c: 0, p: page / of, t: Date.now(), pg: page });
+    },
+    [doc, toc, target], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const chapter = here ? chapterAt(chapters, here.aim.ord, here.aim.frac) : 0;
   const goChapter = (i: number) => {
     const c = chapters[Math.max(0, Math.min(i, chapters.length - 1))];
@@ -321,14 +365,18 @@ export function Reader(p: Props) {
   const home = p.libraryOf?.(doc) ?? null;
   // the page of the paper book, for the books that are kept in pieces «pp. 397–400»; the PDF opens on it
   const paper = here ? paperPage(toc, here.ord, here.frac) : null;
-  const pdfPage = paper ? `#page=${paper.page}` : "";
   const editSection = () => {
     const ord = here?.aim.ord ?? spot.ordinal;
     api.getSections(doc.id, ord, ord).then(([s]) => s && p.onEdit(doc, s), (e) => onToast(String(e)));
   };
-  /** the text and its PDF: back to the text, where it was */
+  /** the text and its PDF: each one where the other was. The books that are opened after it, in the same way. */
   const toggleOriginal = () => {
-    if (here) setSpot({ ordinal: here.aim.ord, c: here.aim.c });
+    if (view === "original") {
+      const at = pdfPlace.current && placeOfPage(toc, pdfPlace.current.page);
+      if (at) setSpot({ ordinal: at.ord, frac: at.frac || undefined });
+      else if (here) setSpot({ ordinal: here.aim.ord, c: here.aim.c });
+    } else setPdfAt({ page: paper?.page ?? pdfPlace.current?.page, into: read });
+    setBookView(view === "original" ? "text" : "pdf");
     setView(view === "original" ? "text" : "original");
   };
   const minutes = minutesFor(toc.reduce((n, e) => n + e.size, 0) * (1 - read));
@@ -619,7 +667,25 @@ export function Reader(p: Props) {
       </header>
 
       {view === "original" ? (
-        <iframe className="pdf-frame" src={(pdfUrl ?? fileUrl("original", doc.id)) + pdfPage} title={doc.original ?? doc.title} />
+        <Suspense fallback={null}>
+          <PdfView
+            key={`${doc.id}:${target.nonce}`}
+            t={t}
+            url={pdfUrl ?? fileUrl("original", doc.id)}
+            page={pdfAt.page}
+            find={pdfAt.find}
+            near={pdfAt.near}
+            into={pdfAt.into}
+            contents={pdfContents}
+            onPage={onPdfPage}
+            // (a scanned book, or one whose letters cannot be read: its text has them)
+            onLost={doc.size >= 50 ? () => setView("text") : undefined}
+            onError={(e) => {
+              onToast(String(e));
+              if (doc.size >= 50) setView("text");
+            }}
+          />
+        </Suspense>
       ) : (
         <div className={`reader-stage${paged ? " paged" : ""}`} ref={stage}>
           {paged && (

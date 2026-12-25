@@ -51,25 +51,29 @@ interface Props {
 
 // the index is read once per session (77 books)
 let cache: { key: string; vols: Vol[] } | null = null;
+/** asked for once, also when two screens want it at the same time (Home does, at the start) */
+let coming: { key: string; vols: Promise<Vol[]> } | null = null;
 
 /** The Anthology's volumes with their lectures (read once; also used by «Audios» to find a recording's written lecture). */
-export async function anthologyVolumes(docs: DocListItem[]): Promise<Vol[]> {
+export function anthologyVolumes(docs: DocListItem[]): Promise<Vol[]> {
   const books = docs.filter((d) => d.dir.split("/")[0] === ANTHOLOGY);
   const key = books.map((b) => b.id).join(",");
-  if (cache?.key === key) return cache.vols;
-  const vs = await Promise.all(
-    books.map(async (b) => {
-      const { toc } = await api.getDoc(b.id);
-      const lectures = toc.flatMap((e) => {
-        const p = parseLecture(e.heading);
-        return p ? [{ docId: b.id, ordinal: e.ordinal, ...p }] : [];
-      });
-      return { id: b.id, title: b.title, vol: +(b.title.match(/Vol-(\d+)/)?.[1] ?? 0), lectures };
-    }),
-  );
-  vs.sort((a, b) => a.vol - b.vol);
-  cache = { key, vols: vs };
-  return vs;
+  if (cache?.key === key) return Promise.resolve(cache.vols);
+  if (coming?.key === key) return coming.vols;
+  const vols = api.getHeadings(books.map((b) => b.id)).then((all) => {
+    const of = new Map<number, Lec[]>(books.map((b) => [b.id, []]));
+    for (const [docId, ordinal, heading] of all) {
+      const p = parseLecture(heading);
+      if (p) of.get(docId)?.push({ docId, ordinal, ...p });
+    }
+    const vs = books.map((b) => ({ id: b.id, title: b.title, vol: +(b.title.match(/Vol-(\d+)/)?.[1] ?? 0), lectures: of.get(b.id) ?? [] }));
+    vs.sort((a, b) => a.vol - b.vol);
+    cache = { key, vols: vs };
+    return vs;
+  });
+  coming = { key, vols };
+  vols.catch(() => (coming = null));
+  return vols;
 }
 
 export function Anthology({ t, lang, docs, onOpenDoc }: Props) {

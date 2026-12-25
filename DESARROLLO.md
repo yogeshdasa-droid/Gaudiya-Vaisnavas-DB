@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **25-12-2026** (versión **0.26.1**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **25-12-2026** (versión **0.27.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -146,7 +146,10 @@ Para probar cosas que modifican datos, crear fichas de prueba (p. ej. «Zzprueba
 
 ```
 src-tauri/src/                       (Rust: datos y lógica)
-  verse_index.rs  índice de versos de toda la biblioteca (derivado)
+  verse_index.rs  la base de versos de toda la biblioteca (derivada): reunir, guardar, buscar, página de un verso, obras
+  verse_read.rs   saca los versos de un texto cualquiera, con su traducción, palabra por palabra, referencia y comentario
+  verse_books.rs  los libros que numeran sus versos (Caitanya-bhāgavata) y los significados de SB, CC, BG
+  verse_cites.rs  las referencias, escritas o tecleadas de cualquier manera («Bhag. 10.14.8», «cb madhya 28.200») → una sola
   readers.rs  conexiones que solo leen, varias a la vez (`state.read`); la que escribe es `state.db()`
   library.rs  la Library de una ficha (carpeta del PC), los PDF de Calibre y los archivos por trozos
   places.rs   tīrthas: datos, personas, fotos y textos
@@ -208,7 +211,7 @@ src/                                 (React: la interfaz)
     PersonView.tsx  la ficha: imagen, datos, textos (uno → se muestra dentro), parecidas
     Reader.tsx      lector de un texto (barra, capítulos, pie, F11) y visor del PDF original
     reader/         ReaderText (el texto por páginas o deslizando), SectionView (una parte dibujada), SelectBar (subrayar),
-                    AaMenu («Aa»), useChapters
+                    AaMenu («Aa»), useChapters, PdfView (el PDF con su buscador)
     Topbar.tsx, StatusBar.tsx, Rescue.tsx   barra de arriba, línea de abajo, y la pantalla si la base de datos no se abre
     dialogs/        los diálogos: textos, fichas, tīrthas, versiones (Dialogs.tsx solo los reúne)
     Settings.tsx    Ajustes: General (+ calendario, exportar), Copias de seguridad, Revisar,
@@ -223,9 +226,11 @@ src/                                 (React: la interfaz)
                     foto, «+12», mover y acercar, «?» y buscador
     audios/   names.ts (qué dice el nombre de un archivo), Transport (controles, barra de abajo, teclas), VideoScreen, Continue, PlayButton (la foto que se pulsa)
     Rail.tsx, Lineage.tsx, Vamsa.tsx, Panorama.tsx, PlaceView.tsx, HariKatha.tsx, Anthology.tsx, Audios.tsx,
-    Verses.tsx, PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
+    Verses.tsx (+ VersePage.tsx, la página de un verso), PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
     Home.tsx (+ Today.tsx, TodayYears.tsx: «Hoy»), Results.tsx (+ Talks.tsx, VerseCard.tsx, useVerses.ts), ContextMenu.tsx, ui.tsx
     ScreenTabs.tsx  las pestañas de las pantallas que comparten botón en la barra; recordings.ts, título y sitio de una grabación
+  phrase.ts, find.ts, pdfFind.ts   encontrar una frase por sus letras (sin signos, con una errata) en un texto o en un PDF
+  devanagari.ts, synonyms.ts       la transliteración → devanāgarī; la palabra por palabra, en parejas
   verseRefs.ts      referencias de versos escritas de cualquier manera; resultTabs.ts, las pestañas de los resultados (con pruebas)
   update.ts         ¿hay versión nueva en GitHub? (una vez al día; aviso en la barra de estado)
 ```
@@ -255,8 +260,8 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Etiquetas fijas** que cambian cómo se comporta algo (constantes en `api.ts`): «Homónimos», «Poetas», «Deidades»,
   «Bhāgavata-maṇḍala» y «Favoritas» en las fichas, y `original` en los textos (uno que
   se abre siempre en su PDF).
-- **Lector**: por páginas, con el marco «Kindle» por defecto (ver abajo); el ojo cambia entre el texto y el PDF (también los de
-  Calibre, que están en el PC y no en la base de datos: `bio://…/src/<id>`); «¿Dónde está este libro?». Bloque de verso:
+- **Lector**: los libros que tienen PDF se abren en su **PDF** (`bookView`; Whisper, 25-12-2026: «se ve mejor como pdf»), y el botón del libro
+  cambia al texto por páginas y se recuerda (los de Calibre están en el PC y no en la base de datos: `bio://…/src/<id>`); «¿Dónde está este libro?». Bloque de verso:
   `::: verse REF … :::`.
 - **Mapa del Panorama, qué lugar es cada punto** (`places.ts`): primero el lugar guardado que se llama igual que el punto (`placeCalled`), después por
   sus otros nombres. La zona entre paréntesis, «Brahma-kuṇḍa (Vṛndāvana)», no es otro nombre (`WHERE`). Pruebas: `places.test.ts`.
@@ -266,7 +271,18 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   texto. Texto / Títulos / Significado y el orden, encima; los demás filtros, en «Más».
 - **Búsqueda**: por palabras (FTS5, sin diacríticos), por significado (Ollama) y de versos (índice de toda la biblioteca,
   derivado, que se rehace solo).
-- **Versos** (`verse_index.rs`): `gather()` lee la biblioteca sin parar a nadie y `write()` guarda; en la app, unas decenas de segundos.
+- **Versos, la base de versos** (`verse_index.rs`; Whisper, 25-12-2026: «como el Vedabase»): `gather()` lee la biblioteca sin parar a nadie y
+  `write()` guarda; unos 30 segundos. 75.989 versos: los de «Versos» (`sure` 2), los de un libro que los numera (1, el Caitanya-bhāgavata)
+  y los que están en los demás libros (0: Ślokāmṛta, Gauḍīya Gīti-guccha, Arcana-dīpikā…).
+  - **Página de un verso** (`VersePage.tsx`): devanāgarī, transliteración, palabra por palabra, traducción, significado, qué dicen otros libros
+    y dónde está; ‹ › van al anterior y al siguiente. Pulsar un verso en cualquier sitio abre su página; pulsar un libro lo abre **en el verso**.
+  - El devanāgarī lo escribe `devanagari.ts` a partir de la transliteración (en bengalí no: `isSanskrit`). Todo lo demás es de los libros, con
+    el nombre del suyo debajo; nada inventado.
+  - **Obras** (`works`): cada obra, una vez, con los versos de «Versos» y los de los demás libros juntos. Las que están enteras en «Versos»
+    (`WHOLE_WORKS`) se leen por su estantería. Un verso que otro libro cita sale también en la obra de la que viene («īśvaraḥ paramaḥ kṛṣṇaḥ», CC Ādi
+    2.107, es Brahma-saṁhitā 5.1), si lo dice más de un libro (`verse_index_works`, `called`). Una referencia a cualquiera de ellas abre su verso (`verses_typed`).
+  - **Una errata no importa**: «guruve» encuentra «gurave» (`Near`, una letra de cada ocho). En la búsqueda de textos, si hay menos de 4
+    resultados se buscan también las palabras que se diferencian en una letra (`with_near`) y se dice cuáles.
   - Los versos de los **libros** se juntan solo si son el mismo (cada uno tiene al menos el 60 % del otro, en trozos de 8 letras: `same_verse`).
     Las **citas** de los textos se pegan a cada verso que contienen; si no son de ningún libro, van aparte.
   - La tarjeta (`card`) sale con el libro **de origen** (`WORKS`, `origin`), no con el que lo cita; los otros, en «también en». La traducción y la
@@ -342,6 +358,14 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Imprimir una ficha**: `styles/18-print.css`, el último. Un botón nuevo en la ficha con otra clase saldría en el papel: añadirlo a su lista.
   Para verlo sin gastar papel: `Page.printToPDF` por CDP en la app de pruebas.
 
+### El PDF y la frase que se busca (25-12-2026)
+- `reader/PdfView.tsx` (pdf.js, `web/pdf_viewer.mjs`): se abre en la página de lo que se buscaba, con la frase marcada, y tiene su propio
+  buscador (Ctrl+F, F3), capítulos, página y tamaño. Los libros en letra Balaram se leen igual (`ofBalaram`).
+- Se busca **por letras**: sin signos, sin guiones, aunque la frase pase de línea y con alguna errata (`phrase.ts`). Si el libro lo escribe de otra
+  manera, se marcan todos los sitios donde pone **lo que pone el libro**. Un verso que no está entero se busca por mitades y por líneas.
+- Un PDF escaneado o que no se puede leer: se abre el texto (`onLost`, `onError`).
+- Los resultados llevan la frase entera primero (`toMark`, `toFind`): el lector va al sitio donde está, no a la primera palabra suelta.
+
 ### Si algo va mal (24-12-2026)
 - **La base de datos no se abre**: la app se abre igual con la pantalla de rescate (`main::open_library` dice qué pasa: dañada, de una
   versión más nueva, no se pudo hacer la copia u otra cosa). «Volver a esta copia» aparta el archivo dañado, no lo borra
@@ -361,6 +385,9 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - Los trabajos largos (copias, importar, índices) abren su propia conexión, y una foto se prepara antes de `state.db()`.
 - Nada de `LIKE '%…%'` sobre `sections` entera (524 MB de texto): primero las candidatas con `sections_fts`, como en
   `chronicle.rs`.
+- **Al arrancar, pocas llamadas**: las cosas que se pedían una por libro van en una (`get_headings`: de 124 a 44 llamadas; Versos, de 35 a 2).
+- **Comparar cada persona con cada lugar** se hace con los nombres ya plegados y agrupados por su primera palabra (`places.ts`): Tīrthas pasó de
+  2,4 s parada a 0,11 s, y el Panorama de 1,8 s a 0,1 s, con la misma lista.
 - Las fotos de más de 1,5 MB se guardan reducidas (`store::fit_photo`).
 - **Un número no se usa dos veces** (`store::new_id`, metas `last:persons` y `last:docs`): las notas, los enlaces y
   «deshacer la unión» nombran las fichas por su número. Un script que inserte filas a mano tiene que respetarlo.
@@ -412,6 +439,12 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.27.0 (25-12-2026), la base de versos, los libros en PDF y más rapidez
+- Cómo va cada cosa: §5 (Versos, «El PDF y la frase que se busca», «Cómo se mantiene rápida»). Comandos nuevos: `verse_one`, `verse_steps`,
+  `verse_comment`, `verse_works`, `work_verses`, `verses_typed`, `get_headings`.
+- No cambia el formato de los datos; la base de versos se rehace sola la primera vez (`MADE` 3). 124 pruebas de Rust + 11 «ignored», 160 de la interfaz.
+- Faltan en los datos: cantos XI y XII del Bhāgavatam. Unas pocas listas de primeras líneas todavía pasan por versos.
 
 ### 0.26.1 (25-12-2026), el mapa del Panorama
 - Qué lugar es cada punto: §5 (`placeCalled`, `WHERE` en `places.ts`). No cambia Rust ni el formato de los datos. 102 pruebas de Rust + 10 «ignored», 132 de la interfaz.

@@ -34,9 +34,11 @@ export function Calendar({
   onOpen?: () => void;
 }) {
   const [days, setDays] = useState<CalDay[] | null>(null);
+  // (only whether there is a button: its function is another one each time Home is drawn, and it was all worked out again)
+  const ahead = page ? AHEAD_PAGE : onOpen ? 1 : AHEAD;
   useEffect(() => {
-    api.upcoming(new Date(), page ? AHEAD_PAGE : onOpen ? 1 : AHEAD).then(setDays, () => setDays([]));
-  }, [reload, page, onOpen]);
+    api.upcoming(new Date(), ahead).then(setDays, () => setDays([]));
+  }, [reload, ahead]);
   if (!days?.length) return page ? <CalendarPage t={t}>{days && <p className="muted">{t.nothingToday}</p>}</CalendarPage> : null;
   const [today, ...rest] = days;
   // the coming days on Home: people and Ekādaśīs (the rest only today, to keep it short)

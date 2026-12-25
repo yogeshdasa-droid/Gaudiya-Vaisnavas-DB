@@ -1,0 +1,118 @@
+/* A PDF of the library, as it was printed, with its search box (reader/PdfView.tsx, 25-12-2026) */
+.pdf-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+div.lib-frame {
+  min-height: 0;
+  background: none;
+}
+.pdf-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 24px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.pdf-find {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 1 340px;
+  min-width: 190px;
+  height: 34px;
+  padding: 0 6px 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--sunken);
+  color: var(--muted);
+}
+.pdf-find:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.pdf-find.none {
+  border-color: color-mix(in srgb, #c2410c 70%, transparent);
+}
+.pdf-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+}
+.pdf-count,
+.pdf-page,
+.pdf-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pdf-count .icon-btn,
+.pdf-zoom .icon-btn,
+.pdf-find .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+.pdf-bar select {
+  flex: 0 1 260px;
+  min-width: 120px;
+}
+.pdf-page {
+  gap: 6px;
+  margin-left: auto;
+}
+.pdf-page input {
+  width: 52px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--sunken);
+  color: var(--text);
+  font: inherit;
+  text-align: right;
+}
+.pdf-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+/* (pdf.js wants its box placed so) */
+.pdf-box {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--sunken);
+}
+.pdf-box .pdfViewer {
+  --page-margin: 10px auto;
+  --page-border: 0 solid transparent;
+  padding-bottom: 20px;
+}
+.pdf-box .pdfViewer .page {
+  margin: 10px auto;
+  border: 0;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
+}
+/* (the mark is under the ink, as that of a marker pen) */
+.pdf-box .textLayer {
+  opacity: 1;
+  mix-blend-mode: multiply;
+}
+::highlight(pdf-hit) {
+  background-color: rgba(255, 225, 90, 0.75);
+}
+::highlight(pdf-now) {
+  background-color: rgba(255, 176, 60, 0.95);
+}

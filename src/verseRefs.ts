@@ -84,11 +84,22 @@ export function readRef(q: string): Ref | null {
   return { work: info.id, part, chapter, verse, to };
 }
 
+/** whether it may be a reference, of any work: some words and then its numbers */
+export const maybeRef = (q: string): boolean => !!readRef(q) || /^\s*\D{2,60}?[\s,.]*\d{1,3}(?:[\s.,:]+\d{1,3}){0,3}(?:\s?[-–]\s?\d{1,3})?\s*$/.test(q);
+
 /** where a verse is: the text (one of the collection «Versos») and its part */
 export interface VersePlaceOf {
   docId: number;
   ordinal: number;
 }
+/** a verse: its place in the books of verses or, if it is in none of them, its number in the index of verses */
+export type VerseKey = VersePlaceOf | { id: number };
+/** what «Versos» shows: a work, a canto or a chapter of the books of verses; a verse; or a work known by the other books */
+export type VersesAt = ShelfAt | { one: VerseKey } | { of: string; chapter?: string };
+export const sameVerses = (a?: VersesAt, b?: VersesAt): boolean => {
+  const key = (x?: VersesAt) => (!x ? "" : "one" in x ? JSON.stringify(x.one) : "of" in x ? `${x.of}|${x.chapter ?? ""}` : `${x.work}|${x.part}|${x.chapter ?? ""}`);
+  return key(a) === key(b);
+};
 export interface ShelfVerse extends VersePlaceOf {
   verse: number;
   to: number;
@@ -127,6 +138,29 @@ export function shortRef(at: ShelfAt): string {
   const { short } = workOf(at.work);
   const lila = at.work === "CC" ? `${at.part} ` : at.part ? `${at.part}.` : "";
   return `${short} ${lila}${at.chapter || ""}`.replace(/[.\s]+$/, "");
+}
+
+/** the names in full of the works that the index of verses calls by their initials */
+const NAMES: Record<string, string> = { CB: "Śrī Caitanya-bhāgavata", CC: "Śrī Caitanya-caritāmṛta", BRS: "Bhakti-rasāmṛta-sindhu", HBV: "Hari-bhakti-vilāsa", NOI: "Śrī Upadeśāmṛta", SB: "Śrīmad-Bhāgavatam", BG: "Bhagavad-gītā" };
+const LILA_NAME: Record<string, string> = { Ādi: "Ādi-khaṇḍa", Madhya: "Madhya-khaṇḍa", Antya: "Antya-khaṇḍa" };
+/** «CB Madhya» → «Śrī Caitanya-bhāgavata · Madhya-khaṇḍa» */
+export function workName(work: string): string {
+  const [first, ...rest] = work.split(" ");
+  const name = NAMES[first];
+  if (!name) return work;
+  const part = rest.join(" ");
+  return part ? `${name} · ${(first === "CB" && LILA_NAME[part]) || part}` : name;
+}
+/** how the index of verses calls a work of «Versos»: «BRS», «Hari-bhakti-vilāsa» → «HBV» */
+export const indexName = (name: string): string => Object.keys(NAMES).find((k) => NAMES[k] === name) ?? name;
+/** the first number of a reference: a chapter, and in the Bhakti-rasāmṛta-sindhu one of its four parts */
+export const chapterName = (work: string, n: string, chapter: (n: number) => string): string => (work === "BRS" && VIBHAGAS[Number(n) - 1] ? `${VIBHAGAS[Number(n) - 1]}-vibhāga` : Number(n) ? chapter(Number(n)) : n);
+/** the title of the page of a verse: «ŚB 3.3.1», «Caitanya-bhāgavata Madhya 28.200» */
+export function pageRef(reference: string): string {
+  if (reference.startsWith("SB ")) return `Ś${reference.slice(1)}`;
+  if (/^(BG|CC|Īśo) /.test(reference)) return reference;
+  const [first, ...rest] = reference.split(" ");
+  return NAMES[first] ? `${NAMES[first].replace(/^Śrī /, "")} ${rest.join(" ")}` : reference;
 }
 
 /** The books of verses on their shelf, from their headings */
@@ -191,6 +225,17 @@ export class Shelf {
   /** the page where a verse of the collection is */
   at(p: VersePlaceOf): ShelfAt | undefined {
     return this.of.get(`${p.docId}:${p.ordinal}`);
+  }
+  /** the verse before or after one, also in the next chapter */
+  next(p: VersePlaceOf, by: 1 | -1): ShelfVerse | null {
+    const at = this.at(p);
+    const c = at && this.chapter(at);
+    if (!at || !c) return null;
+    const i = c.verses.findIndex((v) => v.docId === p.docId && v.ordinal === p.ordinal);
+    if (c.verses[i + by]) return c.verses[i + by];
+    const to = this.step(at, by);
+    const list = to && this.chapter(to)?.verses;
+    return (list && (by > 0 ? list[0] : list[list.length - 1])) || null;
   }
   /** the chapter before or after (also in the next canto) */
   step(at: ShelfAt, by: 1 | -1): ShelfAt | null {

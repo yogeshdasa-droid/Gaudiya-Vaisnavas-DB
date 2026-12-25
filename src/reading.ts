@@ -82,6 +82,8 @@ export interface Place {
   c: number;
   p: number;
   t: number;
+  /** the page of its PDF, if it was being read so */
+  pg?: number;
 }
 export type Places = Record<string, Place>;
 export const NO_PLACES: Places = {};
@@ -94,7 +96,7 @@ const KEEP = 300;
 export function withPlace(all: Places, docId: number, place: Place, keep = KEEP): Places {
   const next = { ...all };
   delete next[docId];
-  if ((place.o > 0 || place.c > 0) && place.p < 0.985) next[docId] = place;
+  if ((place.o > 0 || place.c > 0 || (place.pg ?? 1) > 1) && place.p < 0.985) next[docId] = place;
   const ids = Object.keys(next);
   if (ids.length > keep)
     ids

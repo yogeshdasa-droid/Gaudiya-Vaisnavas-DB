@@ -255,14 +255,16 @@
 }
 .verse-card .verse-words {
   margin-top: 4px;
+  font-family: var(--font-text);
+  line-height: 1.6;
   font-size: 0.92em;
   color: var(--text-2);
 }
 .verse-card.compact .verse-words {
   font-size: 12.5px;
 }
-.verse-words p {
-  margin: 0;
+.verse-card p.verse-words {
+  margin-bottom: 0;
 }
 .verse-card.compact :is(.verse-also, .verse-where) {
   margin: 0;
@@ -497,4 +499,10 @@
     padding-top: 12px;
     border-top: 1px solid var(--border);
   }
+}
+/* a word that is written otherwise in the library: with which one it was also looked for */
+.res-also {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: 12.5px;
 }

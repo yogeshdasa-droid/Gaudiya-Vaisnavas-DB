@@ -3,9 +3,10 @@
 // window change; the parts of the text are read as they are needed.
 import { forwardRef, Fragment, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, SectionText } from "../../api";
-import type { Term } from "../../fold";
+import { foldWord, type Term } from "../../fold";
 import { beginsPage, goesOn, pageOf, sideOf } from "../../pages";
 import type { NameIndex } from "../../personLinks";
+import { densest } from "../../phrase";
 import { findQuote } from "../../quotes";
 import { letterSize, MARGIN, useReading } from "../../reading";
 import { firstAt, letterRect, offsetIn } from "../../textpos";
@@ -19,7 +20,7 @@ export interface Spot {
   /** …or how far into it (0–1), or the words that are there */
   frac?: number;
   line?: { quote: string; nth: number };
-  /** to the first word looked for in that part, if there is one */
+  /** to the words looked for in that part: to the phrase, or to where most of them are together */
   hit?: boolean;
   /** its parts, already read (null: they are read again only if they are not there) */
   secs?: SectionText[];
@@ -84,6 +85,20 @@ export const around = (docId: number, ordinal: number) => api.getSections(docId,
 const partsIn = (b: HTMLElement | null) => Array.from(b?.querySelectorAll<HTMLElement>("section[data-ord]") ?? []);
 const partIn = (b: HTMLElement | null, ord: number) => b?.querySelector<HTMLElement>(`section[data-ord="${ord}"]`) ?? null;
 const hitsIn = (b: HTMLElement | null) => Array.from(b?.querySelectorAll<HTMLElement>("mark.hl.start") ?? []);
+/** of what is marked in a part, where to go: to where most of the words are together (a phrase is one mark) */
+function bestHit(el: HTMLElement): HTMLElement | null {
+  const all = hitsIn(el);
+  if (all.length < 2) return all[0] ?? null;
+  const at = new Map<Node, number>();
+  let n = 0;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const up = walker.currentNode.parentNode!;
+    if (!at.has(up)) at.set(up, n);
+    n += (walker.currentNode as Text).data.length;
+  }
+  return all[densest(all.map((m) => ({ at: at.get(m) ?? 0, word: foldWord(m.textContent ?? "") })))];
+}
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, handle) {
@@ -281,7 +296,7 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
     const as = JSON.stringify([size, paged, p.fontSize, reading, p.look, fonts]);
     if (s) {
       const el = partIn(b, s.ordinal) ?? partsIn(b)[0];
-      const mark = s.hit ? el.querySelector<HTMLElement>("mark.hl.start") : null;
+      const mark = s.hit ? bestHit(el) : null;
       if (mark) {
         const all = hitsIn(b);
         setMark(all, all.indexOf(mark));

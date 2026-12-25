@@ -1,0 +1,133 @@
+/* The page of a verse, as the Vedabase has it (Whisper, 25-12-2026): a sheet with its letters, the transliteration, the word
+   for word, the translation and the purport. Its colours, those of the paper chosen for reading (17-reading.css). */
+.verse-sheet {
+  margin: 14px 0 0;
+  padding: 26px clamp(18px, 4vw, 56px) 34px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--k-paper, var(--surface));
+  color: var(--text);
+  font-family: var(--font-text);
+  line-height: var(--read-line, 1.7);
+}
+.verse-sheet h1 {
+  margin: 0 0 22px;
+  font-family: var(--font-text);
+  font-size: 1.5em;
+  font-weight: 700;
+  text-align: center;
+}
+.verse-sheet h2 {
+  margin: 28px 0 8px;
+  font-family: var(--font-text);
+  font-size: 1.05em;
+  font-weight: 700;
+  text-align: center;
+}
+.vp-deva,
+.vp-verse {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.vp-deva {
+  margin-bottom: 18px;
+  font-family: "Nirmala UI", "Kohinoor Devanagari", "Noto Serif Devanagari", serif;
+  font-size: 1.3em;
+  line-height: 1.75;
+}
+.vp-verse {
+  font-style: italic;
+  line-height: 1.7;
+}
+.vp-words {
+  margin: 0;
+}
+.vp-words em {
+  color: var(--accent-text);
+}
+.vp-tr {
+  font-weight: 700;
+}
+.verse-sheet :is(.vp-tr, .vp-text, blockquote) :is(p, div) {
+  margin: 0 0 0.8em;
+  text-align: var(--read-align, left);
+}
+.verse-sheet blockquote {
+  margin: 8px 0 14px;
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--border);
+}
+.vp-text {
+  overflow-wrap: anywhere;
+}
+.vp-text :is(h1, h2, h3, h4) {
+  margin: 1em 0 0.5em;
+  font-size: 1.05em;
+  text-align: left;
+}
+.verse-sheet .link-btn {
+  padding: 0;
+  color: var(--muted);
+}
+.verse-sheet .link-btn:hover {
+  color: var(--accent-text);
+}
+.vp-from {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  text-align: left;
+}
+.verse-sheet .vp-on {
+  margin-bottom: 10px;
+  color: var(--accent-text);
+}
+.vp-more {
+  margin-top: 8px;
+}
+.vp-more > summary {
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  cursor: pointer;
+}
+.vp-more > summary:hover {
+  color: var(--accent-text);
+}
+.verse-sheet footer {
+  margin-top: 30px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.verse-sheet footer p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0 0 6px;
+}
+.verses-page > :is(.verse-sheet, .verse-steps) {
+  max-width: 900px;
+}
+.verse-work .pick small {
+  margin-left: 4px;
+  color: var(--muted);
+}
+.verse-sheet .verse-where .link-btn {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  text-align: left;
+}
+.verse-sheet .verse-where .link-btn svg {
+  flex-shrink: 0;
+  transform: translateY(2px);
+}
+.vp-from {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

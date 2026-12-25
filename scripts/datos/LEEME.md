@@ -22,6 +22,7 @@ Ver DESARROLLO.md §7 «Método por grupos». Nunca sobre la BD real sin copia p
 - **Tīrthas, campos y personas** (25-12-2026): `node tirthas-campos.mjs <plan.json> [puerto]`: como `campos-fechas.mjs` (`from` / `to`), y añade
   personas sin quitar las que hay. Planes: `tirthas-2026-12-25.json` (220 lugares) y `nombres-lugares-2026-12-25.json` (8: «otros nombres»
   demasiado cortos, como «Gopinatha», que se llevaban a la gente de otros sitios). En «otros nombres» de un templo, nunca el nombre de la Deidad solo.
+  `nombres-lugares-2.json` (2): Cakleśvara y Chatravana, sin el segundo nombre entre paréntesis.
 - **Fotos de lugares y Deidades** (25-12-2026): `node fotos-lugares-deidades.mjs <plan.json> [puerto]`: foto principal solo si no hay, galería y
   autor en «Fuente». `fotos-2026-12-25.json` es solo la lista de lo que se puso (las imágenes ya están en la biblioteca).
   Para fotos libres: una sola petición a Wikipedia con muchos títulos (`prop=pageimages`, luego `imageinfo`); de una en una, corta (error 429).

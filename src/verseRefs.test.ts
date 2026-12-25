@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readRef, Shelf, shortRef } from "./verseRefs";
+import { chapterName, indexName, maybeRef, pageRef, readRef, Shelf, shortRef } from "./verseRefs";
 
 const ref = (q: string) => {
   const r = readRef(q);
@@ -38,6 +38,21 @@ describe("a reference typed in any way", () => {
   });
   it("is nothing else", () => {
     for (const q of ["#1139", "tat te nukampam", "cc 8.63", "Govardhana 2007", "1999", "a 1.1", "iso 1.2", "bg 1.2.3", "bg 2-3", "sb 1.2.29-28", "bg", '"bg 2.13"', ""]) expect(ref(q)).toBeNull();
+  });
+});
+
+describe("the works that are in the index of verses", () => {
+  it("may be asked for by their reference", () => {
+    for (const q of ["cb madhya 28.200", "Brahma-saṁhitā 5.29", "vilapa 7", "brs 1.2.255-6", "sb 10.14.8"]) expect(maybeRef(q)).toBe(true);
+    for (const q of ["ananda lila maya", "#1139", "1999", "Govardhana 2007", "28.200", "canto 10 of the Bhāgavatam"]) expect(maybeRef(q)).toBe(false);
+  });
+  it("have a name to be shown", () => {
+    expect(pageRef("CB Madhya 28.200")).toBe("Caitanya-bhāgavata Madhya 28.200");
+    expect(pageRef("SB 3.3.1")).toBe("ŚB 3.3.1");
+    expect(indexName("Bhakti-rasāmṛta-sindhu")).toBe("BRS");
+    expect(indexName("Padyāvalī")).toBe("Padyāvalī");
+    expect(chapterName("BRS", "2", (n) => `Capítulo ${n}`)).toBe("Dakṣiṇa-vibhāga");
+    expect(chapterName("CB Madhya", "2", (n) => `Capítulo ${n}`)).toBe("Capítulo 2");
   });
 });
 

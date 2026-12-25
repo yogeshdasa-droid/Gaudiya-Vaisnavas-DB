@@ -4,10 +4,10 @@ import { fileUrl, Hit, hueOf, Place, SearchResult, Sort } from "../api";
 import { foldName, highlightParts, Term } from "../fold";
 import { Lang, T } from "../i18n";
 import { inTab, listsTexts, RESULT_TABS, ResultTab, tabCounts } from "../resultTabs";
-import { shortRef, ShelfAt, titleOf, VersePlaceOf } from "../verseRefs";
+import { pageRef, shortRef, titleOf, VerseKey, VersesAt } from "../verseRefs";
 import { langShown, Rec } from "./Audios";
 import { recMatch, titleOfRec, useRecordings } from "./recordings";
-import { FoundVerses } from "./useVerses";
+import { FoundVerses, inTheirs } from "./useVerses";
 import { VerseCard } from "./VerseCard";
 import { AnimatedNumber, CollectionChip, collectionLabel } from "./ui";
 import { useAudioData } from "../audioData";
@@ -40,13 +40,13 @@ interface Props {
   query: string;
   verses: FoundVerses & { busy: boolean };
   places: Place[];
-  onVerse: (p: VersePlaceOf) => void;
+  onVerse: (v: VerseKey) => void;
   /** a chapter or a canto of «Versos» */
-  onVersePage: (at: ShelfAt) => void;
+  onVersePage: (at: VersesAt) => void;
   onPlace: (id: number) => void;
   onAudio: (rel: string) => void;
   onVideo: (rel: string) => void;
-  onOpenDoc: (docId: number, ordinal?: number) => void;
+  onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void;
   mode: SearchMode;
   onMode: (m: SearchMode) => void;
   /** words that begin with what is typed */
@@ -146,7 +146,7 @@ function Kind({ t, lang, icon, name, n, more, open, onAll, children }: { t: T; l
             {open ? t.resFewer : t.resSeeAll(n.toLocaleString(lang))}
           </button>
         ) : (
-          <span className="n">{n.toLocaleString(lang)}</span>
+          n > 0 && <span className="n">{n.toLocaleString(lang)}</span>
         )}
       </h3>
       {children}
@@ -249,13 +249,13 @@ export function Results(p: Props) {
         {(allRecs[kind] ? list : list.slice(0, FEW_RECS)).map((r) => recRow(r, open))}
       </Kind>
     );
-  const verseCard = (v: FoundVerses["list"][number], brief: boolean) => <VerseCard key={`${v.id}:${v.doc_id}:${v.ordinal}`} t={t} v={v} compact brief={brief} onVerse={p.onVerse} onOpenDoc={p.onOpenDoc} />;
+  const verseCard = (v: FoundVerses["list"][number], brief: boolean) => <VerseCard key={`${v.id}:${v.doc_id}:${v.ordinal}`} t={t} v={inTheirs(v, lang)} compact brief={brief} onVerse={p.onVerse} onOpenDoc={p.onOpenDoc} />;
   const versePage = verses.page && (
     <button className="res-page" onClick={() => p.onVersePage(verses.page!)}>
       <BookOpen size={15} />
       <span>
-        <strong>{t.versesOpenPage(shortRef(verses.page))}</strong>
-        {verses.page.chapter !== undefined && <em>{titleOf(verses.page.work, verses.page.part, verses.page.chapter)}</em>}
+        <strong>{t.versesOpenPage("work" in verses.page ? shortRef(verses.page) : "of" in verses.page ? pageRef(`${verses.page.of} ${verses.page.chapter ?? ""}`) : "")}</strong>
+        {"work" in verses.page && verses.page.chapter !== undefined && <em>{titleOf(verses.page.work, verses.page.part, verses.page.chapter)}</em>}
       </span>
     </button>
   );
@@ -469,6 +469,7 @@ export function Results(p: Props) {
             )}
           </div>
         )}
+        {texts && !!result?.also.length && <p className="res-also">{t.resAlso(result.also)}</p>}
         {tab === "persons" && persons.map(personRow)}
         {!tab && persons.slice(0, 5).map(personRow)}
         {tab === "places" && [...named, ...told].map(placeRow)}

@@ -78,6 +78,7 @@ import {
 } from "./api";
 import { dicts, Lang } from "./i18n";
 import { buildNameIndex } from "./personLinks";
+import { toMark } from "./find";
 import type { Term } from "./fold";
 import { checkUpdate, Update } from "./update";
 import { setPref, setPrefsError } from "./prefs";
@@ -107,9 +108,9 @@ import { Rail, railLayout, RailLayout } from "./components/Rail";
 import { HariKatha, KathaTab, KathaTabs } from "./components/HariKatha";
 import { ScreenTabs } from "./components/ScreenTabs";
 import { Verses } from "./components/Verses";
-import { loadShelf, useVerses } from "./components/useVerses";
+import { findRef, useVerses } from "./components/useVerses";
 import { listsTexts, ResultTab, tabScope } from "./resultTabs";
-import { readRef, ShelfAt, VersePlaceOf } from "./verseRefs";
+import { maybeRef, sameVerses, VerseKey, VersesAt } from "./verseRefs";
 import { Vamsa, vamsaChart, VamsaPlace } from "./components/Vamsa";
 import { Anthology } from "./components/Anthology";
 import { Audios } from "./components/Audios";
@@ -138,11 +139,10 @@ try {
 /** Linaje, on the same person or paramparā (opened from the menu, it says a moment later who it shows: that is not a step) */
 const sameVamsa = (a?: VamsaPlace, b?: VamsaPlace) => !a || !b || vamsaChart(a) === vamsaChart(b);
 /** «Versos», on the same chapter (another verse of it is not a step) */
-const sameShelf = (a?: ShelfAt, b?: ShelfAt) => a?.work === b?.work && a?.part === b?.part && a?.chapter === b?.chapter;
 /** the tab where the results begin, by the screen where the words are typed */
 const firstTab = (page: Main["kind"]): ResultTab => (page === "verses" ? "verses" : page === "katha" || page === "anthology" || page === "audios" || page === "videos" ? "talks" : "all");
 const sameLineage = (a?: LineagePlace, b?: LineagePlace) => !a || !b || (a.pp ?? a.id) === (b.pp ?? b.id);
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "katha" } | { kind: "verses"; at?: ShelfAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "katha" } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
@@ -336,7 +336,7 @@ export default function App() {
             : a.kind === "vamsa"
               ? sameVamsa(a.focus, (b as typeof a).focus)
               : a.kind === "verses"
-                ? sameShelf(a.at, (b as typeof a).at)
+                ? sameVerses(a.at, (b as typeof a).at)
                 : true);
   const withPosition = (m: Main): Main =>
     m.kind === "doc" ? { ...m, target: { ...m.target, ...readingAt.current.get(m.target.docId), line: undefined, resume: false } } : m;
@@ -627,32 +627,33 @@ export default function App() {
     if (q) setHistory((h) => [q, ...h.filter((x) => x !== q)].slice(0, 40));
   }, [query, setHistory]);
 
+  /** what is marked in a text that is opened from the results (a title is not looked for inside; nor is a question, by its meaning) */
+  const marksOf = useCallback(
+    (r: SearchResult) => (!query.trim() || titlesOnly ? [] : meaning ? r.terms : toMark(query, r.terms)),
+    [query, titlesOnly, meaning],
+  );
   const openHit = useCallback(
     (i: number) => {
       const h = hits[i];
       if (!h) return;
       setSelected(i);
       remember();
-      setMain({ kind: "doc", target: { docId: h.docId, ordinal: h.ordinal, terms: query.trim() ? result?.terms ?? [] : [], nonce: Date.now() } });
+      setMain({ kind: "doc", target: { docId: h.docId, ordinal: h.ordinal, terms: result ? marksOf(result) : [], nonce: Date.now() } });
     },
-    [hits, query, result, remember],
+    [hits, result, remember, marksOf],
   );
 
   // `terms`: words to light and go to (a verse opened from «Vaṁśa»: «SB 1.9.13»). Without a part: where it was left.
   const openDoc = useCallback((docId: number, ordinal?: number, terms: Term[] = []) => {
     setMain({ kind: "doc", target: { docId, ordinal: ordinal ?? 0, terms, resume: ordinal === undefined && !terms.length, nonce: Date.now() } });
   }, []);
-  // a verse of the books of verses: in its chapter of «Versos»
+  // a verse: on its page of «Versos»
   const openVerse = useCallback(
-    (p: VersePlaceOf) => {
+    (one: VerseKey) => {
       remember();
-      loadShelf(docs).then((s) => {
-        const at = s.at(p);
-        if (at) setMain({ kind: "verses", at });
-        else openDoc(p.docId, p.ordinal);
-      }, fail);
+      setMain({ kind: "verses", at: { one } });
     },
-    [docs, openDoc, remember, fail],
+    [remember],
   );
   // a bookmark: the very words it was put on
   const openBookmark = useCallback((b: Bookmark) => {
@@ -750,7 +751,7 @@ export default function App() {
     else {
       const h = r.hits[0];
       remember();
-      setMain({ kind: "doc", target: { docId: h.docId, ordinal: h.ordinal, terms: r.terms, nonce: Date.now() } });
+      setMain({ kind: "doc", target: { docId: h.docId, ordinal: h.ordinal, terms: marksOf(r), nonce: Date.now() } });
     }
   };
   const openFirstNow = useRef(openFirst);
@@ -759,20 +760,25 @@ export default function App() {
   /** Enter: a reference opens its verse or its chapter; in the tabs without texts, the first of them */
   const enterElsewhere = async (): Promise<boolean> => {
     if (!everywhere) return false;
-    const ref = readRef(query);
-    const page = ref && (await loadShelf(docs)).page(ref);
-    if (page) {
+    const ref = await findRef(query, docs);
+    if (ref?.page) {
       remember();
-      setMain({ kind: "verses", at: page });
+      setMain({ kind: "verses", at: ref.page });
       return true;
     }
-    if (resTab === "verses") {
-      const v = verses.list[0];
-      if (v?.doc_id != null && v.ordinal != null) openVerse({ docId: v.doc_id, ordinal: v.ordinal });
-      return !!v || verses.busy;
-    }
-    return false;
+    const v = ref?.list[0] ?? (resTab === "verses" ? verses.list[0] : undefined);
+    if (v?.doc_id != null && v.ordinal != null) openVerse({ docId: v.doc_id, ordinal: v.ordinal });
+    else if (v?.id) openVerse({ id: v.id });
+    return !!v || (resTab === "verses" && verses.busy);
   };
+  const enterWords = () => {
+    // (what is on screen may still be of the words before: then it opens when the answer comes)
+    if (!result || resultOf.current !== query) enterWaits.current = query;
+    else if (selected >= 0) openHit(selected);
+    else openFirst(result);
+  };
+  const enterWordsNow = useRef(enterWords);
+  enterWordsNow.current = enterWords;
   const onSearchKey = (e: React.KeyboardEvent) => {
     const withTexts = !everywhere || listsTexts(resTab);
     if (e.key === "ArrowDown" && withTexts) {
@@ -781,14 +787,10 @@ export default function App() {
     } else if (e.key === "ArrowUp" && withTexts) {
       e.preventDefault();
       openHit(Math.max(0, selected - 1));
-    } else if (e.key === "Enter" && (selected < 0 || !withTexts) && everywhere && (resTab === "verses" || readRef(query))) {
-      enterElsewhere().then((done) => done || (result && openFirst(result)), fail);
-    } else if (e.key === "Enter") {
-      // (what is on screen may still be of the words before: then it opens when the answer comes)
-      if (!result || resultOf.current !== query) enterWaits.current = query;
-      else if (selected >= 0) openHit(selected);
-      else openFirst(result);
-    } else if (e.key === "Escape") setQuery("");
+    } else if (e.key === "Enter" && (selected < 0 || !withTexts) && everywhere && (resTab === "verses" || maybeRef(query))) {
+      enterElsewhere().then((done) => done || enterWordsNow.current(), fail);
+    } else if (e.key === "Enter") enterWords();
+    else if (e.key === "Escape") setQuery("");
   };
 
   // ---- actions
@@ -1656,7 +1658,7 @@ export default function App() {
                     </div>
             </div>
           )}
-          {main.kind === "verses" && <Verses t={t} lang={lang} docs={docs} at={main.at} onAt={(at) => setMain({ kind: "verses", at })} onOpenDoc={openDoc} onFind={() => findIn("verses")} />}
+          {main.kind === "verses" && <Verses t={t} lang={lang} docs={docs} at={main.at} fontSize={fontSize} onAt={(at) => setMain({ kind: "verses", at })} onOpenDoc={openDoc} onFind={() => findIn("verses")} onCopy={copyText} />}
           {main.kind === "calendar" && <Calendar t={t} lang={lang} reload={dataTick} onPerson={openPerson} page />}
           {main.kind === "tree" && <TreeView tabs={lineTabs("tree")} t={t} lang={lang} persons={persons} onPerson={openPerson} marks={marks} onMark={cycleMark} focus={main.focus} ppFocus={main.pp} />}
         </ViewGuard>

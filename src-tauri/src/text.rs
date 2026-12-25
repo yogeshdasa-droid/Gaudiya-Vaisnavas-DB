@@ -237,18 +237,22 @@ pub fn snippet(text: &str, terms: &[Term], max_words: usize) -> (String, usize) 
         find_matches(&folded, terms)
     };
 
-    // Window of `max_words` words containing the most hits.
+    // Window of `max_words` words containing the most of them (a phrase is worth its words, and more).
     let mut start = 0usize;
     if !hits.is_empty() {
+        let worth = |n: usize| if n > 2 { n * 3 } else { n };
         let mut best = (0usize, hits[0].0);
         let mut j = 0;
+        let mut sum = 0;
         for i in 0..hits.len() {
             while j < hits.len() && hits[j].0 < hits[i].0 + max_words {
+                sum += worth(hits[j].1);
                 j += 1;
             }
-            if j - i > best.0 {
-                best = (j - i, hits[i].0);
+            if sum > best.0 {
+                best = (sum, hits[i].0);
             }
+            sum -= worth(hits[i].1);
         }
         start = best.1.saturating_sub(max_words / 4);
     }

@@ -23,6 +23,15 @@ export function paperPage(toc: Pick<TocEntry, "heading">[], ord: number, frac: n
   return { page: Math.min(g[1], g[0] + Math.floor(Math.min(0.999, Math.max(0, frac)) * (g[1] - g[0] + 1))), of: last };
 }
 
+/** The part a page of the paper book is in, and how far into it; null in the books that are not kept by pages. */
+export function placeOfPage(toc: Pick<TocEntry, "heading">[], page: number): { ord: number; frac: number } | null {
+  for (let ord = 0; ord < toc.length; ord++) {
+    const g = pagesOf(toc[ord].heading);
+    if (g && page >= g[0] && page <= g[1]) return { ord, frac: (page - g[0]) / (g[1] - g[0] + 1) };
+  }
+  return null;
+}
+
 /** the minutes to read so many letters (about 200 words a minute; the letters with signs count for more than one) */
 export const minutesFor = (bytes: number) => Math.round(bytes / 1250);
 

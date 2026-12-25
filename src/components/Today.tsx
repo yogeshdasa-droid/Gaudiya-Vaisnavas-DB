@@ -7,7 +7,9 @@ import { api, CalEvent, DocListItem, fileUrl, Person, PersonListItem, Place, Ver
 import { Lang, T } from "../i18n";
 import { plainText } from "../markdown";
 import { placesOfPerson } from "../places";
-import { VersePlaceOf } from "../verseRefs";
+import type { Term } from "../fold";
+import type { VerseKey } from "../verseRefs";
+import { inTheirs } from "./useVerses";
 import { useAudioData } from "../audioData";
 import { formatLecDate } from "./Anthology";
 import { coverHidden, NoPhoto } from "./Logo";
@@ -44,8 +46,8 @@ interface Props {
   reload: number;
   onPerson: (id: number) => void;
   onPlace: (id: number) => void;
-  onVerse: (p: VersePlaceOf) => void;
-  onOpenDoc: (docId: number, ordinal?: number) => void;
+  onVerse: (v: VerseKey) => void;
+  onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void;
   onAudio: (rel: string) => void;
 }
 
@@ -173,7 +175,7 @@ export function Today({ t, lang, persons, places, docs, reload, onPerson, onPlac
       <div className="today-side">
         {verse && (
           <Part icon={<Quote size={14} />} name={verse.theirs ? D.theirVerse : D.verse}>
-            <VerseCard t={t} v={verse.verse} compact brief onVerse={onVerse} onOpenDoc={onOpenDoc} />
+            <VerseCard t={t} v={inTheirs(verse.verse, lang)} compact brief onVerse={onVerse} onOpenDoc={onOpenDoc} />
           </Part>
         )}
         {place && (

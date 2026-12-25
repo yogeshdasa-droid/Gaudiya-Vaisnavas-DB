@@ -3,7 +3,7 @@
 // it comes from) and in the translations of the books of verses.
 import { useEffect, useRef, useState } from "react";
 import { api, DocListItem, searchIn, VerseHit } from "../api";
-import { readRef, Shelf, ShelfAt, VersePlaceOf } from "../verseRefs";
+import { maybeRef, readRef, Shelf, VersePlaceOf, VersesAt } from "../verseRefs";
 
 /** the collection of the books of verses (one section for each verse, with its reference as heading) */
 export const VERSES_DIR = "Versos";
@@ -15,7 +15,7 @@ export function loadShelf(docs: DocListItem[]): Promise<Shelf> {
   const books = docs.filter((d) => d.dir.split("/")[0] === VERSES_DIR);
   const key = books.map((b) => b.id).join();
   if (made?.key === key) return made.shelf;
-  const shelf = Promise.all(books.map((b) => api.getDoc(b.id).then(({ toc }) => toc.map((e) => ({ docId: b.id, ordinal: e.ordinal, heading: e.heading ?? "" }))))).then((all) => new Shelf(all.flat()));
+  const shelf = api.getHeadings(books.map((b) => b.id)).then((all) => new Shelf(all.map(([docId, ordinal, heading]) => ({ docId, ordinal, heading }))));
   made = { key, shelf };
   shelf.catch(() => (made = null));
   return shelf;
@@ -44,22 +44,41 @@ async function keepFresh() {
 
 export const verseCards = (places: VersePlaceOf[]): Promise<VerseHit[]> => (places.length ? api.verseCards(places.map((p) => [p.docId, p.ordinal])) : Promise.resolve([]));
 
+/** the verse with its translation in that language, if a book has it so */
+export function inTheirs(v: VerseHit, lang: string): VerseHit {
+  const mine = lang === "es" ? v.notes.find((n) => n.lang === "es") : undefined;
+  return mine ? { ...v, translation: mine.text, translation_of: null, translation_from: mine.from } : v;
+}
+
 export interface FoundVerses {
   list: VerseHit[];
   /** the chapter or canto that was typed */
-  page: ShelfAt | null;
+  page: VersesAt | null;
   /** it was a reference, not words */
   isRef: boolean;
 }
 const NOTHING: FoundVerses = { list: [], page: null, isRef: false };
 
-async function look(q: string, docs: DocListItem[]): Promise<FoundVerses> {
+/** the verse, or the chapter, of a reference: in the books of verses or, of any other work, in the index (null: it is none) */
+export async function findRef(q: string, docs: DocListItem[]): Promise<FoundVerses | null> {
   const ref = readRef(q);
   if (ref) {
     const shelf = await loadShelf(docs);
-    const verses = shelf.find(ref);
-    return { list: await verseCards(verses), page: ref.verse === undefined ? shelf.page(ref) : null, isRef: true };
+    const list = await verseCards(shelf.find(ref));
+    const page = ref.verse === undefined ? shelf.page(ref) : null;
+    if (list.length || page) return { list, page, isRef: true };
   }
+  const other = maybeRef(q) ? await api.versesTyped(q) : null;
+  if (!other) return ref && { ...NOTHING, isRef: true };
+  const chapter = other.nums.length === 1 && other.verses.some((v) => /\d\.\d/.test(v.reference ?? ""));
+  // (a verse that no book has: the page of its work, with those there are)
+  const page = chapter ? { of: other.work, chapter: String(other.nums[0]) } : other.verses.length ? null : { of: other.work };
+  return { list: other.verses, page, isRef: true };
+}
+
+async function look(q: string, docs: DocListItem[]): Promise<FoundVerses> {
+  const ref = await findRef(q, docs);
+  if (ref) return ref;
   keepFresh().catch(() => {});
   const [index, inBooks] = await Promise.all([api.searchVerseIndex(q, MAX).catch(() => []), searchIn(q, VERSES_DIR, MAX)]);
   // what the index has not given: words of a translation, or a verse too short for it

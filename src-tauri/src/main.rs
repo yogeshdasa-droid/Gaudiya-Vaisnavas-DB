@@ -24,7 +24,10 @@ mod semantic;
 mod store;
 mod text;
 mod tiles;
+mod verse_books;
+mod verse_cites;
 mod verse_index;
+mod verse_read;
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -609,10 +612,46 @@ async fn search_verse_index(state: State<'_, AppState>, query: String, limit: Op
     state.read(|c| verse_index::search(c, &query, limit.unwrap_or(40).clamp(1, 200)).map_err(err))
 }
 
+/// a reference to a work that is not whole in the books of verses («cb madhya 28.200»)
+#[tauri::command]
+async fn verses_typed(state: State<'_, AppState>, query: String) -> CmdResult<Option<verse_index::Typed>> {
+    state.read(|c| verse_index::typed(c, &query).map_err(err))
+}
+
 /// the verses at these places of the books of verses: [text, part] of each
 #[tauri::command]
 async fn verse_cards(state: State<'_, AppState>, places: Vec<(i64, i64)>) -> CmdResult<Vec<verse_index::VerseHit>> {
     state.read(|c| verse_index::at(c, &places).map_err(err))
+}
+
+/// A verse by its number in the index (its own page).
+#[tauri::command]
+async fn verse_one(state: State<'_, AppState>, id: i64) -> CmdResult<Option<verse_index::VerseHit>> {
+    state.read(|c| verse_index::one(c, id).map_err(err))
+}
+
+/// What a book says about a verse: from a place of the text to another ([part, letter]).
+#[tauri::command]
+async fn verse_comment(state: State<'_, AppState>, doc: i64, from: (i64, i64), to: (i64, i64)) -> CmdResult<String> {
+    state.read(|c| verse_index::comment(c, doc, from, to).map_err(err))
+}
+
+/// The verses before and after one of the index, in its work.
+#[tauri::command]
+async fn verse_steps(state: State<'_, AppState>, id: i64) -> CmdResult<(Option<verse_index::VerseStep>, Option<verse_index::VerseStep>)> {
+    state.read(|c| verse_index::steps(c, id).map_err(err))
+}
+
+/// The works whose verses are known from the texts that quote them, or from the book itself (the Caitanya-bhāgavata…).
+#[tauri::command]
+async fn verse_works(state: State<'_, AppState>) -> CmdResult<Vec<verse_index::VerseWork>> {
+    state.read(|c| verse_index::works(c).map_err(err))
+}
+
+/// The verses of one of those works, or of a chapter of it, in order.
+#[tauri::command]
+async fn work_verses(state: State<'_, AppState>, work: String, chapter: Option<String>) -> CmdResult<Vec<verse_index::VerseHit>> {
+    state.read(|c| verse_index::of_work(c, &work, chapter.as_deref()).map_err(err))
 }
 
 /// the verse of the day on Home (`person`: whose day it is)
@@ -635,6 +674,12 @@ struct DocWithToc {
 #[tauri::command]
 async fn get_doc(state: State<'_, AppState>, id: i64) -> CmdResult<DocWithToc> {
     state.read(|c| Ok(DocWithToc { doc: search::get_doc(c, id).map_err(err)?, toc: search::get_toc(c, id).map_err(err)? }))
+}
+
+/// The headings of several texts: [text, part, heading].
+#[tauri::command]
+async fn get_headings(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<Vec<(i64, i64, String)>> {
+    state.read(|c| search::get_headings(c, &ids).map_err(err))
 }
 
 /// The chapters found for a book kept by pages (JSON; None: not looked for yet, or the text has changed since).
@@ -1696,7 +1741,9 @@ fn serve_file(app: &AppHandle, uri: &str, range: Option<&str>) -> tauri::http::R
     });
     match found {
         Ok(Some((mime, data, cache))) => {
-            tauri::http::Response::builder().header("Content-Type", mime).header("Cache-Control", cache).body(data).unwrap()
+            let answer = tauri::http::Response::builder().header("Content-Type", mime).header("Cache-Control", cache);
+            // (a PDF is read by the program itself, pdf.js, and not by a picture: `only_for_us` says who may)
+            if role == "original" { answer.header("Access-Control-Allow-Origin", "*") } else { answer }.body(data).unwrap()
         }
         _ => not_found(),
     }
@@ -1901,6 +1948,7 @@ fn main() {
             restore_doc,
             list_trash,
             purge_docs,
+            get_headings,
             get_chapters,
             set_chapters,
             list_bookmarks,
@@ -1968,8 +2016,14 @@ fn main() {
             build_verse_index,
             verse_index_status,
             search_verse_index,
+            verses_typed,
             verse_cards,
             verse_of_day,
+            verse_one,
+            verse_steps,
+            verse_comment,
+            verse_works,
+            work_verses,
             library_open,
             library_attachments,
             open_external,

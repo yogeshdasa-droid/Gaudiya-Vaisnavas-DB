@@ -45,6 +45,8 @@ export interface SearchResult {
   persons: { id: number; name: string; snippet: string; tree: boolean; /** Enter opens it */ exact: boolean }[];
   facets: { name: string; count: number }[];
   terms: Term[];
+  /** words of the library that were looked for too, a letter away from those typed */
+  also: string[];
   millis: number;
   error: string | null;
 }
@@ -541,6 +543,8 @@ export const api = {
   search: (params: SearchParams) => invoke<SearchResult>("search", { params }),
   listDocs: () => invoke<DocListItem[]>("list_docs"),
   getDoc: (id: number) => invoke<{ doc: DocInfo; toc: TocEntry[] }>("get_doc", { id }),
+  /** the headings of several texts in one go: [text, part, heading] */
+  getHeadings: (ids: number[]) => invoke<[number, number, string][]>("get_headings", { ids }),
   getSections: (docId: number, from: number, to: number) => invoke<SectionText[]>("get_sections", { docId, from, to }),
   resolveLink: (target: string) => invoke<LinkTarget>("resolve_link", { target }),
 
@@ -698,8 +702,19 @@ export const api = {
   buildVerseIndex: () => invoke<{ verses: number; in_several_texts: number }>("build_verse_index"),
   verseIndexStatus: () => invoke<{ verses: number; stale: boolean; age_hours: number }>("verse_index_status"),
   searchVerseIndex: (query: string, limit = 40) => invoke<VerseHit[]>("search_verse_index", { query, limit }),
+  /** a reference to a work that is not whole in the books of verses («cb madhya 28.200»), or to a chapter of it */
+  versesTyped: (query: string) => invoke<{ work: string; nums: number[]; verses: VerseHit[] } | null>("verses_typed", { query }),
   /** the verses at these places of the books of verses: [text, part] */
   verseCards: (places: [number, number][]) => invoke<VerseHit[]>("verse_cards", { places }),
+  /** a verse by its number in the index (null: it is not there any more) */
+  verseOne: (id: number) => invoke<VerseHit | null>("verse_one", { id }),
+  /** the verses before and after it, in its work */
+  verseSteps: (id: number) => invoke<[VerseStep | null, VerseStep | null]>("verse_steps", { id }),
+  /** what a book says about a verse, in its own words */
+  verseComment: (c: VerseComment) => invoke<string>("verse_comment", { doc: c.from.doc_id, from: [c.from.ordinal, c.at], to: [c.ordinal_to, c.to] }),
+  /** the works that are not among the books of verses, and are known from the texts (the Caitanya-bhāgavata…) */
+  verseWorks: () => invoke<VerseWork[]>("verse_works"),
+  workVerses: (work: string, chapter?: string) => invoke<VerseHit[]>("work_verses", { work, chapter }),
   /** the verse of the day: one of those in the texts of that record or, if there is none, one of the most quoted */
   verseOfDay: (person: number | null, day: number) => invoke<{ verse: VerseHit; theirs: boolean } | null>("verse_of_day", { person, day }),
   audioDurations: (id: number) => invoke<Record<string, number>>("audio_durations", { id }),
@@ -971,6 +986,30 @@ export function hueOf(name: string): number {
 export const searchIn = (query: string, dir: string, limit: number) =>
   api.search({ query, titlesOnly: false, prefix: true, sort: "relevance", collections: [], dir, docId: null, personId: null, offset: 0, limit });
 
+export interface VerseSource {
+  doc_id: number;
+  ordinal: number;
+  title: string;
+}
+/** a piece of a book: from a letter of a part to a letter of another one (`api.verseComment` gives its words) */
+export interface VerseComment {
+  from: VerseSource;
+  at: number;
+  ordinal_to: number;
+  to: number;
+  /** the purport of that very verse, in its own book */
+  own: boolean;
+}
+export interface VerseStep {
+  id: number;
+  reference: string;
+}
+export interface VerseWork {
+  work: string;
+  verses: number;
+  /** its chapters with how many verses each has; none: it is read in one go */
+  chapters: [string, number][];
+}
 /** a verse, once: from the book it comes from, with its translation and every text that quotes it (verse_index.rs) */
 export interface VerseHit {
   /** in the index of verses (0 = it is not there) */
@@ -978,13 +1017,28 @@ export interface VerseHit {
   /** its lines */
   best: string;
   reference: string | null;
+  /** its work, if it is one of those of `verseWorks` */
+  work: string | null;
+  /** how the work that is being read calls it, if it is not by `reference` («Brahma-saṁhitā 5.29», that in «Versos» is CC Ādi 5.22) */
+  called: string | null;
+  /** 2: of the books of verses · 1: of a book that names its verses · 0: as the texts that quote it say */
+  sure: number;
+  /** other references the books give it */
+  cited: string[];
   /** its place in the books of verses */
   doc_id: number | null;
   ordinal: number | null;
   translation: string | null;
   /** the translation is of the same verse in this other book */
   translation_of: string | null;
+  /** the text of the library it is taken from */
+  translation_from: VerseSource | null;
   synonyms: string | null;
+  synonyms_from: VerseSource | null;
+  /** what other books say it means */
+  notes: { lang: "es" | "en"; text: string; from: VerseSource }[];
+  /** its purport first, and what other books say about it */
+  comments: VerseComment[];
   /** the other books of verses that have it */
   also: { reference: string; doc_id: number; ordinal: number }[];
   /** how many texts quote it (without the books of verses), and where */

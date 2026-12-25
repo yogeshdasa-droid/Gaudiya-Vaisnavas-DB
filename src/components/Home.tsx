@@ -7,7 +7,8 @@ import { LotusDivider, LotusMandala } from "./Logo";
 import { Calendar } from "./Calendar";
 import { Today } from "./Today";
 import { TodayYears } from "./TodayYears";
-import { VersePlaceOf } from "../verseRefs";
+import type { Term } from "../fold";
+import type { VerseKey } from "../verseRefs";
 import type { RailZone } from "./Rail";
 import { FavFace, useFavorites } from "./favorites";
 import { moveId, useReorder } from "./reorder";
@@ -44,10 +45,10 @@ interface Props {
   onClearRecent: () => void;
   /** «Today, in other years»: the texts, to find the written lectures of this day */
   docs: DocListItem[];
-  onOpenDoc: (docId: number, ordinal?: number) => void;
+  onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void;
   onAudio: (rel: string) => void;
   /** a verse, in its chapter of «Versos» */
-  onVerse: (p: VersePlaceOf) => void;
+  onVerse: (v: VerseKey) => void;
   /** a zone of the bar, from its door on this page */
   onZone: (z: RailZone) => void;
 }

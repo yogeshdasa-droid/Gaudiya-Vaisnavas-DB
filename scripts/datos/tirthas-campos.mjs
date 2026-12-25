@@ -1,5 +1,5 @@
 // node tirthas-campos.mjs <plan.json> [puerto]   (25-12-2026)
-// Plan: [{ id, name, set: { field: { from, to } }, people: [{ personId, name, role }] }] — aka, region, location, about, source, lat, lon.
+// Plan: [{ id, name, set: { field: { from, to } }, people: [{ personId, name, role }] }] — name, aka, region, location, about, source, lat, lon.
 // A field becomes «to» only if it is now exactly «from», so nothing changed by hand is lost: it is told instead. The people are
 // added to those the place already has (a person who is there keeps their own role). One save per place, its texts and pictures are
 // left as they are, and the earlier version of the place is kept by the app. Everything is checked before the first save. Twice = nothing.
@@ -12,13 +12,13 @@ await new Promise((r) => (ws.onopen = r));
 const expr = `(async () => { try {
   const inv = window.__TAURI_INTERNALS__.invoke;
   const plan = ${JSON.stringify(plan)};
-  const keys = ["name", "aka", "region", "location", "about", "source", "lat", "lon"], may = keys.slice(1);
+  const keys = ["name", "aka", "region", "location", "about", "source", "lat", "lon"], may = keys;
   const persons = new Map((await inv("list_persons")).map((p) => [p.id, p.name]));
   const places = new Map((await inv("list_places")).map((p) => [p.id, p]));
   const wrong = [], other = [];
   for (const g of plan) {
     const p = places.get(g.id);
-    if (!p || p.name !== g.name) wrong.push(g.id + ": " + (p ? p.name : "no place") + " is not " + g.name);
+    if (!p || (p.name !== g.name && p.name !== g.set.name?.to)) wrong.push(g.id + ": " + (p ? p.name : "no place") + " is not " + g.name);
     for (const k of Object.keys(g.set)) if (!may.includes(k)) wrong.push(g.id + ": field " + k);
     for (const x of g.people) if (persons.get(x.personId) !== x.name) wrong.push(g.id + ": person " + x.personId + " is not " + x.name);
   }
