@@ -753,62 +753,6 @@ button.au-chip:hover {
   margin-left: auto;
   font-weight: 400;
 }
-.ty-people {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-.ty-person {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 14px 8px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s var(--ease), transform 0.15s var(--ease);
-}
-.ty-person:hover {
-  border-color: var(--accent);
-  transform: translateY(-1px);
-}
-.ty-photo {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  overflow: hidden;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  background: var(--sunken);
-  color: var(--muted);
-  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--saffron);
-}
-.ty-photo img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.ty-person-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.ty-person-text em {
-  font-style: normal;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-.ty-person-text strong {
-  font-family: var(--font-serif);
-  font-weight: 600;
-}
 .ty-years {
   border: 1px solid var(--border);
   border-radius: 12px;

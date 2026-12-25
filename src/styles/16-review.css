@@ -141,9 +141,6 @@
   padding: 0 6px;
   font-size: 12px;
 }
-.results:not(:has(.also-in)) .also-jump {
-  display: none;
-}
 
 /* Home: what was open, in two rows under the doors */
 .home-recent .mini-list {

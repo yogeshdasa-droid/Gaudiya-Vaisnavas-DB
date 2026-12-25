@@ -442,14 +442,11 @@
   width: auto;
   height: auto;
   padding: 5px 10px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  /* what does not fit goes to a second row: no button out of sight */
+  flex-wrap: wrap;
+  overflow: hidden;
   border-right: 0;
   border-bottom: 1px solid var(--lotus-line, var(--border));
-  scrollbar-width: none;
-}
-:root[data-rail="top"] .rail::-webkit-scrollbar {
-  display: none;
 }
 :root[data-rail="top"] .rail-brand {
   padding: 0 12px 0 2px;

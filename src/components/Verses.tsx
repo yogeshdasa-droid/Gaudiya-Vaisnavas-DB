@@ -1,60 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Quote, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Quote, Search } from "lucide-react";
 import { PageHead } from "./PageHead";
-import { api, DocListItem, Hit, searchIn, SectionText, VerseHit } from "../api";
+import { VerseCard } from "./VerseCard";
+import { buildIndex, useShelf, VERSES_DIR, verseCards } from "./useVerses";
+import { api, DocListItem, VerseHit } from "../api";
 import { T } from "../i18n";
-import { renderMarkdown, verseHtml } from "../markdown";
-import { verseWorks } from "../verseBooks";
-import { foldName } from "./Sidebar";
+import { Shelf, ShelfAt, ShelfChapter, ShelfPart, shortRef, titleOf, VersePlaceOf, workOf } from "../verseRefs";
 
-/** «Versos» (Whisper, 21-11-2026: «un buscador de versos»): the verses of Śrīla Prabhupāda's books (collection
- *  «Versos», one section per verse — heading «SB 4.1.1», «BG 2.13», «CC Madhya 20.57» — loaded by
- *  scripts/datos/versos/cargar.mjs). Search by reference («sb 11.3.21», «Cc. M 20.57») or by words of the verse or its
- *  translation, with or without diacritics; each verse shown in its lines, centred. */
-export const VERSES_DIR = "Versos";
+/** a part with so few verses (what the library has of the Bhakti-rasāmṛta-sindhu) is read whole, not chapter by chapter */
+const FEW = 40;
+const versesOf = (p: ShelfPart) => p.chapters.reduce((n, c) => n + c.verses.length, 0);
+const isWhole = (p: ShelfPart) => p.chapters.length === 1 || versesOf(p) <= FEW;
 
-const LILA: Record<string, string> = { a: "adi", adi: "adi", m: "madhya", madhya: "madhya", an: "antya", antya: "antya" };
-/** a reference typed in any way → the key of a heading («sb 11.3.21», «cc madhya 20.57»), or null */
-export function refKey(q: string): string | null {
-  const s = foldName(q).replace(/[.,:;]+(?=\s|[a-z])/g, " ").replace(/\s+/g, " ").trim();
-  let m = /^(?:sb|bhag|srimad bhagavatam|bhagavatam)\s*(\d+\.\d+\.\d+(?:-\d+)?)$/.exec(s);
-  if (m) return `sb ${m[1]}`;
-  m = /^(?:bg|gita|bhagavad gita)\s*(\d+\.\d+(?:-\d+)?)$/.exec(s);
-  if (m) return `bg ${m[1]}`;
-  m = /^(?:cc\s*)?(a|adi|m|madhya|an|antya)(?:\s*lila)?\s*(\d+\.\d+(?:-\d+)?)$/.exec(s);
-  if (m) return `cc ${LILA[m[1]]} ${m[2]}`;
-  m = /^(?:iso|isopanisad|sri isopanisad)\s*(\d+)$/.exec(s);
-  if (m) return `iso ${m[1]}`;
-  m = /^(?:noi|upadesamrta|sri upadesamrta|nectar of instruction)\s*(\d+)$/.exec(s);
-  if (m) return `noi ${m[1]}`;
-  return null;
-}
-/** the key of a section heading («CC Madhya 20.57» → «cc madhya 20.57») */
-const headKey = (h: string) => foldName(h).replace(/\s+/g, " ").trim();
-
-interface Found {
-  docId: number;
-  ordinal: number;
-  heading: string;
-  text: string;
-}
-
-export function Verses({ t, docs, onOpenDoc }: { t: T; docs: DocListItem[]; onOpenDoc: (docId: number, ordinal?: number) => void }) {
-  const [q, setQ] = useState("");
-  const [found, setFound] = useState<Found[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  // 22-11-2026: the same words in the WHOLE library (books, lectures, Anthology…), not only in the collection «Versos»
-  const [wide, setWide] = useState<Hit[]>([]);
-  // the verse index (derived, built from the whole library): one card per verse with the texts that have it
-  const [cards, setCards] = useState<VerseHit[]>([]);
+/** «Versos» (Whisper, 21-11-2026; by works and chapters since 25-12-2026): the books of verses (collection «Versos», one
+ *  section for each verse, loaded by scripts/datos/versos/cargar.mjs), from the work to the canto, the chapter and its verses.
+ *  To look for one, the search box on top: a reference or some words of it. */
+export function Verses({ t, lang, docs, at, onAt, onOpenDoc, onFind }: {
+  t: T;
+  lang: string;
+  docs: DocListItem[];
+  /** the work, canto or chapter being read (the back arrow goes from one to the other) */
+  at?: ShelfAt;
+  onAt: (at?: ShelfAt) => void;
+  onOpenDoc: (docId: number, ordinal?: number) => void;
+  /** to the search box on top */
+  onFind: () => void;
+}) {
+  const shelf = useShelf(docs);
   const [indexing, setIndexing] = useState(false);
   const [indexN, setIndexN] = useState<number | null>(null);
   // the library changed after the index was built (a text was added or edited)
   const [stale, setStale] = useState(false);
-  const buildIndex = async () => {
+  const build = async () => {
     setIndexing(true);
     try {
-      setIndexN((await api.buildVerseIndex()).verses);
+      setIndexN(await buildIndex());
       setStale(false);
     } finally {
       setIndexing(false);
@@ -66,175 +46,186 @@ export function Verses({ t, docs, onOpenDoc }: { t: T; docs: DocListItem[]; onOp
       .verseIndexStatus()
       .then((st) => {
         if (st.verses > 0) setIndexN(st.verses);
-        if (st.verses === 0 || (st.stale && st.age_hours >= 24)) buildIndex();
+        if (st.verses === 0 || (st.stale && st.age_hours >= 24)) build();
         else setStale(st.stale);
       })
       .catch(() => setIndexN(0));
   }, []);
-  const input = useRef<HTMLInputElement>(null);
-  const books = useMemo(() => docs.filter((d) => d.dir.split("/")[0] === VERSES_DIR), [docs]);
-  // every heading of the verse books → where it is (for the references)
-  const [index, setIndex] = useState<Map<string, { docId: number; ordinal: number }> | null>(null);
+  const onVerse = (p: VersePlaceOf) => {
+    const to = shelf?.at(p);
+    if (to) onAt(to);
+    else onOpenDoc(p.docId, p.ordinal);
+  };
+  const box = useRef<HTMLDivElement>(null);
+  const page = at ? `${at.work}|${at.part}|${at.chapter ?? ""}` : "";
   useEffect(() => {
-    input.current?.focus();
-    let alive = true;
-    Promise.all(books.map((b) => api.getDoc(b.id).then((d) => d.toc.map((e) => [b.id, e] as const))))
-      .then((all) => {
-        if (!alive) return;
-        const m = new Map<string, { docId: number; ordinal: number }>();
-        for (const [docId, e] of all.flat()) if (e.heading) m.set(headKey(e.heading), { docId, ordinal: e.ordinal });
-        setIndex(m);
-      })
-      .catch(() => setIndex(new Map()));
-    return () => void (alive = false);
-  }, [books]);
+    // (in braces: what a scroll gives back is not for React, which would take it for something to call on leaving)
+    box.current?.scrollTo({ top: 0 });
+  }, [page]);
 
-  useEffect(() => {
-    const words = q.trim();
-    if (words.length < 2) {
-      setWide([]);
-      setCards([]);
-      return setFound(null);
-    }
-    let alive = true;
-    const h = window.setTimeout(async () => {
-      setBusy(true);
-      try {
-        const key = refKey(words);
-        let places: { docId: number; ordinal: number }[] = [];
-        if (key && index) {
-          const exact = index.get(key);
-          // «SB 1.2.3» may be inside «SB 1.2.3-4»
-          const inRange = () => {
-            const [, head, n] = /^(.*\.)(\d+)$/.exec(key) ?? [];
-            if (!head) return null;
-            for (const [k, v] of index) {
-              const r = new RegExp(`^${head.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\d+)-(\\d+)$`).exec(k);
-              if (r && +r[1] <= +n && +n <= +r[2]) return v;
-            }
-            return null;
-          };
-          const hit = exact ?? inRange();
-          if (hit) places = [hit];
-        }
-        if (!places.length && !key) {
-          const r = await searchIn(words, VERSES_DIR, 40);
-          places = r.hits.map((x) => ({ docId: x.docId, ordinal: x.ordinal }));
-        }
-        if (!key && alive && indexN) {
-          const c = await api.searchVerseIndex(words, 40).catch(() => []);
-          if (alive) setCards(c);
-        } else if (alive) setCards([]);
-        if (!key && alive) {
-          // the exact phrase first (the verse as typed), then the loose words; never the «Versos» collection again
-          const exact = await api.search({ query: '"' + words.replace(/"/g, "") + '"', titlesOnly: false, prefix: false, sort: "relevance", collections: [], dir: null, docId: null, personId: null, offset: 0, limit: 60 }).catch(() => null);
-          const loose = exact && exact.hits.length >= 8 ? null : await searchIn(words, "", 60).catch(() => null);
-          const seen = new Set<number>();
-          const all: Hit[] = [];
-          for (const h of [...(exact?.hits ?? []), ...(loose?.hits ?? [])])
-            if (h.dir.split("/")[0] !== VERSES_DIR && !seen.has(h.sectionId)) (seen.add(h.sectionId), all.push(h));
-          if (alive) setWide(all);
-        } else if (alive) setWide([]);
-        const texts: Found[] = [];
-        for (const p of places) {
-          const [s]: SectionText[] = await api.getSections(p.docId, p.ordinal, p.ordinal);
-          if (s) texts.push({ docId: p.docId, ordinal: p.ordinal, heading: s.heading ?? "", text: s.text });
-        }
-        if (alive) setFound(texts);
-      } finally {
-        if (alive) setBusy(false);
-      }
-    }, 300);
-    return () => {
-      alive = false;
-      window.clearTimeout(h);
-    };
-  }, [q, index, indexN]);
-
-  const works = useMemo(() => verseWorks(books), [books]);
-  const bookButton = (b: { id: number; label: string }) => (
-    <button key={b.id} className="pick" onClick={() => onOpenDoc(b.id)}>
-      {b.label}
-    </button>
-  );
-
+  const books = docs.filter((d) => d.dir.split("/")[0] === VERSES_DIR);
+  const part = at && shelf?.part(at.work, at.part);
   return (
-    <div className="verses-page">
-      <PageHead t={t} icon={Quote} title={t.verses} sub={books.length ? t.versesBooks(books.length) : undefined} />
-      <div className="katha-search">
-        <Search size={18} />
-        <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.versesPlaceholder} />
-        {q && (
-          <button className="icon-btn" onClick={() => setQ("")} title={t.clearSearch}>
-            <X size={16} />
-          </button>
-        )}
-      </div>
-      {!books.length && <p className="muted">{t.versesNone}</p>}
-      {books.length > 0 && !found && (
-        <div className="verses-help">
-          <p className="muted small">{t.versesHelp}</p>
-          <h2>{t.versesOpenBook}</h2>
-          {works
-            .filter((w) => w.parts.length > 1)
-            .map((w) => (
-              <div key={w.work} className="verse-work">
-                <strong>{w.work}</strong>
-                <span>{w.parts.map(bookButton)}</span>
-              </div>
-            ))}
-          <div className="verse-work">
-            <strong>{t.versesOther}</strong>
-            <span>{works.filter((w) => w.parts.length === 1).map((w) => bookButton(w.parts[0]))}</span>
-          </div>
-        </div>
+    <div className="verses-page" ref={box}>
+      {!books.length ? (
+        <>
+          <PageHead t={t} icon={Quote} title={t.verses} />
+          <p className="muted">{t.versesNone}</p>
+        </>
+      ) : !shelf || !at || !part ? (
+        <>
+          <PageHead t={t} icon={Quote} title={t.verses} sub={shelf ? t.versesCount(shelf.total.toLocaleString(lang)) : undefined} help={[t.versesHelp, t.versesHelp2]} actions={<FindButton t={t} onFind={onFind} />} />
+          {shelf && <Landing t={t} shelf={shelf} loose={books.filter((b) => shelf.loose.has(b.id))} onAt={onAt} onOpenDoc={onOpenDoc} />}
+        </>
+      ) : at.chapter === undefined && !isWhole(part) ? (
+        <Chapters t={t} at={at} part={part} onAt={onAt} />
+      ) : (
+        <Chapter key={page} t={t} shelf={shelf} at={at} part={part} onAt={onAt} onVerse={onVerse} onOpenDoc={onOpenDoc} />
       )}
-      {indexing && <p className="muted small">{t.versesIndexing}</p>}
-      {found && !found.length && !wide.length && !cards.length && !busy && <p className="muted">{t.versesNothing}</p>}
-      {cards.map((c) => (
-        <article key={`i${c.id}`} className="verse-card">
-          <div className="reader-body" dangerouslySetInnerHTML={{ __html: verseHtml(c.reference ?? "", c.best) }} />
-          <details className="verse-where">
-            <summary className="small muted">{t.versesIn(c.docs)}</summary>
-            {c.places.map((p) => (
-              <button key={`${p.doc_id}:${p.ordinal}`} className="link-btn small" onClick={() => onOpenDoc(p.doc_id, p.ordinal)}>
-                <BookOpen size={13} /> {p.title}
-                {p.heading ? " › " + p.heading : ""}
-              </button>
-            ))}
-          </details>
-        </article>
-      ))}
-      {found?.filter((f) => !cards.some((c) => c.places.some((p) => p.doc_id === f.docId && p.ordinal === f.ordinal))).map((f) => (
-        <article key={`${f.docId}:${f.ordinal}`} className="verse-card">
-          <div className="reader-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(f.text) }} />
-          <button className="link-btn small" onClick={() => onOpenDoc(f.docId, f.ordinal)}>
-            <BookOpen size={13} /> {t.versesOpen}
-          </button>
-        </article>
-      ))}
-      {!!indexN && !indexing && (
-        <p className="muted small verses-reindex">
-          {stale ? t.versesStale : t.versesIndexed(indexN)}{" "}
-          <button className="link-btn small" onClick={buildIndex}>
-            {stale ? t.versesUpdate : t.versesReindex}
-          </button>
-        </p>
-      )}
-      {wide.length > 0 && (
-        <section className="verses-wide">
-          <h3 className="small muted">{t.versesWide(wide.length)}</h3>
-          {wide.map((h) => (
-            <article key={h.sectionId} className="verse-card">
-              <p className="snippet" dangerouslySetInnerHTML={{ __html: h.snippet }} />
-              <button className="link-btn small" onClick={() => onOpenDoc(h.docId, h.ordinal)}>
-                <BookOpen size={13} /> {h.title}
-                {h.heading ? " › " + h.heading : ""}
-              </button>
-            </article>
-          ))}
-        </section>
+      {indexing ? (
+        <p className="muted small verses-reindex">{t.versesIndexing}</p>
+      ) : (
+        !!indexN &&
+        (stale || !at) && (
+          <p className="muted small verses-reindex">
+            {stale ? t.versesStale : t.versesIndexed(indexN.toLocaleString(lang))}{" "}
+            <button className="link-btn small" onClick={build}>
+              {stale ? t.versesUpdate : t.versesReindex}
+            </button>
+          </p>
+        )
       )}
     </div>
+  );
+}
+
+const FindButton = ({ t, onFind }: { t: T; onFind: () => void }) => (
+  <button className="btn ghost" onClick={onFind}>
+    <Search size={15} /> {t.versesFind}
+  </button>
+);
+
+/** the first page: the works, and what opens each one */
+function Landing({ t, shelf, loose, onAt, onOpenDoc }: { t: T; shelf: Shelf; loose: DocListItem[]; onAt: (at: ShelfAt) => void; onOpenDoc: (docId: number) => void }) {
+  const small = shelf.works.filter((w) => w.parts.length === 1 && isWhole(w.parts[0]));
+  return (
+    <div className="verses-help">
+      {shelf.works
+        .filter((w) => !small.includes(w))
+        .map((w) => (
+          <div key={w.id} className="verse-work">
+            <strong>
+              {w.name}
+              <em>{t.versesN(w.verses)}</em>
+            </strong>
+            <span>
+              {w.parts.length > 1
+                ? w.parts.map((p) => (
+                    <button key={p.part} className="pick" title={t.versesN(versesOf(p))} onClick={() => onAt({ work: w.id, part: p.part })}>
+                      {p.label}
+                    </button>
+                  ))
+                : w.parts[0].chapters.map((c) => (
+                    <button key={c.n} className="pick" title={[c.title, t.versesN(c.verses.length)].filter(Boolean).join("\n")} onClick={() => onAt({ work: w.id, part: "", chapter: c.n })}>
+                      {c.n}
+                    </button>
+                  ))}
+            </span>
+          </div>
+        ))}
+      <div className="verse-work">
+        <strong>{t.versesOther}</strong>
+        <span>
+          {small.map((w) => (
+            <button key={w.id} className="pick" title={t.versesN(w.verses)} onClick={() => onAt({ work: w.id, part: w.parts[0].part })}>
+              {w.name}
+            </button>
+          ))}
+          {loose.map((d) => (
+            <button key={d.id} className="pick" onClick={() => onOpenDoc(d.id)}>
+              {d.title}
+            </button>
+          ))}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** «Versos › Śrīmad-Bhāgavatam 10 › 14»: each step goes back to it */
+function Crumbs({ t, at, onAt }: { t: T; at: ShelfAt; onAt: (at?: ShelfAt) => void }) {
+  const name = workOf(at.work).name + (at.part ? ` · ${at.work === "CC" ? `${at.part}-līlā` : at.part}` : "");
+  return (
+    <span className="verse-crumbs">
+      <button onClick={() => onAt()}>{t.verses}</button>
+      <ChevronRight size={15} />
+      {at.chapter === undefined ? <span>{name}</span> : <button onClick={() => onAt({ work: at.work, part: at.part })}>{name}</button>}
+      {at.chapter !== undefined && (
+        <>
+          <ChevronRight size={15} />
+          <span>{at.chapter}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+function Chapters({ t, at, part, onAt }: { t: T; at: ShelfAt; part: ShelfPart; onAt: (at?: ShelfAt) => void }) {
+  return (
+    <>
+      <PageHead t={t} icon={Quote} title={<Crumbs t={t} at={at} onAt={onAt} />} sub={`${t.versesChapters(part.chapters.length)} · ${t.versesN(versesOf(part))}`} />
+      <div className="verse-chapters">
+        {part.chapters.map((c) => (
+          <button key={c.n} onClick={() => onAt({ work: at.work, part: at.part, chapter: c.n })}>
+            <b>{c.n}</b>
+            <span>{c.title || t.versesChapter(c.n)}</span>
+            <em>{t.versesN(c.verses.length)}</em>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Chapter({ t, shelf, at, part, onAt, onVerse, onOpenDoc }: { t: T; shelf: Shelf; at: ShelfAt; part: ShelfPart; onAt: (at?: ShelfAt) => void; onVerse: (p: VersePlaceOf) => void; onOpenDoc: (docId: number, ordinal?: number) => void }) {
+  const chapters: ShelfChapter[] = useMemo(() => (at.chapter === undefined ? part.chapters : part.chapters.filter((c) => c.n === at.chapter)), [part, at.chapter]);
+  const verses = useMemo(() => chapters.flatMap((c) => c.verses), [chapters]);
+  const [cards, setCards] = useState<VerseHit[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    verseCards(verses).then((v) => alive && setCards(v), () => alive && setCards([]));
+    return () => void (alive = false);
+  }, [verses]);
+  // the verse asked for, in sight
+  const list = useRef<HTMLDivElement>(null);
+  const wanted = at.verse === undefined ? undefined : verses.find((v) => v.verse === at.verse);
+  useEffect(() => {
+    if (cards && at.verse !== undefined) list.current?.querySelector(".verse-card.on")?.scrollIntoView({ block: "center" });
+  }, [cards, at.verse]);
+  const before = shelf.step(at, -1);
+  const after = shelf.step(at, 1);
+  const steps = at.chapter !== undefined && (
+    <>
+      <button className="btn ghost" disabled={!before} onClick={() => before && onAt(before)} title={t.rd.prevChapter}>
+        <ChevronLeft size={15} /> {before ? shortRef(before) : ""}
+      </button>
+      <button className="btn ghost" disabled={!after} onClick={() => after && onAt(after)} title={t.rd.nextChapter}>
+        {after ? shortRef(after) : ""} <ChevronRight size={15} />
+      </button>
+    </>
+  );
+  const title = at.chapter === undefined ? "" : titleOf(at.work, at.part, at.chapter);
+  return (
+    <>
+      <PageHead t={t} icon={Quote} title={<Crumbs t={t} at={at} onAt={onAt} />} sub={t.versesN(verses.length)} actions={steps || undefined} />
+      {title && <h2 className="verse-chapter-title">{title}</h2>}
+      <div className="verse-list" ref={list}>
+        {!cards && <p className="muted">…</p>}
+        {cards?.map((v) => (
+          <VerseCard key={`${v.doc_id}:${v.ordinal}`} t={t} v={v} on={!!wanted && wanted.docId === v.doc_id && wanted.ordinal === v.ordinal} onVerse={onVerse} onOpenDoc={onOpenDoc} />
+        ))}
+      </div>
+      {steps && cards && <div className="verse-steps">{steps}</div>}
+    </>
   );
 }

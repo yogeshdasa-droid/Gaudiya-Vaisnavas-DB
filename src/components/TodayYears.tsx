@@ -1,21 +1,21 @@
 // «Today, in other years» on Home (Whisper, 18-11-2026): what Śrīla Gurudeva said on this day of the month in other
 // years — his recordings («Audios», by the date in their names) and his written lectures («Lectures Gurudeva» and the
-// Anthology, by their date) — and, above, whose appearance or disappearance it is today by the calendar.
+// Anthology, by their date). Whose day it is by the calendar is in «Hoy» (Today.tsx).
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, CalendarHeart, Headphones, Pause, Play, UserRound } from "lucide-react";
-import { api, AUDIOS_LIB, CalEvent, DocListItem, fileUrl, libUrl } from "../api";
+import { BookOpen, CalendarHeart, Headphones, Pause, Play } from "lucide-react";
+import { AUDIOS_LIB, DocListItem, libUrl } from "../api";
 import { Lang, T } from "../i18n";
 import { formatLecDate } from "./Anthology";
 import { langShown, Rec, scanAudios, Written, writtenByDate } from "./Audios";
 import { player, Track, usePlayer } from "../audioPlayer";
-import { audioKey, useAudioData } from "../audioData";
+import { useAudioData } from "../audioData";
+import { titleOfRec } from "./recordings";
 
 interface Props {
   t: T;
   lang: Lang;
   docs: DocListItem[];
   reload: number;
-  onPerson: (id: number) => void;
   onOpenDoc: (docId: number, ordinal?: number) => void;
   /** the page of a recording in «Audios» */
   onAudio: (rel: string) => void;
@@ -27,13 +27,12 @@ const SHOWN = 4;
 
 const mmdd = (d: Date) => `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-export function TodayYears({ t, lang, docs, reload, onPerson, onOpenDoc, onAudio }: Props) {
+export function TodayYears({ t, lang, docs, reload, onOpenDoc, onAudio }: Props) {
   const T2 = t.todayYears;
   const today = useMemo(() => new Date(), []);
   const md = mmdd(today);
   const [recs, setRecs] = useState<Rec[] | null>(null);
   const [written, setWritten] = useState<Written[] | null>(null);
-  const [events, setEvents] = useState<CalEvent[]>([]);
   const links = useAudioData();
   const ps = usePlayer();
 
@@ -57,13 +56,6 @@ export function TodayYears({ t, lang, docs, reload, onPerson, onOpenDoc, onAudio
       alive = false;
     };
   }, [docs.length, reload]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    api.upcoming(today, 1).then(
-      (ds) => setEvents((ds[0]?.events ?? []).filter((e) => e.personId !== null && (e.kind === "appearance" || e.kind === "disappearance"))),
-      () => setEvents([]),
-    );
-  }, [reload, today]);
-
   // this day of the month, by year (the most recent first)
   const years = useMemo(() => {
     const by = new Map<string, Item[]>();
@@ -90,7 +82,7 @@ export function TodayYears({ t, lang, docs, reload, onPerson, onOpenDoc, onAudio
     return [...by].sort((a, b) => b[0].localeCompare(a[0]));
   }, [recs, written, md]);
 
-  const titleOf = (r: Rec) => links[audioKey(r.name)]?.title || r.title || r.name;
+  const titleOf = (r: Rec) => titleOfRec(r, links, t, lang);
   const tracks: Track[] = useMemo(
     () =>
       years.flatMap(([, its]) =>
@@ -108,7 +100,7 @@ export function TodayYears({ t, lang, docs, reload, onPerson, onOpenDoc, onAudio
   const [open, setOpen] = useState<Set<string>>(new Set());
 
   if (recs === null || written === null) return null;
-  if (!years.length && !events.length) return null;
+  if (!years.length) return null;
   const thisYear = today.getFullYear();
   const dayLabel = today.toLocaleDateString(lang === "es" ? "es-ES" : "en-GB", { day: "numeric", month: "long" });
 
@@ -118,19 +110,6 @@ export function TodayYears({ t, lang, docs, reload, onPerson, onOpenDoc, onAudio
         <CalendarHeart size={14} /> {T2.title} <span className="muted small">· {dayLabel}</span>
         {years.length > 0 && <span className="ty-count muted small">{T2.count(nAudio, nText, years.length)}</span>}
       </h2>
-      {events.length > 0 && (
-        <div className="ty-people">
-          {events.map((e, i) => (
-            <button key={i} className="ty-person" data-ctx="person" data-id={e.personId!} onClick={() => onPerson(e.personId!)} title={e.note || undefined}>
-              <span className="ty-photo">{e.hasPhoto ? <img src={fileUrl("photo", e.personId!)} alt="" loading="lazy" /> : <UserRound size={22} />}</span>
-              <span className="ty-person-text">
-                <em>{e.kind === "appearance" ? T2.appearance : T2.disappearance}</em>
-                <strong>{e.name}</strong>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
       {years.length > 0 && (
         <div className="ty-years">
           {years.map(([y, its]) => (

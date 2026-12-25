@@ -1,9 +1,16 @@
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, FileText, Folder, ListTree, SearchX, UserRound, X } from "lucide-react";
-import { Hit, hueOf, SearchResult, Sort } from "../api";
-import { highlightParts, Term } from "../fold";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, ChevronDown, FileText, Film, Folder, Headphones, ListTree, MapPin, Mic, Quote, SearchX, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { fileUrl, Hit, hueOf, Place, SearchResult, Sort } from "../api";
+import { foldName, highlightParts, Term } from "../fold";
 import { Lang, T } from "../i18n";
+import { inTab, listsTexts, RESULT_TABS, ResultTab, tabCounts } from "../resultTabs";
+import { shortRef, ShelfAt, titleOf, VersePlaceOf } from "../verseRefs";
+import { langShown, Rec } from "./Audios";
+import { recMatch, titleOfRec, useRecordings } from "./recordings";
+import { FoundVerses } from "./useVerses";
+import { VerseCard } from "./VerseCard";
 import { AnimatedNumber, CollectionChip, collectionLabel } from "./ui";
+import { useAudioData } from "../audioData";
 
 export interface Filters {
   collections: string[];
@@ -27,6 +34,19 @@ export type SearchMode = "text" | "titles" | "meaning";
 interface Props {
   t: T;
   lang: Lang;
+  /** the tab, for words looked for in the whole library (null: only the texts of a folder, a record, a text; or no words) */
+  tab: ResultTab | null;
+  onTab: (k: ResultTab) => void;
+  query: string;
+  verses: FoundVerses & { busy: boolean };
+  places: Place[];
+  onVerse: (p: VersePlaceOf) => void;
+  /** a chapter or a canto of «Versos» */
+  onVersePage: (at: ShelfAt) => void;
+  onPlace: (id: number) => void;
+  onAudio: (rel: string) => void;
+  onVideo: (rel: string) => void;
+  onOpenDoc: (docId: number, ordinal?: number) => void;
   mode: SearchMode;
   onMode: (m: SearchMode) => void;
   /** words that begin with what is typed */
@@ -45,9 +65,25 @@ interface Props {
   onFilters: (f: Filters) => void;
   hasQuery: boolean;
   generation: number;
-  /** after the records and texts: the Tīrthas and Hari-kathā that say it too */
-  extra?: React.ReactNode;
 }
+
+/** the places with those words: first the ones called so, then those whose text says it */
+export function findPlaces(places: Place[], q: string): { named: Place[]; told: Place[] } {
+  const words = foldName(q).split(/\s+/).filter(Boolean);
+  if (words.join("").length < 3) return { named: [], told: [] };
+  const all = (s: string) => {
+    const hay = foldName(s);
+    return words.every((w) => hay.includes(w));
+  };
+  const named = places.filter((p) => all(`${p.name} ${p.aka}`));
+  const first = (p: Place) => (foldName(p.name).startsWith(words[0]) ? 0 : 1);
+  named.sort((a, b) => first(a) - first(b));
+  return { named, told: places.filter((p) => !named.includes(p) && all(`${p.region} ${p.about}`)) };
+}
+/** how many of each kind are seen in «Todo» */
+const FEW = { persons: 3, places: 6, verses: 2 };
+/** and of the recordings, in «Charlas», before asking for them all */
+const FEW_RECS = 5;
 
 /** a collection and its folders («Lectures Gurudeva», «Lectures Gurudeva/2003»…) as one */
 interface FacetGroup {
@@ -99,20 +135,56 @@ function ScopeChip({ icon, label, onClear }: { icon: React.ReactNode; label: str
   );
 }
 
+/** one kind of thing among the others: its name, how many, and the way to all of them */
+function Kind({ t, lang, icon, name, n, more, open, onAll, children }: { t: T; lang: Lang; icon: ReactNode; name: string; n: number; more?: boolean; open?: boolean; onAll?: () => void; children?: ReactNode }) {
+  return (
+    <section className="res-kind">
+      <h3>
+        {icon} {name}
+        {onAll && (more || open) ? (
+          <button className="link-btn small" onClick={onAll}>
+            {open ? t.resFewer : t.resSeeAll(n.toLocaleString(lang))}
+          </button>
+        ) : (
+          <span className="n">{n.toLocaleString(lang)}</span>
+        )}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
 export function Results(p: Props) {
-  const { t, lang, result, hits, loading, selected, onSelect, filters, onFilters, hasQuery } = p;
+  const { t, lang, result, hits, loading, selected, onSelect, filters, onFilters, hasQuery, tab, verses } = p;
   const listRef = useRef<HTMLDivElement>(null);
   const terms = result?.terms ?? [];
 
   useEffect(() => {
     listRef.current?.querySelector(`[data-i="${selected}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selected]);
-  // the records that say it: the first five, the rest on request
-  const [allPersons, setAllPersons] = useState(false);
+  // the recordings: the first ones, the rest on request
+  const [allRecs, setAllRecs] = useState<{ audio?: boolean; video?: boolean }>({});
   useEffect(() => {
     listRef.current?.scrollTo({ top: 0 });
-    setAllPersons(false);
-  }, [p.generation]);
+    setAllRecs({});
+  }, [p.generation, tab]);
+
+  // what is not a text: places and recordings, by the words themselves
+  const words = tab ? p.query : "";
+  const recordings = useRecordings();
+  const audios = useMemo(() => recMatch(recordings?.audio ?? [], words).filter((r) => langShown(r.lang)), [recordings, words]);
+  const videos = useMemo(() => recMatch(recordings?.video ?? [], words), [recordings, words]);
+  const { named, told } = useMemo(() => findPlaces(p.places, words), [p.places, words]);
+  const own = useAudioData();
+  const persons = hasQuery && result && !filters.collections.length ? result.persons : [];
+  const n = tabCounts(result?.facets ?? [], { persons: persons.length, verses: verses.list.length, versesByRef: verses.isRef, places: named.length + told.length, recordings: audios.length + videos.length });
+  // (by the titles or the meaning, the records are not looked for: how many there are is not known until their tab is opened)
+  const count = { ...n, persons: p.mode === "text" || tab === "persons" ? n.persons : null };
+  // in «Todo», a collection chosen in the filters leaves only its texts
+  const mixed = tab === "all" && !filters.collections.length;
+  const texts = !tab || listsTexts(tab);
+  const nVerses = verses.list.length;
+  const nothing = !verses.busy && !nVerses && !verses.page;
 
   const toggleCollection = (name: string) => {
     const has = filters.collections.includes(name);
@@ -120,7 +192,7 @@ export function Results(p: Props) {
   };
   // the collections in folders («Lectures Gurudeva/2003»…) as one chip with the total (21-11-2026: 30 chips were too
   // many); chosen, its parts appear in a row below to narrow it
-  const groups = groupFacets(result?.facets ?? []);
+  const groups = groupFacets((result?.facets ?? []).filter((f) => !tab || filters.collections.includes(f.name) || inTab(tab, f.name)));
   const groupOn = (g: FacetGroup) => g.parts.every((x) => filters.collections.includes(x.name));
   const groupSome = (g: FacetGroup) => g.parts.some((x) => filters.collections.includes(x.name));
   const toggleGroup = (g: FacetGroup) => {
@@ -142,9 +214,57 @@ export function Results(p: Props) {
   const scoped = !!filters.scope || !!filters.doc || !!filters.person;
   // the collections in one row (24-12-2026), the chosen ones first; «Más» has them all, and the other filters
   const [more, setMore] = useState(false);
+  // (in «Todo» they are behind the button «Filtros»: the tabs already say where to look)
+  const withFacets = more || tab !== "all" || filters.collections.length > 0;
   const shown = more ? groups : [...groups.filter(groupSome), ...groups.filter((g) => !groupSome(g))];
   const hidden = (filters.paramparaOnly ? 1 : 0) + filters.kinds.length + (hasQuery && p.prefix ? 1 : 0);
-  const extraRef = useRef<HTMLDivElement>(null);
+  const personRow = (ph: SearchResult["persons"][number]) => (
+    <button key={ph.id} className="person-hit" data-ctx="person" data-id={ph.id} onClick={() => p.onPerson(ph.id)}>
+      <span className="person-hit-name">
+        <UserRound size={12} /> <Highlighted text={ph.name} terms={terms} />
+        {ph.tree && <span className="parampara-dot" title={t.parampara} />}
+      </span>
+      {ph.snippet && <span className="snippet" dangerouslySetInnerHTML={{ __html: ph.snippet }} />}
+    </button>
+  );
+  const placeRow = (pl: Place) => (
+    <button key={pl.id} className="res-place" onClick={() => p.onPlace(pl.id)}>
+      <span className="res-place-pic">{pl.hasPhoto ? <img src={`${fileUrl("placephoto", pl.id)}?v=${encodeURIComponent(pl.modified)}`} alt="" loading="lazy" /> : <MapPin size={16} />}</span>
+      <span>
+        <strong>{pl.name}</strong>
+        {pl.region && <em>{pl.region}</em>}
+        {pl.about.trim() && <span className="snippet">{pl.about.replace(/[#*_>\[\]]/g, "").trim().slice(0, 260)}</span>}
+      </span>
+    </button>
+  );
+  const recRow = (r: Rec, open: (rel: string) => void) => (
+    <button key={r.rel} className="res-rec" onClick={() => open(r.rel)} title={r.name}>
+      <span>{titleOfRec(r, own, t, lang)}</span>
+      <em>{[r.date, r.part, r.place].filter(Boolean).join(" · ")}</em>
+    </button>
+  );
+  const recs = (kind: "audio" | "video", list: Rec[], name: string, icon: ReactNode, open: (rel: string) => void) =>
+    list.length > 0 && (
+      <Kind t={t} lang={lang} icon={icon} name={name} n={list.length} more={list.length > FEW_RECS} open={allRecs[kind]} onAll={() => setAllRecs((x) => ({ ...x, [kind]: !x[kind] }))}>
+        {(allRecs[kind] ? list : list.slice(0, FEW_RECS)).map((r) => recRow(r, open))}
+      </Kind>
+    );
+  const verseCard = (v: FoundVerses["list"][number], brief: boolean) => <VerseCard key={`${v.id}:${v.doc_id}:${v.ordinal}`} t={t} v={v} compact brief={brief} onVerse={p.onVerse} onOpenDoc={p.onOpenDoc} />;
+  const versePage = verses.page && (
+    <button className="res-page" onClick={() => p.onVersePage(verses.page!)}>
+      <BookOpen size={15} />
+      <span>
+        <strong>{t.versesOpenPage(shortRef(verses.page))}</strong>
+        {verses.page.chapter !== undefined && <em>{titleOf(verses.page.work, verses.page.part, verses.page.chapter)}</em>}
+      </span>
+    </button>
+  );
+  const someVerses = !nothing && (
+    <Kind t={t} lang={lang} icon={<Quote size={14} />} name={t.resTab.verses} n={count.verses ?? 0} more={(count.verses ?? 0) > FEW.verses} onAll={() => p.onTab("verses")}>
+      {versePage}
+      {verses.list.slice(0, FEW.verses).map((v) => verseCard(v, !(verses.isRef && nVerses === 1)))}
+    </Kind>
+  );
   const sortBy = (
     <select className="sort-by" value={p.sort} title={t.sortBy} onChange={(e) => p.onSort(e.target.value as Sort)}>
       <option value="relevance">{t.sortRelevance}</option>
@@ -156,7 +276,17 @@ export function Results(p: Props) {
   return (
     <div className="results">
       <div className="filters">
-        {hasQuery && (
+        {tab && (
+          <div className="res-tabs" role="tablist">
+            {RESULT_TABS.map((k) => (
+              <button key={k} role="tab" aria-selected={tab === k} className={`${tab === k ? "on" : ""}${count[k] === 0 ? " none" : ""}`} title={t.resTabHint[k]} onClick={() => p.onTab(k)}>
+                {t.resTab[k]}
+                {!!count[k] && <span className="n">{k === "persons" && count[k]! >= 100 ? "100+" : count[k]!.toLocaleString(lang)}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        {hasQuery && texts && (
         <div className="search-how">
           <div className="seg small search-mode" data-n={3} data-on={p.mode === "meaning" ? 2 : p.mode === "titles" ? 1 : 0}>
             {(
@@ -172,8 +302,15 @@ export function Results(p: Props) {
             ))}
           </div>
           {sortBy}
+          {!withFacets && (
+            <button className={`facet more ${hidden ? "some" : ""}`} title={`${t.resFilters}: ${t.moreFilters}`} aria-label={t.resFilters} onClick={() => setMore(true)}>
+              <SlidersHorizontal size={14} />
+              {hidden > 0 && <span className="n">{hidden}</span>}
+            </button>
+          )}
         </div>
         )}
+        {texts && withFacets && (
         <div className="facet-line">
         <div className={`facets ${more ? "" : "one-row"}`}>
           <button className={`facet ${filters.collections.length === 0 ? "on" : ""}`} onClick={() => onFilters({ ...filters, collections: [] })}>
@@ -212,7 +349,8 @@ export function Results(p: Props) {
             <ChevronDown size={13} />
           </button>
         </div>
-        {open && (
+        )}
+        {texts && open && (
           <div className={`facets parts ${more ? "" : "one-row"}`}>
             <span className="parts-name">{label(open.name)}:</span>
             {open.parts.map((x) => (
@@ -227,7 +365,7 @@ export function Results(p: Props) {
             ))}
           </div>
         )}
-        {more && (
+        {texts && more && (
         <div className="facets kinds">
           <button
             className={`facet ${filters.paramparaOnly ? "on" : ""}`}
@@ -275,55 +413,79 @@ export function Results(p: Props) {
           </div>
         )}
         <div className="result-count">
-          {result && !result.error && (
+          {!tab && result && !result.error && (
             <>
               <strong>
                 <AnimatedNumber value={result.total} format={(n) => (hasQuery ? t.results(Math.round(n)) : t.documents(Math.round(n)))} />
               </strong>
             </>
           )}
-          {hasQuery && (
-            <button className="link-btn small also-jump" onClick={() => extraRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>
-              {t.alsoJump}
-            </button>
-          )}
           {!hasQuery && sortBy}
-          <span className={`loading-bar ${loading ? "on" : ""}`} />
+          <span className={`loading-bar ${loading || (!!tab && verses.busy) ? "on" : ""}`} />
         </div>
       </div>
 
       <div className="result-list" ref={listRef}>
         {result?.error && <div className="error-box">{result.error}</div>}
         {!result && [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} />)}
-        {result && !result.error && hits.length === 0 && result.persons.length === 0 && !loading && (
+        {result && !result.error && !loading && !verses.busy && (texts ? hits.length === 0 : !count[tab]) && (!mixed || (!persons.length && nothing && !count.places && !audios.length && !videos.length)) && (tab !== "talks" || (!audios.length && !videos.length)) && (tab !== "verses" || nothing) && (
           <div className="empty-state small">
             <SearchX size={34} />
-            <p>{t.noResults}</p>
-            <p className="muted small">{t.noResultsHint}</p>
+            <p>{tab === "verses" ? t.versesNothing : t.noResults}</p>
+            <p className="muted small">{tab === "verses" ? t.versesHelp2 : t.noResultsHint}</p>
           </div>
         )}
-        {hasQuery && result && result.persons.length > 0 && (
-          <div className="person-hits">
-            <div className="person-hits-title">
-              {t.personHits} <span className="n">{result.persons.length >= 100 ? "100+" : result.persons.length}</span>
-            </div>
-            {(allPersons ? result.persons : result.persons.slice(0, 5)).map((ph) => (
-              <button key={ph.id} className="person-hit" onClick={() => p.onPerson(ph.id)}>
-                <span className="person-hit-name">
-                  <UserRound size={12} /> <Highlighted text={ph.name} terms={terms} />
-                  {ph.tree && <span className="parampara-dot" title={t.parampara} />}
+        {mixed && (
+          <div className="res-some">
+            {/* a reference typed: its verse, first of all */}
+            {verses.isRef && someVerses}
+            {persons.length > 0 && (
+              <Kind t={t} lang={lang} icon={<UserRound size={14} />} name={t.resTab.persons} n={persons.length} more={persons.length > FEW.persons} onAll={() => p.onTab("persons")}>
+                {persons.slice(0, FEW.persons).map(personRow)}
+              </Kind>
+            )}
+            {named.length > 0 && (
+              <Kind t={t} lang={lang} icon={<MapPin size={14} />} name={t.resTab.places} n={count.places ?? 0} more={(count.places ?? 0) > Math.min(named.length, FEW.places)} onAll={() => p.onTab("places")}>
+                <div className="res-chips">
+                  {named.slice(0, FEW.places).map((pl) => (
+                    <button key={pl.id} className="pick" onClick={() => p.onPlace(pl.id)}>
+                      {pl.name}
+                    </button>
+                  ))}
+                </div>
+              </Kind>
+            )}
+            {!verses.isRef && someVerses}
+            {audios.length + videos.length > 0 && (
+              <button className="res-page" onClick={() => p.onTab("talks")}>
+                <Headphones size={15} />
+                <span>
+                  <strong>{t.resRecordings(audios.length, videos.length)}</strong>
                 </span>
-                {ph.snippet && <span className="snippet" dangerouslySetInnerHTML={{ __html: ph.snippet }} />}
               </button>
-            ))}
-            {result.persons.length > 5 && (
-              <button className="link-btn" onClick={() => setAllPersons((x) => !x)}>
-                {allPersons ? t.personHitsLess : t.personHitsAll(result.persons.length)}
-              </button>
+            )}
+            {hits.length > 0 && result && (
+              <Kind t={t} lang={lang} icon={<FileText size={14} />} name={t.resInTexts} n={result.total} />
             )}
           </div>
         )}
-        {hits.map((h, i) => (
+        {tab === "persons" && persons.map(personRow)}
+        {!tab && persons.slice(0, 5).map(personRow)}
+        {tab === "places" && [...named, ...told].map(placeRow)}
+        {tab === "verses" && (
+          <div className="res-verses">
+            {versePage}
+            {verses.list.map((v) => verseCard(v, false))}
+          </div>
+        )}
+        {tab === "talks" && (
+          <div className="res-some">
+            {recs("audio", audios, t.audios, <Headphones size={14} />, p.onAudio)}
+            {recs("video", videos, t.videos, <Film size={14} />, p.onVideo)}
+            {hits.length > 0 && result && <Kind t={t} lang={lang} icon={<Mic size={14} />} name={t.resWritten} n={result.total} />}
+          </div>
+        )}
+        {texts && hits.map((h, i) => (
           <article
             key={`${p.generation}:${h.sectionId}:${i}`}
             data-i={i}
@@ -360,12 +522,11 @@ export function Results(p: Props) {
             {h.snippet && <p className="snippet" dangerouslySetInnerHTML={{ __html: h.snippet }} />}
           </article>
         ))}
-        {result && hits.length < result.total && (
+        {texts && result && hits.length < result.total && (
           <button className="load-more" onClick={p.onLoadMore} disabled={loading}>
             {t.loadMore} · {hits.length.toLocaleString(lang)} / {result.total.toLocaleString(lang)}
           </button>
         )}
-        {hasQuery && <div ref={extraRef}>{p.extra}</div>}
       </div>
     </div>
   );

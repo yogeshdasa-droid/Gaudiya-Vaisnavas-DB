@@ -3,7 +3,7 @@
 // (pp. 901–922, Whisper's puranic_genealogy.json in src/data). They are names, not records: a name shows its line and the
 // records called the same, so later each one with a story can get its record. A first page by dynasties; each tree as a
 // drawing or as a list that folds; and beside it the whole line of a name, from tree to tree up to Brahmā (24-12-2026).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, LayoutGrid, Search, Trees, UserRound, X } from "lucide-react";
 import { api, type PersonListItem } from "../api";
 import type { Term } from "../fold";
@@ -100,6 +100,8 @@ const store = (k: string, v: string) => {
 };
 
 interface Props {
+  /** Linaje, the Tree and Vaṁśa, in place of the name of the screen */
+  tabs: ReactNode;
   t: T;
   lang: Lang;
   persons: PersonListItem[];
@@ -111,7 +113,7 @@ interface Props {
   onPlace: (at: VamsaPlace) => void;
 }
 
-export function Vamsa({ t, persons, onPerson, onOpenDoc, focus, onPlace }: Props) {
+export function Vamsa({ tabs, t, persons, onPerson, onOpenDoc, focus, onPlace }: Props) {
   const data = genealogies();
   const at = focus ?? last;
   useEffect(() => {
@@ -236,7 +238,7 @@ export function Vamsa({ t, persons, onPerson, onOpenDoc, focus, onPlace }: Props
           <header className="lin-head">
             <div className="lin-line">
               <h1>
-                <Trees size={20} /> {t.vamsa}
+                <Trees size={20} /> {tabs}
               </h1>
               <div className="lin-search">
                 <Search size={15} />

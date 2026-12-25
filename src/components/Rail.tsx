@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Archive, BarChart3, BookCopy, CalendarDays, ChevronDown, Clock3, Film, Flower2, GitFork, Headphones, History, Home, MapPin, Mic, Network, Quote, Search, Settings as Gear, Star, Trees, Users } from "lucide-react";
+import { Archive, BarChart3, BookCopy, CalendarDays, ChevronDown, Clock3, Flower2, GitFork, Headphones, History, Home, MapPin, Mic, Quote, Settings as Gear, Star, Users } from "lucide-react";
 import { T } from "../i18n";
 import type { SideTab } from "./Sidebar";
 import { APP_NAME, LogoMark } from "./Logo";
 
-export type RailView = "home" | "calendar" | "tree" | "timeline" | "lineage" | "panorama" | "vamsa" | "anthology" | "katha" | "audios" | "videos" | "verses";
+export type RailView = "home" | "calendar" | "timeline" | "lineage" | "panorama" | "anthology" | "audios" | "verses";
 
 interface Props {
   t: T;
@@ -23,22 +23,25 @@ interface Props {
 /** The bar in five zones, each with its title (Whisper, 21-11-2026 — «the app is a bit all over the place»): who
  *  (Vaiṣṇavas), where (Dhāma), when (Time), what they said (Hari-kathā) and the books (Library). No menus that open:
  *  every button in sight. A zone's title folds it. Each button can go to another zone or be hidden, and the order
- *  inside a zone changed (Ajustes › General › «Botones de la barra»). */
+ *  inside a zone changed (Ajustes › General › «Botones de la barra»). Since 25-12-2026 the Tree and Vaṁśa are tabs of
+ *  Linaje, and the videos of the audios (ScreenTabs), and «Search all» is the search box on top. */
 export const RAIL_ZONES = ["people", "dhama", "time", "katha", "library"] as const;
 export type RailZone = (typeof RAIL_ZONES)[number];
 export type RailPlace = RailZone | "hidden";
 export type RailLayout = { order: string[]; place: Record<string, RailPlace> };
 export const RAIL_DEFAULT: RailLayout = {
-  // Linaje before the Paramparā Tree: it is the one used most (Whisper); the History is never used → hidden
-  order: ["persons", "lineage", "tree", "vamsa", "places", "deities", "calendar", "timeline", "panorama", "katha", "lectures", "anthology", "audios", "videos", "library", "verses", "bookmarks", "history"],
+  // the History is never used (Whisper) → hidden
+  order: ["persons", "lineage", "places", "deities", "calendar", "timeline", "panorama", "lectures", "anthology", "audios", "library", "verses", "bookmarks", "history"],
   place: {
-    persons: "people", lineage: "people", tree: "people", vamsa: "people",
+    persons: "people", lineage: "people",
     places: "dhama", deities: "dhama",
     calendar: "time", timeline: "time", panorama: "time",
-    katha: "katha", lectures: "katha", anthology: "katha", audios: "katha", videos: "katha",
+    lectures: "katha", anthology: "katha", audios: "katha",
     library: "library", verses: "library", bookmarks: "library", history: "hidden",
   },
 };
+/** the buttons that are now a tab of another one */
+const INSIDE: Record<string, string> = { tree: "lineage", vamsa: "lineage", videos: "audios" };
 /** a saved layout with the buttons added later in their default place (and unknown ones dropped) */
 export function railLayout(saved: Partial<RailLayout> | null | undefined): RailLayout {
   const known = new Set(RAIL_DEFAULT.order);
@@ -55,26 +58,27 @@ export function railLayout(saved: Partial<RailLayout> | null | undefined): RailL
     const p = saved?.place?.[k];
     place[k] = p && ok.has(p) ? p : RAIL_DEFAULT.place[k];
   }
+  // whoever had hidden Linaje and not the Tree keeps a button for it
+  for (const [old, host] of Object.entries(INSIDE)) {
+    const p = saved?.place?.[old];
+    if (place[host] === "hidden" && p && p !== "hidden" && ok.has(p)) place[host] = p;
+  }
   return { order, place };
 }
-type Entry = { icon: typeof Gear; label: string; view?: RailView; side?: SideTab };
+type Entry = { icon: typeof Gear; label: string; view?: RailView; /** the screens that are tabs of it */ also?: string[]; side?: SideTab };
 /** every button of the bar: its icon, its name and what it opens */
 export function railEntries(t: T): Record<string, Entry> {
   return {
     persons: { icon: Users, label: t.railRecords, side: "persons" },
-    lineage: { icon: GitFork, label: t.lineage, view: "lineage" },
-    tree: { icon: Network, label: t.paramparaTree, view: "tree" },
-    vamsa: { icon: Trees, label: t.vamsa, view: "vamsa" },
+    lineage: { icon: GitFork, label: t.lineage, view: "lineage", also: ["tree", "vamsa"] },
     places: { icon: MapPin, label: t.tirthas, side: "places" },
     deities: { icon: Flower2, label: t.deities, side: "deities" },
     calendar: { icon: CalendarDays, label: t.calendarShort, view: "calendar" },
     timeline: { icon: Clock3, label: t.timeline, view: "timeline" },
     panorama: { icon: BarChart3, label: t.panorama, view: "panorama" },
-    katha: { icon: Search, label: t.kathaSearchAll, view: "katha" },
     lectures: { icon: Mic, label: t.lecturesGurudeva, side: "lectures" },
     anthology: { icon: BookCopy, label: t.anthology, view: "anthology" },
-    audios: { icon: Headphones, label: t.audios, view: "audios" },
-    videos: { icon: Film, label: t.videos, view: "videos" },
+    audios: { icon: Headphones, label: t.audiosVideos, view: "audios", also: ["videos"] },
     library: { icon: Archive, label: t.library, side: "library" },
     verses: { icon: Quote, label: t.verses, view: "verses" },
     bookmarks: { icon: Star, label: t.bookmarks, side: "bookmarks" },
@@ -109,7 +113,7 @@ export function Rail({ t, compact, view, sideTab, sideOpen, onView, onSide, layo
     });
   // one button in gold and no more (25-12-2026): with a panel and a screen open at once, the last one pressed; the other is
   // only a little lighter
-  const isOn = (k: string) => (E[k].view ? view === E[k].view : sideOpen && sideTab === E[k].side);
+  const isOn = (k: string) => (E[k].view ? view === E[k].view || !!E[k].also?.includes(view) : sideOpen && sideTab === E[k].side);
   const [last, setLast] = useState("");
   const all = layout.order.filter(isOn);
   const main = all.includes(last) || (last === "home" && view === "home") ? last : view === "home" ? "home" : (all.find((k) => E[k].view) ?? all[0]);

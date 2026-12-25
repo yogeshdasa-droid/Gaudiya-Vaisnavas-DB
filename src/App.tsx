@@ -104,8 +104,12 @@ import { Lineage, LineagePlace } from "./components/Lineage";
 import { AudioBar, PersonLibrary } from "./components/PersonLibrary";
 import { WebPage } from "./components/WebPage";
 import { Rail, railLayout, RailLayout } from "./components/Rail";
-import { AlsoIn, HariKatha, KathaTab, KathaTabs } from "./components/HariKatha";
+import { HariKatha, KathaTab, KathaTabs } from "./components/HariKatha";
+import { ScreenTabs } from "./components/ScreenTabs";
 import { Verses } from "./components/Verses";
+import { loadShelf, useVerses } from "./components/useVerses";
+import { listsTexts, ResultTab, tabScope } from "./resultTabs";
+import { readRef, ShelfAt, VersePlaceOf } from "./verseRefs";
 import { Vamsa, vamsaChart, VamsaPlace } from "./components/Vamsa";
 import { Anthology } from "./components/Anthology";
 import { Audios } from "./components/Audios";
@@ -133,8 +137,12 @@ try {
 /** panorama.place: open on the map at that place (`n` tells two requests apart); panorama.map: on the map, at no place */
 /** Linaje, on the same person or paramparā (opened from the menu, it says a moment later who it shows: that is not a step) */
 const sameVamsa = (a?: VamsaPlace, b?: VamsaPlace) => !a || !b || vamsaChart(a) === vamsaChart(b);
+/** «Versos», on the same chapter (another verse of it is not a step) */
+const sameShelf = (a?: ShelfAt, b?: ShelfAt) => a?.work === b?.work && a?.part === b?.part && a?.chapter === b?.chapter;
+/** the tab where the results begin, by the screen where the words are typed */
+const firstTab = (page: Main["kind"]): ResultTab => (page === "verses" ? "verses" : page === "katha" || page === "anthology" || page === "audios" || page === "videos" ? "talks" : "all");
 const sameLineage = (a?: LineagePlace, b?: LineagePlace) => !a || !b || (a.pp ?? a.id) === (b.pp ?? b.id);
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "katha"; q?: string; n?: number } | { kind: "verses" } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "katha" } | { kind: "verses"; at?: ShelfAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
@@ -171,7 +179,7 @@ export default function App() {
   const [railSaved, setRailSaved] = usePersisted<RailLayout | null>("railZones", null);
   const railLay = useMemo(() => railLayout(railSaved), [railSaved]);
   // the parts of Hari-kathā are in the bar beside it: its row of tabs is only for those who hid one there
-  const kathaInBar = ["katha", "lectures", "anthology", "audios", "videos"].every((k) => railLay.place[k] !== "hidden");
+  const kathaInBar = ["lectures", "anthology", "audios"].every((k) => railLay.place[k] !== "hidden");
   const [titlesOnly, setTitlesOnly] = usePersisted("titlesOnly", false);
   // search by meaning (EmbeddingGemma); starts off each time
   const [meaning, setMeaning] = useState(false);
@@ -196,6 +204,8 @@ export default function App() {
 
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  // one search box for everything (25-12-2026): what of all it finds is seen
+  const [resTab, setResTab] = useState<ResultTab>("all");
   const [result, setResult] = useState<SearchResult | null>(null);
   const [hits, setHits] = useState<Hit[]>([]);
   const [generation, setGeneration] = useState(0);
@@ -325,7 +335,9 @@ export default function App() {
             ? sameLineage(a.focus, (b as typeof a).focus)
             : a.kind === "vamsa"
               ? sameVamsa(a.focus, (b as typeof a).focus)
-              : true);
+              : a.kind === "verses"
+                ? sameShelf(a.at, (b as typeof a).at)
+                : true);
   const withPosition = (m: Main): Main =>
     m.kind === "doc" ? { ...m, target: { ...m.target, ...readingAt.current.get(m.target.docId), line: undefined, resume: false } } : m;
   useEffect(() => {
@@ -388,6 +400,15 @@ export default function App() {
   const hasQuery = !!query.trim();
   const wantResults = hasQuery || hasFilter(filters);
   useEffect(() => setResultsOpen(wantResults), [wantResults, filters]);
+  // the tabs are for words looked for in the whole library, not in a folder, a record or a text
+  const everywhere = hasQuery && !filters.scope && !filters.doc && !filters.person;
+  useEffect(() => {
+    if (hasQuery) setResTab(firstTab(prevMain.current.kind));
+  }, [hasQuery]);
+  const verses = useVerses(everywhere ? query : "", docs);
+  // the texts asked for: those of the tab (the tabs without texts keep those of «Todo»: the counts come with them)
+  const textTab = resTab === "talks" || resTab === "texts" ? resTab : "all";
+  const onlyRecords = everywhere && resTab === "persons";
 
   // `undo`: with a button that undoes it, and longer to have time to press it
   const showToast = useCallback((msg: string, undo?: () => void) => {
@@ -559,9 +580,10 @@ export default function App() {
       const id = ++reqId.current;
       setLoading(true);
       try {
-        const r = await (meaning && query.trim() ? api.semanticSearch : api.search)({
+        // (the records are always looked for by the words)
+        const r = await (meaning && query.trim() && !onlyRecords ? api.semanticSearch : api.search)({
           query,
-          titlesOnly,
+          titlesOnly: titlesOnly && !onlyRecords,
           prefix,
           sort,
           collections: filters.collections,
@@ -570,6 +592,7 @@ export default function App() {
           personId: filters.person?.id ?? null,
           paramparaOnly: filters.paramparaOnly,
           kinds: filters.kinds,
+          ...(everywhere ? tabScope(textTab, filters.collections) : {}),
           offset,
           limit: PAGE,
         });
@@ -590,7 +613,7 @@ export default function App() {
         if (id === reqId.current) setLoading(false);
       }
     },
-    [query, titlesOnly, prefix, sort, filters, showToast, meaning],
+    [query, titlesOnly, prefix, sort, filters, showToast, meaning, everywhere, textTab, onlyRecords],
   );
 
   useEffect(() => {
@@ -619,6 +642,18 @@ export default function App() {
   const openDoc = useCallback((docId: number, ordinal?: number, terms: Term[] = []) => {
     setMain({ kind: "doc", target: { docId, ordinal: ordinal ?? 0, terms, resume: ordinal === undefined && !terms.length, nonce: Date.now() } });
   }, []);
+  // a verse of the books of verses: in its chapter of «Versos»
+  const openVerse = useCallback(
+    (p: VersePlaceOf) => {
+      remember();
+      loadShelf(docs).then((s) => {
+        const at = s.at(p);
+        if (at) setMain({ kind: "verses", at });
+        else openDoc(p.docId, p.ordinal);
+      }, fail);
+    },
+    [docs, openDoc, remember, fail],
+  );
   // a bookmark: the very words it was put on
   const openBookmark = useCallback((b: Bookmark) => {
     if (b.docId === null) return;
@@ -721,13 +756,33 @@ export default function App() {
   const openFirstNow = useRef(openFirst);
   openFirstNow.current = openFirst;
 
+  /** Enter: a reference opens its verse or its chapter; in the tabs without texts, the first of them */
+  const enterElsewhere = async (): Promise<boolean> => {
+    if (!everywhere) return false;
+    const ref = readRef(query);
+    const page = ref && (await loadShelf(docs)).page(ref);
+    if (page) {
+      remember();
+      setMain({ kind: "verses", at: page });
+      return true;
+    }
+    if (resTab === "verses") {
+      const v = verses.list[0];
+      if (v?.doc_id != null && v.ordinal != null) openVerse({ docId: v.doc_id, ordinal: v.ordinal });
+      return !!v || verses.busy;
+    }
+    return false;
+  };
   const onSearchKey = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowDown") {
+    const withTexts = !everywhere || listsTexts(resTab);
+    if (e.key === "ArrowDown" && withTexts) {
       e.preventDefault();
       openHit(Math.min(hits.length - 1, selected + 1));
-    } else if (e.key === "ArrowUp") {
+    } else if (e.key === "ArrowUp" && withTexts) {
       e.preventDefault();
       openHit(Math.max(0, selected - 1));
+    } else if (e.key === "Enter" && (selected < 0 || !withTexts) && everywhere && (resTab === "verses" || readRef(query))) {
+      enterElsewhere().then((done) => done || (result && openFirst(result)), fail);
     } else if (e.key === "Enter") {
       // (what is on screen may still be of the words before: then it opens when the answer comes)
       if (!result || resultOf.current !== query) enterWaits.current = query;
@@ -1215,6 +1270,24 @@ export default function App() {
   } as React.CSSProperties;
 
   if (fatal) return <Rescue t={t} lang={lang} problem={fatal} />;
+  // Linaje, the Tree and Vaṁśa are one button of the bar
+  const lineTabs = (on: "lineage" | "tree" | "vamsa") => (
+    <ScreenTabs
+      tabs={[
+        ["lineage", t.lineage],
+        ["tree", t.tree, t.paramparaTree],
+        ["vamsa", t.vamsa],
+      ]}
+      on={on}
+      onTab={(kind) => setMain({ kind })}
+    />
+  );
+  // the search box on top, for one kind of thing
+  const findIn = (tab: ResultTab) => {
+    setResTab(tab);
+    searchRef.current?.focus();
+    searchRef.current?.select();
+  };
   // what is on the page, for the guards: a view that failed is tried again when it changes
   const at = `${main.kind}:${"id" in main ? main.id : main.kind === "doc" ? main.target.docId : ""}`;
 
@@ -1320,6 +1393,21 @@ export default function App() {
             <ViewGuard at={String(generation)} message={t.viewFailed} back={t.closePanel} onBack={() => setResultsOpen(false)}>
             <Results
               t={t}
+              tab={everywhere ? resTab : null}
+              onTab={(k) => {
+                setResTab(k);
+                // (the collections chosen are of the tab that is left)
+                if (filters.collections.length) setFilters((f) => ({ ...f, collections: [] }));
+              }}
+              query={query}
+              verses={verses}
+              places={places}
+              onVerse={openVerse}
+              onVersePage={(at) => (remember(), setMain({ kind: "verses", at }))}
+              onPlace={(id) => (remember(), openPlace(id))}
+              onAudio={(rel) => (remember(), setMain({ kind: "audios", focus: { rel, n: Date.now() } }))}
+              onVideo={(rel) => (remember(), setMain({ kind: "videos", focus: { rel, n: Date.now() } }))}
+              onOpenDoc={openDoc}
               mode={meaning ? "meaning" : titlesOnly ? "titles" : "text"}
               onMode={(m) => (setTitlesOnly(m === "titles"), setMeaning(m === "meaning"))}
               prefix={prefix}
@@ -1338,7 +1426,6 @@ export default function App() {
               onFilters={setFilters}
               hasQuery={hasQuery}
               generation={generation}
-              extra={<AlsoIn t={t} query={query} places={places} onPlace={openPlace} onKatha={(q) => setMain({ kind: "katha", q, n: Date.now() })} />}
             />
             </ViewGuard>
             <Splitter onDrag={(dx) => setResW((w) => Math.min(760, Math.max(300, w + dx)))} onDoubleClick={() => setResW(430)} />
@@ -1478,6 +1565,7 @@ export default function App() {
             docs={docs}
             onOpenDoc={openDoc}
             onAudio={(rel) => setMain({ kind: "audios", focus: { rel, n: Date.now() } })}
+            onVerse={openVerse}
             onZone={(z) => {
               if (z === "time") return setMain({ kind: "calendar" });
               if (z === "katha") return setMain({ kind: "katha" });
@@ -1518,33 +1606,33 @@ export default function App() {
             />
           )}
           {main.kind === "lineage" && (
-            <Lineage t={t} lang={lang} persons={persons} onPerson={openPerson} focus={main.focus} onPlace={(at) => setMain({ kind: "lineage", focus: { ...at, n: Date.now() } })} onTreePp={(id) => setMain({ kind: "tree", pp: { id, n: Date.now() } })} />
+            <Lineage tabs={lineTabs("lineage")} t={t} lang={lang} persons={persons} onPerson={openPerson} focus={main.focus} onPlace={(at) => setMain({ kind: "lineage", focus: { ...at, n: Date.now() } })} onTreePp={(id) => setMain({ kind: "tree", pp: { id, n: Date.now() } })} />
           )}
           {main.kind === "panorama" && (
             <Panorama t={t} lang={lang} reload={dataTick} persons={persons} onPerson={openPerson} places={places} onPlace={openPlace} map={main.map} focus={main.place} journey={main.journey} status={status} onPlacesChanged={() => api.listPlaces().then(setPlaces).catch(fail)} onToast={showToast} />
           )}
-          {main.kind === "vamsa" && <Vamsa t={t} lang={lang} persons={persons} onPerson={openPerson} onOpenDoc={openDoc} focus={main.focus} onPlace={(at) => setMain({ kind: "vamsa", focus: at })} />}
+          {main.kind === "vamsa" && <Vamsa tabs={lineTabs("vamsa")} t={t} lang={lang} persons={persons} onPerson={openPerson} onOpenDoc={openDoc} focus={main.focus} onPlace={(at) => setMain({ kind: "vamsa", focus: at })} />}
           {(main.kind === "katha" || main.kind === "anthology" || main.kind === "audios" || main.kind === "videos") && (
             <div className="katha-wrap">
               {!kathaInBar && <KathaTabs t={t} on={main.kind} onTab={openKatha} />}
               <div className="katha-body">
                 {main.kind === "katha" && (
-                  <HariKatha
-                    key={main.kind === "katha" ? main.n ?? 0 : 0}
-                    start={main.kind === "katha" ? main.q : undefined}
-                    t={t}
-                    lang={lang}
-                    docs={docs}
-                    onOpenDoc={openDoc}
-                    onAudio={(rel) => setMain({ kind: "audios", focus: { rel, n: Date.now() } })}
-                    onVideo={(rel) => setMain({ kind: "videos", focus: { rel, n: Date.now() } })}
-                    onTab={openKatha}
-                  />
+                  <HariKatha t={t} lang={lang} docs={docs} onTab={openKatha} onFind={() => findIn("talks")} />
                 )}
                 {main.kind === "anthology" && <Anthology t={t} lang={lang} docs={docs} onOpenDoc={openDoc} />}
                 {(main.kind === "audios" || main.kind === "videos") && (
                   <Audios
                     key={main.kind}
+                    tabs={
+                      <ScreenTabs
+                        tabs={[
+                          ["audios", t.audios],
+                          ["videos", t.videos],
+                        ]}
+                        on={main.kind}
+                        onTab={(kind) => setMain({ kind })}
+                      />
+                    }
                     kind={main.kind === "videos" ? "video" : "audio"}
                     t={t}
                     lang={lang}
@@ -1568,9 +1656,9 @@ export default function App() {
                     </div>
             </div>
           )}
-          {main.kind === "verses" && <Verses t={t} docs={docs} onOpenDoc={openDoc} />}
+          {main.kind === "verses" && <Verses t={t} lang={lang} docs={docs} at={main.at} onAt={(at) => setMain({ kind: "verses", at })} onOpenDoc={openDoc} onFind={() => findIn("verses")} />}
           {main.kind === "calendar" && <Calendar t={t} lang={lang} reload={dataTick} onPerson={openPerson} page />}
-          {main.kind === "tree" && <TreeView t={t} lang={lang} persons={persons} onPerson={openPerson} marks={marks} onMark={cycleMark} focus={main.focus} ppFocus={main.pp} />}
+          {main.kind === "tree" && <TreeView tabs={lineTabs("tree")} t={t} lang={lang} persons={persons} onPerson={openPerson} marks={marks} onMark={cycleMark} focus={main.focus} ppFocus={main.pp} />}
         </ViewGuard>
       </main>
 

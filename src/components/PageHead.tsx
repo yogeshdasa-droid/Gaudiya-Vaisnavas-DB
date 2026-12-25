@@ -7,7 +7,7 @@ import { HelpDot } from "./HelpDot";
  *  a short fact on one line, with the buttons on the right; below it, one row with the tabs and filters. What the screen is
  *  for goes in the «?», as in Linaje. (Linaje, the Tree and Vaṁśa have their search box in the first line: `.lin-head`,
  *  with the same measures.) */
-export function PageHead({ t, icon: Icon, title, sub, help, actions, children, hidden }: { t: T; icon: LucideIcon; title: string; sub?: ReactNode; help?: string[]; actions?: ReactNode; children?: ReactNode; hidden?: boolean }) {
+export function PageHead({ t, icon: Icon, title, sub, help, actions, children, hidden }: { t: T; icon: LucideIcon; /** or the tabs of the screens that share a button of the bar (ScreenTabs) */ title: ReactNode; sub?: ReactNode; help?: string[]; actions?: ReactNode; children?: ReactNode; hidden?: boolean }) {
   return (
     <header className="page-head" hidden={hidden}>
       <div className="page-head-line">

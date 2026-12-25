@@ -593,8 +593,9 @@ async fn search(state: State<'_, AppState>, params: search::SearchParams) -> Cmd
 /// Verse index (derived): build it again from the whole library (a few seconds).
 #[tauri::command]
 async fn build_verse_index(state: State<'_, AppState>) -> CmdResult<verse_index::BuildInfo> {
-    let mut conn = state.db();
-    verse_index::build(&mut conn).map_err(err)
+    // (read apart: what is saved in the meantime does not wait)
+    let found = state.read(|c| verse_index::gather(c).map_err(err))?;
+    verse_index::write(&mut state.db(), found).map_err(err)
 }
 
 /// how many verses the index has (0 = not built yet)
@@ -606,6 +607,18 @@ async fn verse_index_status(state: State<'_, AppState>) -> CmdResult<verse_index
 #[tauri::command]
 async fn search_verse_index(state: State<'_, AppState>, query: String, limit: Option<usize>) -> CmdResult<Vec<verse_index::VerseHit>> {
     state.read(|c| verse_index::search(c, &query, limit.unwrap_or(40).clamp(1, 200)).map_err(err))
+}
+
+/// the verses at these places of the books of verses: [text, part] of each
+#[tauri::command]
+async fn verse_cards(state: State<'_, AppState>, places: Vec<(i64, i64)>) -> CmdResult<Vec<verse_index::VerseHit>> {
+    state.read(|c| verse_index::at(c, &places).map_err(err))
+}
+
+/// the verse of the day on Home (`person`: whose day it is)
+#[tauri::command]
+async fn verse_of_day(state: State<'_, AppState>, person: Option<i64>, day: i64) -> CmdResult<Option<verse_index::VerseOfDay>> {
+    state.read(|c| verse_index::of_day(c, person, day).map_err(err))
 }
 
 #[tauri::command]
@@ -1955,6 +1968,8 @@ fn main() {
             build_verse_index,
             verse_index_status,
             search_verse_index,
+            verse_cards,
+            verse_of_day,
             library_open,
             library_attachments,
             open_external,

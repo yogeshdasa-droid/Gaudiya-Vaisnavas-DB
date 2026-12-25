@@ -142,6 +142,12 @@ pub struct SearchParams {
     pub sort: String, // relevance | title | person
     #[serde(default)]
     pub collections: Vec<String>,
+    /// the tab of the results: only these collections («Lectures Gurudeva», «Anthology»)…
+    #[serde(default)]
+    pub only: Vec<String>,
+    /// …or all but these. (Not a filter: the count of each collection and the records are the same in every tab.)
+    #[serde(default)]
+    pub skip: Vec<String>,
     pub dir: Option<String>,
     pub doc_id: Option<i64>,
     pub person_id: Option<i64>,
@@ -216,6 +222,12 @@ fn filters(p: &SearchParams, with_collections: bool) -> Filters {
     if with_collections && !p.collections.is_empty() {
         sql.push_str(&format!(" AND d.collection IN ({})", vec!["?"; p.collections.len()].join(",")));
         args.extend(p.collections.iter().map(|c| Value::Text(c.clone())));
+    }
+    for (list, is) in [(&p.only, "IN"), (&p.skip, "NOT IN")] {
+        if with_collections && !list.is_empty() {
+            sql.push_str(&format!(" AND d.collection {is} ({})", vec!["?"; list.len()].join(",")));
+            args.extend(list.iter().map(|c| Value::Text(c.clone())));
+        }
     }
     if let Some(dir) = p.dir.as_ref().filter(|d| !d.is_empty()) {
         sql.push_str(" AND (d.dir = ? OR d.dir LIKE ? ESCAPE '\\')");
@@ -332,6 +344,7 @@ pub fn search(conn: &Connection, p: &SearchParams) -> rusqlite::Result<SearchRes
     let total = facets
         .iter()
         .filter(|f| p.collections.is_empty() || p.collections.contains(&f.name))
+        .filter(|f| (p.only.is_empty() || p.only.contains(&f.name)) && !p.skip.contains(&f.name))
         .map(|f| f.count)
         .sum();
 
@@ -941,6 +954,30 @@ mod tests {
         assert_eq!(record_number("12"), None);
     }
 
+    /// The tabs of the results (25-12-2026): each with its own texts, and the counts and the records the same in all.
+    #[test]
+    fn tabs_of_the_results() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        crate::store::create_person(&conn, "Mukunda").unwrap();
+        for (title, coll) in [("Talk", "Lectures Gurudeva"), ("Book", "Libros"), ("Verse", "Versos")] {
+            let d = crate::store::create_doc(&mut conn, None, title, coll).unwrap();
+            crate::store::save_section(&mut conn, d, 0, "Glories of Mukunda.\n").unwrap();
+        }
+        let tab = |only: &str, skip: &str| {
+            let list = |s: &str| s.split(',').filter(|x| !x.is_empty()).map(String::from).collect::<Vec<_>>();
+            let p: SearchParams = serde_json::from_value(serde_json::json!({ "query": "mukunda", "only": list(only), "skip": list(skip) })).unwrap();
+            search(&conn, &p).unwrap()
+        };
+        for (only, skip, titles) in [("", "Versos", vec!["Book", "Talk"]), ("Lectures Gurudeva", "", vec!["Talk"]), ("", "Lectures Gurudeva,Versos", vec!["Book"])] {
+            let r = tab(only, skip);
+            let mut got: Vec<_> = r.hits.iter().map(|h| h.title.as_str()).collect();
+            got.sort();
+            assert_eq!((got, r.total), (titles.clone(), titles.len() as i64));
+            assert_eq!((r.facets.len(), r.persons.len()), (3, 1));
+        }
+    }
+
     /// Whisper (05-11-2026): the texts of the records first, the books that are no one's last,
     /// even when the book matches better.
     #[test]
@@ -960,6 +997,8 @@ mod tests {
                 prefix: false,
                 sort: String::new(),
                 collections: vec![],
+                only: vec![],
+                skip: vec![],
                 dir: None,
                 doc_id: None,
                 person_id: None,

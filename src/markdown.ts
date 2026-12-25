@@ -38,6 +38,17 @@ export const closeBold = (s: string) =>
  * Obsidian-flavoured markdown → sanitized HTML.
  * Images and wikilinks become data-* placeholders the reader resolves later.
  */
+/** The text without Markdown marks, for the start of it (a card, «Hoy»). */
+export function plainText(md: string): string {
+  return md
+    .replace(/^\s*(#{1,6}|>|[-*+])\s+/gm, "")
+    .replace(/\[\[([^\]|]+)\|?([^\]]*)\]\]/g, (_, a, b) => b || a)
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function renderMarkdown(src: string): string {
   let s = closeBold(src)
     // verses: their own block (an HTML block for marked: blank lines around)

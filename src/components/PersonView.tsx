@@ -14,6 +14,7 @@ import { coverHidden, NoPhoto } from "./Logo";
 import { vamsaKeysOf } from "./Vamsa";
 import type { Term } from "../fold";
 import { foldName } from "./Sidebar";
+import { plainText } from "../markdown";
 import { placesOfPerson } from "../places";
 import { journeysOf } from "./journeys";
 import { linkKind, linkLabel, linkOpenTarget, splitNotes } from "../notesLinks";
@@ -181,17 +182,6 @@ interface Card {
   raw: SectionText;
   from: number;
   to: number;
-}
-
-/** The text without Markdown marks, for the start of a card. */
-function plainText(md: string): string {
-  return md
-    .replace(/^\s*(#{1,6}|>|[-*+])\s+/gm, "")
-    .replace(/\[\[([^\]|]+)\|?([^\]]*)\]\]/g, (_, a, b) => b || a)
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/[*_`]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 /**

@@ -14,6 +14,9 @@ export interface SearchParams {
   personId: number | null;
   paramparaOnly?: boolean;
   kinds?: string[];
+  /** the tab of the results: only these collections, or all but these (resultTabs.ts) */
+  only?: string[];
+  skip?: string[];
   offset: number;
   limit: number;
 }
@@ -695,6 +698,10 @@ export const api = {
   buildVerseIndex: () => invoke<{ verses: number; in_several_texts: number }>("build_verse_index"),
   verseIndexStatus: () => invoke<{ verses: number; stale: boolean; age_hours: number }>("verse_index_status"),
   searchVerseIndex: (query: string, limit = 40) => invoke<VerseHit[]>("search_verse_index", { query, limit }),
+  /** the verses at these places of the books of verses: [text, part] */
+  verseCards: (places: [number, number][]) => invoke<VerseHit[]>("verse_cards", { places }),
+  /** the verse of the day: one of those in the texts of that record or, if there is none, one of the most quoted */
+  verseOfDay: (person: number | null, day: number) => invoke<{ verse: VerseHit; theirs: boolean } | null>("verse_of_day", { person, day }),
   audioDurations: (id: number) => invoke<Record<string, number>>("audio_durations", { id }),
   libraryIndex: (id: number) => invoke<{ files: number; changed: number }>("library_index", { id }),
   librarySearch: (id: number, query: string) => invoke<LibHit[]>("library_search", { id, query }),
@@ -964,12 +971,23 @@ export function hueOf(name: string): number {
 export const searchIn = (query: string, dir: string, limit: number) =>
   api.search({ query, titlesOnly: false, prefix: true, sort: "relevance", collections: [], dir, docId: null, personId: null, offset: 0, limit });
 
-/** a verse of the verse index: once, with every text where it appears (22-11-2026) */
+/** a verse, once: from the book it comes from, with its translation and every text that quotes it (verse_index.rs) */
 export interface VerseHit {
+  /** in the index of verses (0 = it is not there) */
   id: number;
+  /** its lines */
   best: string;
   reference: string | null;
+  /** its place in the books of verses */
+  doc_id: number | null;
+  ordinal: number | null;
+  translation: string | null;
+  /** the translation is of the same verse in this other book */
+  translation_of: string | null;
+  synonyms: string | null;
+  /** the other books of verses that have it */
+  also: { reference: string; doc_id: number; ordinal: number }[];
+  /** how many texts quote it (without the books of verses), and where */
   docs: number;
-  variants: number;
   places: { doc_id: number; ordinal: number; title: string; dir: string; heading: string | null }[];
 }

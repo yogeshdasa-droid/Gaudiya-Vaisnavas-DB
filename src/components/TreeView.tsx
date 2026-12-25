@@ -1,7 +1,7 @@
 // The Paramparā Tree: the whole Guru Paramparā drawn. It starts folded, down the main line, and opens by branches
 // («+269» on a guru: his disciples); the search box goes to anyone, opening what is needed (24-12-2026). Who goes
 // where: treeBranches.ts.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { ArrowDown, ArrowRight, Download, Network } from "lucide-react";
 import { api, Marks, PersonListItem, TreeKind } from "../api";
@@ -48,6 +48,7 @@ function storedOpen(line: TreeLine): OpenTree | null {
 /** The Guru Paramparā drawn: guru → disciples, top to bottom or left to right.
  *  A slider fades the dīkṣā line and brings out the śikṣā (and associate) relations. */
 export function TreeView({
+  tabs,
   t,
   persons,
   onPerson,
@@ -57,6 +58,8 @@ export function TreeView({
   lang,
   ppFocus,
 }: {
+  /** Linaje, the Tree and Vaṁśa, in place of the name of the screen */
+  tabs: ReactNode;
   t: T;
   persons: PersonListItem[];
   onPerson: (id: number) => void;
@@ -347,7 +350,7 @@ export function TreeView({
           <header className="lin-head">
             <div className="lin-line">
               <h1>
-                <Network size={20} /> {t.treeView}
+                <Network size={20} /> {tabs}
               </h1>
               <PersonSearch t={t} persons={persons} onPick={(id) => setFound({ id, n: Date.now() })} sub={(p) => (p.tree ? "" : ` · ${t.lineageNotInTree}`)} />
               <label className="lin-pick" title={t.treePpHint}>

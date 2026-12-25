@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **25-12-2026** (versión **0.25.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **25-12-2026** (versión **0.26.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -224,7 +224,9 @@ src/                                 (React: la interfaz)
     audios/   names.ts (qué dice el nombre de un archivo), Transport (controles, barra de abajo, teclas), VideoScreen, Continue, PlayButton (la foto que se pulsa)
     Rail.tsx, Lineage.tsx, Vamsa.tsx, Panorama.tsx, PlaceView.tsx, HariKatha.tsx, Anthology.tsx, Audios.tsx,
     Verses.tsx, PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
-    Home.tsx, Results.tsx, ContextMenu.tsx, ui.tsx
+    Home.tsx (+ Today.tsx, TodayYears.tsx: «Hoy»), Results.tsx (+ Talks.tsx, VerseCard.tsx, useVerses.ts), ContextMenu.tsx, ui.tsx
+    ScreenTabs.tsx  las pestañas de las pantallas que comparten botón en la barra; recordings.ts, título y sitio de una grabación
+  verseRefs.ts      referencias de versos escritas de cualquier manera; resultTabs.ts, las pestañas de los resultados (con pruebas)
   update.ts         ¿hay versión nueva en GitHub? (una vez al día; aviso en la barra de estado)
 ```
 
@@ -241,10 +243,10 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 
 | Zona | Qué hay | Código |
 |---|---|---|
-| Vaiṣṇavas | Fichas (barra lateral), Linaje, Árbol Paramparā, Vaṁśa (genealogías de los Purāṇas) | `Sidebar`, `PersonView`, `Lineage`, `TreeView`, `Vamsa` |
+| Vaiṣṇavas | Fichas (barra lateral) y Linaje, con tres pestañas: Linaje, Árbol Paramparā, Vaṁśa (genealogías de los Purāṇas) | `Sidebar`, `PersonView`, `Lineage`, `TreeView`, `Vamsa` |
 | Dhāma | Tīrthas (lugares, por zonas) y Deidades (etiqueta fija) | `Sidebar`, `PlaceView`, `places.rs` |
 | Tiempo | Calendario, Línea de tiempo, Panorama (estado, mapa con viajes, ramas, año, obras) | `Calendar`, `Timeline`, `Panorama`, `journeys.ts` |
-| Hari-kathā | Buscar en todo, Charlas escritas, Antología, Audios, Vídeos | `HariKatha`, `Anthology`, `Audios`, `audioPlayer.ts` |
+| Hari-kathā | Charlas escritas, Antología, y Audios con dos pestañas: Audios, Vídeos (buscar en todo es el buscador de arriba) | `HariKatha`, `Anthology`, `Audios`, `audioPlayer.ts` |
 | Biblioteca | Textos y libros, Versos, Marcadores | `Sidebar`, `Reader`, `Verses`, `verse_index.rs` |
 
 - **Ficha**: datos, notas, enlaces (van en las notas tras `<!-- links -->`: `notesLinks.ts`), foto con marco de loto y
@@ -256,10 +258,22 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Lector**: por páginas, con el marco «Kindle» por defecto (ver abajo); el ojo cambia entre el texto y el PDF (también los de
   Calibre, que están en el PC y no en la base de datos: `bio://…/src/<id>`); «¿Dónde está este libro?». Bloque de verso:
   `::: verse REF … :::`.
-- **Buscador**: «#1139» o el nombre exacto y Enter abren la ficha; si no, el primer texto. Fichas, luego textos, y al final «También en
-  Tīrthas y Hari-kathā». Texto / Títulos / Significado y el orden, encima de los resultados; los demás filtros, en «Más».
+- **Buscador, uno para todo** (0.26.0): los resultados van en pestañas con su número, Todo / Fichas / Charlas / Versos / Lugares / Textos
+  (`resultTabs.ts` decide cuál se abre: escribir desde Versos empieza en «Versos», desde Audios o Hari-kathā en «Charlas»). «#1139» o el
+  nombre exacto y Enter abren la ficha; una referencia («bg2.13», «sb 10.14.8») abre el verso, y «sb 10.14» el capítulo; si no, el primer
+  texto. Texto / Títulos / Significado y el orden, encima; los demás filtros, en «Más».
 - **Búsqueda**: por palabras (FTS5, sin diacríticos), por significado (Ollama) y de versos (índice de toda la biblioteca,
   derivado, que se rehace solo).
+- **Versos** (`verse_index.rs`): `gather()` lee la biblioteca sin parar a nadie y `write()` guarda; en la app, unas decenas de segundos.
+  - Los versos de los **libros** se juntan solo si son el mismo (cada uno tiene al menos el 60 % del otro, en trozos de 8 letras: `same_verse`).
+    Las **citas** de los textos se pegan a cada verso que contienen; si no son de ningún libro, van aparte.
+  - La tarjeta (`card`) sale con el libro **de origen** (`WORKS`, `origin`), no con el que lo cita; los otros, en «también en». La traducción y la
+    palabra por palabra salen del propio verso o de otra copia del **mismo**, nunca de uno parecido.
+  - Si cambia la forma de hacerlo: subir `MADE`. El índice viejo se da por caducado y se rehace solo al buscar un verso (también a las 24 h
+    si cambió la biblioteca). No es `DATA_VERSION`: es una tabla derivada.
+  - Los títulos de los capítulos: `src/data/verse-chapters.json` (`scripts/datos/versos/capitulos.mjs`). SB 11.3–31 y 12 no los tienen.
+- **«Hoy»** (`Today.tsx`, en Inicio, junto al calendario): el vaiṣṇava del día (quien aparece o desaparece hoy o, si nadie, uno de la
+  Guru Paramparā), las charlas de Śrīla Gurudeva que lo nombran, un verso y su lugar; todo de la misma persona cuando lo hay.
 - **Audios y vídeos** se leen de la Biblioteca del PC (`library.rs`, biblioteca nº 0 = audios, -1 = vídeos); lo que añade el usuario (título, charla
   escrita, listas) va en las metas `audio_texts` y `audio_lists`; por dónde iba cada grabación, en la preferencia `audioLeft` (`positions.ts`),
   que entra en las copias (hasta la 0.22.1 estaba solo en la memoria de la ventana; se trae una vez).
@@ -297,11 +311,15 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   su casilla escondida dentro), botones neutros (`.btn.ghost`), todo de 32 px. `.btn` a secas es dorado: solo lo principal de un diálogo.
 - **Un color, el dorado, para lo abierto o elegido.** Rosa, azul y verde solo donde quieren decir algo (Vaṁśa, las marcas del árbol).
 - **La barra** enciende un solo botón (el último pulsado); si hay además un panel abierto, el otro queda solo un poco más claro (`Rail.tsx`).
-- La fila de pestañas de Hari-kathā sale solo si alguna de las cinco está escondida de la barra (`kathaInBar` en App.tsx).
+- **Dos o tres pantallas en un botón** (0.26.0): `<ScreenTabs>` en su cabecera; `INSIDE` en `Rail.tsx` dice cuáles y arregla las barras ya
+  guardadas. Para juntar otra: añadirla ahí y en `also` de `railEntries`.
+- La fila de pestañas de Hari-kathā sale solo si alguna de las suyas está escondida de la barra (`kathaInBar` en App.tsx).
 - **Los resultados** se cierran al abrir una pantalla desde la barra (`whole` en sidePanel.ts) y vuelven al escribir o al pulsar una carpeta;
   la flecha de atrás desde un texto los devuelve. El texto tiene siempre 560 px (`MAIN_MIN`): ceden los resultados y luego la lista.
 - **Nada de páginas vacías**: Linaje sin nadie elegido enseña los favoritos (`favorites.tsx`, los mismos de Inicio) y Versos, los libros por
-  obra (`verseBooks.ts`: si un canto está en partes, no sale además el libro a medias).
+  obra, cantos y capítulos.
+- **Un `useEffect` que devuelve algo que no es una función** tira la pantalla al salir («l is not a function»): `scrollTo` devuelve una promesa
+  en WebView2; escribirlo entre llaves.
 - La ventana de `app:dev` lleva abajo un letrero rojo: Whisper la confundió con su app (`StatusBar.tsx`, `import.meta.env.DEV`).
 
 ### El lector (24-12-2026)
@@ -392,6 +410,11 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.26.0 (25-12-2026), Versos, un solo buscador, la barra más corta y «Hoy»
+- Cómo va cada cosa: §5 (Buscador, Versos, «Hoy», «Dos o tres pantallas en un botón»). Comandos nuevos: `verse_cards`, `verse_of_day`.
+- No cambia el formato de los datos; el índice de versos se rehace solo la primera vez. 102 pruebas de Rust + 10 «ignored», 129 de la interfaz.
+- Falta en los datos, no en el código: cantos XI y XII del Bhāgavatam, 201 versos sin traducción y unos 1600 sin palabra por palabra.
 
 ### 0.25.0 (25-12-2026), un solo diseño
 - Todas las pantallas con la misma cabecera, pestañas, filtros y botones: §5 «Un solo diseño». Charlas escritas en Kindle, sin pergamino.

@@ -176,22 +176,10 @@
 }
 
 /* ---- the search boxes of the screens, all alike and calmer than the big one on top */
-:root[data-skin] .searchbox:focus-within,
-.katha-search:focus-within {
+:root[data-skin] .searchbox:focus-within {
   border-color: color-mix(in srgb, var(--accent) 60%, var(--border-strong));
   box-shadow: none;
   color: var(--text-2);
-}
-.katha-search {
-  height: 42px;
-  padding: 0 14px;
-  border-radius: 8px;
-}
-.katha-search svg {
-  color: var(--muted);
-}
-.katha-search input {
-  font-size: 15px;
 }
 .anth-filters {
   top: calc(-1 * var(--page-top));
@@ -560,7 +548,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .home-clear,
-.katha-col h3 .link-btn,
 .lin-zoom .link-btn,
 .bm-sub {
   color: var(--text-2);

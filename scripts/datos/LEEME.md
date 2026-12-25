@@ -14,6 +14,7 @@ Ver DESARROLLO.md §7 «Método por grupos». Nunca sobre la BD real sin copia p
 - **Rellenar huecos** (25-12-2026): `node campos-vacios.mjs <plan.json> [puerto]`, plan `[{ id, name, set: { campo: texto } }]`. Solo
   escribe en campos vacíos, comprueba el nombre y la segunda pasada no cambia nada. Planes: `campos-notas1.json` (124 fichas, de sus
   propias notas) y `campos-libros2.json` (25, de Digdarśanī, Navadvīpa-dhāma y la guía de Purī).
+- `versos/capitulos.mjs` (25-12-2026): títulos de los capítulos (BG, SB, CC) → `src/data/verse-chapters.json`, desde `O:\Whispers\versos`.
 - `unir-parejas.json` (25-12-2026): qué queda y qué se corrige en las cuatro parejas que se unieron.
 
 ## Tīrthas (lugares), desde el 04-11-2026

@@ -3,7 +3,7 @@
 // notes of each line numbered in a margin, as the hagiographies tell them. Click a box: the lineage of that person;
 // double click: its ficha; «+»: the gurus or disciples of that person, there and then. It always fits in the width of
 // the window, in rows (lineageGraph.ts, rowLayout.ts; 24-12-2026).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { GitFork, Network, UserRound } from "lucide-react";
 import { isSpouse, PersonListItem } from "../api";
 import { BoxName, BoxPhoto, BoxPlus, boxMeasure } from "./boxes";
@@ -41,6 +41,7 @@ export interface LineagePlace {
 const openedAt = new Map<string, Opened>();
 
 export function Lineage({
+  tabs,
   t,
   lang,
   persons,
@@ -49,6 +50,8 @@ export function Lineage({
   onPlace,
   onTreePp,
 }: {
+  /** Linaje, the Tree and Vaṁśa, in place of the name of the screen */
+  tabs: ReactNode;
   t: T;
   lang: Lang;
   persons: PersonListItem[];
@@ -209,7 +212,7 @@ export function Lineage({
           <header className="lin-head">
             <div className="lin-line">
               <h1>
-                <GitFork size={20} /> {t.lineage}
+                <GitFork size={20} /> {tabs}
               </h1>
               <PersonSearch t={t} persons={persons} onPick={toPerson} sub={(p) => (p.tree ? "" : ` · ${t.lineageNotInTree}`)} />
               <label className="lin-pick">

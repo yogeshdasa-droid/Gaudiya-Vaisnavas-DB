@@ -1,11 +1,13 @@
 import { useMemo } from "react";
-import { BookOpenText, CalendarDays, Clock, Database, Headphones, Library, MapPin, FileText, HardDrive, Sparkles, Star, Upload, UserRound, Users, X } from "lucide-react";
-import { Bookmark, DocListItem, fileUrl, hueOf, PersonListItem, Place, SearchResult, Status } from "../api";
+import { BookOpenText, CalendarDays, Clock, Database, Headphones, Library, MapPin, FileText, HardDrive, Star, Upload, UserRound, Users, X } from "lucide-react";
+import { Bookmark, DocListItem, hueOf, PersonListItem, Place, SearchResult, Status } from "../api";
 import { Lang, T } from "../i18n";
 import { AnimatedNumber } from "./ui";
-import { coverHidden, LotusDivider, LotusMandala, NoPhoto } from "./Logo";
+import { LotusDivider, LotusMandala } from "./Logo";
 import { Calendar } from "./Calendar";
+import { Today } from "./Today";
 import { TodayYears } from "./TodayYears";
+import { VersePlaceOf } from "../verseRefs";
 import type { RailZone } from "./Rail";
 import { FavFace, useFavorites } from "./favorites";
 import { moveId, useReorder } from "./reorder";
@@ -44,6 +46,8 @@ interface Props {
   docs: DocListItem[];
   onOpenDoc: (docId: number, ordinal?: number) => void;
   onAudio: (rel: string) => void;
+  /** a verse, in its chapter of «Versos» */
+  onVerse: (p: VersePlaceOf) => void;
   /** a zone of the bar, from its door on this page */
   onZone: (z: RailZone) => void;
 }
@@ -69,14 +73,6 @@ export function StatTiles({ t, lang, status }: { t: T; lang: Lang; status: Statu
       ))}
     </div>
   );
-}
-
-/** The same one all day, another one tomorrow. */
-function ofTheDay<X>(list: X[]): X | null {
-  if (!list.length) return null;
-  const d = new Date();
-  const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
-  return list[(day * 7919) % list.length];
 }
 
 /** «Seguir leyendo»: the texts that were left half read, the last ones first; each opens where it was left */
@@ -127,11 +123,8 @@ function GoOn({ t, docs, persons, onOpen }: { t: T; docs: DocListItem[]; persons
   );
 }
 
-export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, onRecent, onBookmark, onImportDefaults, reload, places, onPlace, onCalendar, onClearRecent, docs, onOpenDoc, onAudio, onZone }: Props) {
+export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, onRecent, onBookmark, onImportDefaults, reload, places, onPlace, onCalendar, onClearRecent, docs, onOpenDoc, onAudio, onVerse, onZone }: Props) {
   const empty = status !== null && status.docs === 0 && !status.busy;
-  // something to discover each day: a record of the Guru Paramparā and a holy place
-  const person = useMemo(() => ofTheDay([...persons].filter((p) => p.tree).sort((a, b) => a.id - b.id)), [persons]);
-  const place = useMemo(() => ofTheDay([...places].filter((p) => p.about.trim()).sort((a, b) => a.id - b.id)), [places]);
   // the records marked with the star, to reach them at once
   const [favorites, setFavOrder] = useFavorites(persons);
   const favDrag = useReorder("fav", (from, onto) => {
@@ -140,10 +133,6 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
   // (what is half read is in «Seguir leyendo»)
   const [halfRead] = usePref<Places>(READING_PREF, NO_PLACES);
   const lately = recent.filter((r) => !r.docId || !halfRead[r.docId]).slice(0, 6);
-  const firstLine = (s: string) => {
-    const one = s.split("\n")[0].trim();
-    return one.length > 220 ? one.slice(0, 220).replace(/\s+\S*$/, "") + "…" : one;
-  };
   return (
     <div className="home">
       <div className="home-inner">
@@ -158,7 +147,12 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
           </div>
         </header>
         {/* today, and going on with what was being read: first of all (24-12-2026) */}
-        {!empty && <Calendar t={t} lang={lang} reload={reload} onPerson={onPerson} onOpen={onCalendar} />}
+        {!empty && (
+          <div className="today-box">
+            <Calendar t={t} lang={lang} reload={reload} onPerson={onPerson} onOpen={onCalendar} />
+            <Today t={t} lang={lang} persons={persons} places={places} docs={docs} reload={reload} onPerson={onPerson} onPlace={onPlace} onVerse={onVerse} onOpenDoc={onOpenDoc} onAudio={onAudio} />
+          </div>
+        )}
         <GoOn t={t} docs={docs} persons={persons} onOpen={(id) => onOpenDoc(id)} />
         {lately.length > 0 && (
           <section className="home-recent">
@@ -221,50 +215,7 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
           </section>
         )}
 
-
-        {(person || place) && (
-          <section>
-            <h2>
-              <Sparkles size={14} /> {t.ofTheDay}
-            </h2>
-            <div className="of-day">
-              {person && (
-                <button className="of-day-card" data-ctx="person" data-id={person.id} onClick={() => onPerson(person.id)}>
-                  <span className="pc-cover">
-                    {person.hasPhoto ? (
-                      <img src={fileUrl("photo", person.id)} alt="" loading="lazy" />
-                    ) : person.coverDoc && !coverHidden.has(person.id) ? (
-                      <img src={fileUrl("cover", person.coverDoc)} alt="" loading="lazy" />
-                    ) : (
-                      <NoPhoto name={person.name} />
-                    )}
-                  </span>
-                  <span className="of-day-text">
-                    <em>{t.personOfDay}</em>
-                    <strong>{person.name}</strong>
-                    {person.aka && <span className="muted small">{person.aka}</span>}
-                  </span>
-                </button>
-              )}
-              {place && (
-                <button className="of-day-card" onClick={() => onPlace(place.id)}>
-                  <span className="pc-cover place">
-                    {place.hasPhoto ? <img src={`${fileUrl("placephoto", place.id)}?v=${encodeURIComponent(place.modified)}`} alt="" loading="lazy" /> : <MapPin size={22} />}
-                  </span>
-                  <span className="of-day-text">
-                    <em>{t.placeOfDay}</em>
-                    <strong>{place.name}</strong>
-                    {place.region && <span className="muted small">{place.region}</span>}
-                    <span className="small">{firstLine(place.about)}</span>
-                  </span>
-                </button>
-              )}
-            </div>
-          </section>
-        )}
-
-        {!empty && <TodayYears t={t} lang={lang} docs={docs} reload={reload} onPerson={onPerson} onOpenDoc={onOpenDoc} onAudio={onAudio} />}
-
+        {!empty && <TodayYears t={t} lang={lang} docs={docs} reload={reload} onOpenDoc={onOpenDoc} onAudio={onAudio} />}
 
         <LotusDivider />
         <div className="home-cols">

@@ -157,7 +157,7 @@ function readSort(): SortBy {
   }
 }
 /** 1996-11 → «noviembre de 1996» */
-const monthOf = (ym: string, lang: Lang) => new Date(`${ym}-15T12:00:00`).toLocaleDateString(lang, { month: "long", year: "numeric" });
+export const monthOf = (ym: string, lang: Lang) => new Date(`${ym}-15T12:00:00`).toLocaleDateString(lang, { month: "long", year: "numeric" });
 /** 4512 s → «1 h 15 min»; 2712 → «45 min» */
 function hm(s: number): string {
   const m = Math.round(s / 60);
@@ -178,6 +178,8 @@ interface Item {
 }
 
 interface Props {
+  /** Audios and Vídeos, in place of the name of the screen */
+  tabs: ReactNode;
   /** «Audios» or «Vídeos» */
   kind?: MediaKind;
   t: T;
@@ -243,7 +245,7 @@ export async function scanAudios(fresh = false, kind: MediaKind = "audio"): Prom
 /** whether the eyes of «Audios» show this recording's language (closed eyes hide it everywhere, also on Home) */
 export const langShown = (l: Rec["lang"]) => seen(l, readEyes(""));
 
-export function Audios({ kind = "audio", t: words0, lang, docs, readerStyle, onReaderStyle, fontSize, onFontSize, reload, onNewText, onEditText, focus, onOpenDoc, onToast, places: tirthas, onPlace }: Props) {
+export function Audios({ tabs, kind = "audio", t: words0, lang, docs, readerStyle, onReaderStyle, fontSize, onFontSize, reload, onNewText, onEditText, focus, onOpenDoc, onToast, places: tirthas, onPlace }: Props) {
   K = KINDS[kind];
   S = STORES[kind];
   const picOf = useMemo(() => placePhotos(tirthas ?? []), [tirthas]);
@@ -688,7 +690,7 @@ export function Audios({ kind = "audio", t: words0, lang, docs, readerStyle, onR
         t={t}
         hidden={!!rec}
         icon={kind === "video" ? Film : Headphones}
-        title={kind === "video" ? A.video.title : A.title}
+        title={tabs}
         sub={
           <>
             {recs ? (kind === "video" ? A.video.count(all.length) : A.count(all.length)) : A.loading}
