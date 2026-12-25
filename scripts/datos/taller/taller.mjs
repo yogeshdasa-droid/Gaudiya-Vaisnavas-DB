@@ -2,7 +2,7 @@
 // and its EPUB. It never touches the PDFs, nor writes in the library of the app.   node taller.mjs [--arranque] [--solo=id,id]
 //   · it starts with the computer (arranca.vbs, in the Startup folder), in the lowest priority: two pages at a time. When nobody has
 //     touched the keyboard or the mouse for five minutes, three, and a little more priority;
-//   · it waits while there is something in full screen (a game, a film), and with the file «PARAR» it stops;
+//   · it waits while what is in front is in full screen (a game, a film), and with the file «PARAR» it stops;
 //   · every page read is kept: switched off at any moment, it goes on from there.
 import fs from "node:fs";
 import os from "node:os";
@@ -42,11 +42,12 @@ for (const f of [".pausa", ".solo"]) fs.rmSync(H(f), { force: true });
 const stopped = () => fs.existsSync(H("PARAR"));
 if (process.argv.includes("--arranque")) for (let i = 0; i < 18; i++) await sleep(10000); // let the computer start in peace
 
-// is there something in full screen? (Windows says it: a game, a film, a presentation)
-const eye = spawn("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", `Add-Type -Namespace W -Name S -MemberDefinition '[DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s); [StructLayout(LayoutKind.Sequential)] public struct L { public uint n; public uint t; } [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref L l);'; $l = New-Object W.S+L; $l.n = 8; while ($true) { $s = 0; [void][W.S]::SHQueryUserNotificationState([ref]$s); [void][W.S]::GetLastInputInfo([ref]$l); [Console]::Out.WriteLine("$s/" + [int](([uint32][Environment]::TickCount - $l.t) / 1000)); [Console]::Out.Flush(); Start-Sleep 15 }`], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+// is there something in full screen (Windows says it: a game, a film, a presentation), and in front? MediaHub, left behind another window, does
+// not count (Whisper, 25-12-2026: it did not read all the evening), nor what nobody has touched for two hours
+const eye = spawn("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", `Add-Type -Namespace W -Name S -MemberDefinition '[DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s); [StructLayout(LayoutKind.Sequential)] public struct L { public uint n; public uint t; } [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref L l); [StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; } [StructLayout(LayoutKind.Sequential)] public struct M { public int n; public R m; public R w; public int f; } [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int f); [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr h, ref M m); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); public static int Front() { IntPtr h = GetForegroundWindow(); if (h == IntPtr.Zero) return 0; var c = new System.Text.StringBuilder(99); GetClassName(h, c, 99); if (c.ToString() == "Progman" || c.ToString() == "WorkerW") return 0; R r; GetWindowRect(h, out r); var m = new M(); m.n = Marshal.SizeOf(m); GetMonitorInfo(MonitorFromWindow(h, 2), ref m); return r.l <= m.m.l && r.t <= m.m.t && r.r >= m.m.r && r.b >= m.m.b ? 1 : 0; }'; $l = New-Object W.S+L; $l.n = 8; while ($true) { $s = 0; [void][W.S]::SHQueryUserNotificationState([ref]$s); [void][W.S]::GetLastInputInfo([ref]$l); [Console]::Out.WriteLine("$s/" + [int](([uint32][Environment]::TickCount - $l.t) / 1000) + "/" + [W.S]::Front()); [Console]::Out.Flush(); Start-Sleep 15 }`], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
 let playing = false;
 eye.stdout.on("data", (b) => {
-  const [s, still] = String(b).trim().split(/\s+/).at(-1).split("/").map(Number), now = s === 2 || s === 3 || s === 4;
+  const [s, still, front] = String(b).trim().split(/\s+/).at(-1).split("/").map(Number), now = (s === 3 || ((s === 2 || s === 4) && front === 1)) && still < 7200;
   if (level !== (still > 300 ? MEDIUM : LOW)) gear(still > 300 ? MEDIUM : LOW);
   if (still > 300) fs.writeFileSync(H(".solo"), ""); else fs.rmSync(H(".solo"), { force: true });
   if (now !== playing) { playing = now; if (now) fs.writeFileSync(H(".pausa"), ""); else fs.rmSync(H(".pausa"), { force: true }); log(now ? "en pausa: hay algo a pantalla completa" : "sigo"); }
