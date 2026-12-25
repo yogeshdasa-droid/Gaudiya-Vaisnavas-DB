@@ -478,6 +478,9 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
   Puestos en la biblioteca de Whisper, con su «sí»: 105 libros (copia «antes de textos descifrados»). Se quedan como estaban #5939 (El Pináculo: su letra no viene en el PDF), #6489 (un mapa) y
   #6758. A 13 impresos sin signos (Sandarbhas, Caitanya-śikṣāmṛta…) se les han puesto los que ya tenía la app (`signos.mjs`).
   «Bhakti-rasāmṛta-sindhu: Pūrva-vibhāga, 2.234» se entiende como 1.2.234 (`vibhaga` en `verse_cites.rs`).
+- **Libros leídos por el taller** (de la foto) ya puestos en la biblioteca, con su «sí»: Ujjvala-nīlamaṇi (#6499) y Bṛhad-bhāgavatāmṛta, canto 2 (#6998, #6999). La base, 78.859 versos.
+- **El taller espera** solo si lo que está delante ocupa la pantalla entera (`Front()` en `taller.mjs`): un programa detrás de otra ventana no cuenta.
+- **La ventana de pruebas** de `target\debug` pide la interfaz al puerto 1421: sin `npx vite preview --port 1421` (o `app:dev`) sale «can't reach this page».
 - Lo que sigue: (1) cuando el taller acabe un libro, su texto está en `textos/<ficha>.json`: con copia de seguridad y su «sí», `ocr/pdfjs/cargar-uno.mjs`; (2) que
   «Biblioteca» abra los EPUB; (3) después, si Whisper quiere, en las carpetas de autores cambiar los PDF por EPUB: 426 de 428 son el mismo archivo que en Whisper Library (enlaces duros), no se gana espacio.
 
