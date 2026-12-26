@@ -192,6 +192,8 @@ export function chapterName(work: string, n: string, chapter: (n: number) => str
   if (work === "Rādhā-kṛṣṇa-gaṇoddeśa-dīpikā" && /^[12]$/.test(n)) return n === "1" ? "Bṛhad-bhāga" : "Laghu-bhāga";
   return Number(n) ? chapter(Number(n)) : n;
 }
+/** the works that are plays: what is numbered in them are their acts */
+export const isPlay = (work: string) => /^(Lalita|Vidagdha)-mādhava$/.test(work);
 /** the work and the chapter of a reference of the index: «BRS 1.2.234» → BRS and «1.2», «CB Madhya 28.200» → CB Madhya and «28» */
 export function chapterOf(reference: string): { work: string; chapter?: string } {
   const m = /^(.*?)\s*(\d[\d.]*)?(?:-\d+)?$/.exec(reference);

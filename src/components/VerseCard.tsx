@@ -46,6 +46,7 @@ export function VerseCard({ t, v, compact, brief, short, on, onVerse, onOpenDoc 
       <div className="reader-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(v.translation) }} />
       {v.translation_of && !brief && !short && <p className="muted small">{t.versesTrOf(v.translation_of)}</p>}
       {v.group && !brief && <p className="muted small">{t.versesGroup(pageRef(v.group))}</p>}
+      {v.own && !brief && !short && <p className="muted small">{[t.vp.ownMine, v.own.source].filter(Boolean).join(" · ")}</p>}
       {v.translation_from && !brief && !short && (
         <p className="muted small">
           {t.vp.from} «{v.translation_from.title}»

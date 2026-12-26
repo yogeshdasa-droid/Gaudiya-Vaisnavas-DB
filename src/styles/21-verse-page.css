@@ -131,3 +131,41 @@
   align-items: center;
   gap: 6px;
 }
+/* the translation that the user writes (on the paper, that has its own colours) */
+:root .verse-sheet .btn.ghost.vp-btn.vp-btn {
+  border: 1px solid var(--muted);
+  background: transparent;
+  color: var(--text);
+}
+:root .verse-sheet .btn.ghost.vp-btn.vp-btn:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.vp-own-form {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+.vp-own-form :is(textarea, input) {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--k-paper, var(--surface));
+  color: var(--text);
+  font-family: var(--font-text);
+  font-size: 1em;
+  line-height: 1.5;
+}
+.vp-own-form textarea {
+  resize: vertical;
+}
+.vp-own-form input {
+  font-size: 0.9em;
+}
+.vp-own-form > div,
+.vp-own {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}

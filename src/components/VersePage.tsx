@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, ChevronLeft, ChevronRight, Copy, Quote } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Copy, Pencil, Quote } from "lucide-react";
 import { api, VerseComment, VerseHit, VerseSource } from "../api";
 import { devanagari, isSanskrit, lacksSigns, withVisarga } from "../devanagari";
 import { phraseTerm, Term } from "../fold";
@@ -9,7 +9,8 @@ import { letterSize } from "../reading";
 import { glosses } from "../synonyms";
 import { chapterOf, pageRef, Shelf, VerseKey, VersePlaceOf } from "../verseRefs";
 import { PageHead } from "./PageHead";
-import { verseCards } from "./useVerses";
+import { ask } from "./ui";
+import { verseCards, verseWritten } from "./useVerses";
 import { WordForWord } from "./VerseCard";
 
 /** works that are all in Sanskrit (in the others it is seen by the words of each verse) */
@@ -36,10 +37,10 @@ export function VersePage({ t, lang, at, shelf, fontSize, crumbs, onVerse, onOpe
   // (undefined: being read; null: it is not there)
   const [v, setV] = useState<VerseHit | null | undefined>(undefined);
   const key = JSON.stringify(at);
+  const read = () => ("id" in at ? api.verseOne(at.id, at.of) : verseCards([at]).then((l) => l[0] ?? null));
   useEffect(() => {
     let alive = true;
-    const read = "id" in at ? api.verseOne(at.id, at.of) : verseCards([at]).then((l) => l[0] ?? null);
-    read.then((x) => alive && setV(x), () => alive && setV(null));
+    read().then((x) => alive && setV(x), () => alive && setV(null));
     return () => void (alive = false);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -88,7 +89,7 @@ export function VersePage({ t, lang, at, shelf, fontSize, crumbs, onVerse, onOpe
         actions={
           <>
             {v && (
-              <button className="btn ghost" title={t.vp.copy} onClick={() => onCopy([v.best, v.translation && plain(v.translation), (v.called ?? v.reference) && `(${pageRef((v.called ?? v.reference)!)})`].filter(Boolean).join("\n\n"))}>
+              <button className="btn ghost" title={t.vp.copy} onClick={() => onCopy([v.best, v.own?.text ?? (v.translation && plain(v.translation)), (v.called ?? v.reference) && `(${pageRef((v.called ?? v.reference)!)})`].filter(Boolean).join("\n\n"))}>
                 <Copy size={15} />
               </button>
             )}
@@ -97,7 +98,7 @@ export function VersePage({ t, lang, at, shelf, fontSize, crumbs, onVerse, onOpe
         }
       />
       {v === null && <p className="muted">{t.vp.gone}</p>}
-      {v && <Sheet key={key} t={t} lang={lang} v={v} fontSize={fontSize} onVerse={onVerse} onOpenDoc={onOpenDoc} />}
+      {v && <Sheet key={key} t={t} lang={lang} v={v} fontSize={fontSize} onVerse={onVerse} onOpenDoc={onOpenDoc} onSaved={() => read().then(setV)} />}
       {v && (steps[0] || steps[1]) && <div className="verse-steps">{stepBtns}</div>}
     </>
   );
@@ -105,7 +106,7 @@ export function VersePage({ t, lang, at, shelf, fontSize, crumbs, onVerse, onOpe
 
 const plain = (md: string) => md.replace(/[*_]+/g, "").replace(/\s+/g, " ").trim();
 
-function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc }: { t: T; lang: string; v: VerseHit; fontSize: number; onVerse: (v: VerseKey) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void }) {
+function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc, onSaved }: { t: T; lang: string; v: VerseHit; fontSize: number; onVerse: (v: VerseKey) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void; /** the translation of the user was written, changed or taken away */ onSaved: () => Promise<void> }) {
   // the book, opened at the verse itself
   const open = (s: { doc_id: number; ordinal: number }) => onOpenDoc(s.doc_id, s.ordinal, [phraseTerm(v.best, 4)]);
   // (as the work that is being read calls it)
@@ -127,6 +128,8 @@ function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc }: { t: T; lang: strin
     if (lang === "es" && mine > 0) all.unshift(...all.splice(mine, 1));
     return all;
   }, [v, lang]);
+  // (with one of the user's, those of the books come after it)
+  const fromBooks = v.own && first ? [first, ...rest] : rest;
   const [purport, ...others] = v.comments[0]?.own ? v.comments : [null, ...v.comments];
   const from = (s: VerseSource | null) =>
     s && (
@@ -159,7 +162,7 @@ function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc }: { t: T; lang: strin
       )}
       <section>
         <h2>{t.vp.translation}</h2>
-        {first ? (
+        {v.own ? null : first ? (
           <>
             <div className="vp-tr" dangerouslySetInnerHTML={{ __html: renderMarkdown(first.text) }} />
             {first.of && <p className="muted small">{t.versesTrOf(first.of)}</p>}
@@ -169,10 +172,11 @@ function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc }: { t: T; lang: strin
         ) : (
           <p className="muted">{t.vp.none}</p>
         )}
-        {rest.length > 0 && (
+        <OwnTranslation t={t} v={v} none={!first} onSaved={onSaved} />
+        {fromBooks.length > 0 && (
           <details className="vp-more">
-            <summary>{t.vp.others(rest.length)}</summary>
-            {rest.map((n, i) => (
+            <summary>{t.vp.others(fromBooks.length)}</summary>
+            {fromBooks.map((n, i) => (
               <blockquote key={i}>
                 <div dangerouslySetInnerHTML={{ __html: renderMarkdown(n.text) }} />
                 {from(n.from)}
@@ -226,6 +230,71 @@ function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc }: { t: T; lang: strin
         </footer>
       )}
     </article>
+  );
+}
+
+/** what was being written when another verse was opened: it is there on coming back */
+let left: { verse: string; text: string; source: string } | null = null;
+
+/** The translation that the user writes for a verse (Whisper, 25-12-2026: «si hay un edit la puedo poner yo cuando la encuentre»):
+ *  it goes before those of the books, that stay as they are. */
+function OwnTranslation({ t, v, none, onSaved }: { t: T; v: VerseHit; /** the books have none */ none: boolean; onSaved: () => Promise<void> }) {
+  const [draft, setDraft] = useState(left?.verse === v.best ? left : null);
+  const change = (d: typeof left) => (setDraft(d), (left = d));
+  const [busy, setBusy] = useState(false);
+  const write = async (text: string, source: string) => {
+    setBusy(true);
+    try {
+      await api.verseOwnSet(v, text, source);
+      verseWritten();
+      await onSaved();
+      change(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = () => draft?.text.trim() && !busy && write(draft.text, draft.source);
+  if (draft)
+    return (
+      <form
+        className="vp-own-form"
+        onSubmit={(e) => (e.preventDefault(), save())}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && e.ctrlKey) (e.preventDefault(), save());
+        }}
+      >
+        <textarea autoFocus rows={7} spellCheck={false} placeholder={t.vp.ownText} aria-label={t.vp.ownText} value={draft.text} onChange={(e) => change({ ...draft, text: e.target.value })} />
+        <input type="text" spellCheck={false} placeholder={t.vp.ownSource} aria-label={t.vp.ownSource} value={draft.source} onChange={(e) => change({ ...draft, source: e.target.value })} />
+        <div>
+          <button type="submit" className="btn primary" disabled={busy || !draft.text.trim()} title={t.vp.ownSave}>
+            {t.save}
+          </button>
+          <button type="button" className="btn ghost vp-btn" onClick={() => change(null)}>
+            {t.cancel}
+          </button>
+        </div>
+      </form>
+    );
+  const open = () => change({ verse: v.best, text: v.own?.text ?? "", source: v.own?.source ?? "" });
+  if (!v.own)
+    return (
+      <button className={none ? "btn ghost vp-btn" : "link-btn small vp-from"} onClick={open}>
+        <Pencil size={none ? 15 : 13} /> {none ? t.vp.ownWrite : t.vp.ownAdd}
+      </button>
+    );
+  return (
+    <>
+      <div className="vp-tr" dangerouslySetInnerHTML={{ __html: renderMarkdown(v.own.text) }} />
+      <p className="vp-own muted small">
+        {[t.vp.ownMine, v.own.source].filter(Boolean).join(" · ")}
+        <button className="link-btn small" onClick={open}>
+          <Pencil size={13} /> {t.edit}
+        </button>
+        <button className="link-btn small" disabled={busy} onClick={async () => (await ask(t.vp.ownRemoveAsk)) && write("", "")}>
+          {t.vp.ownRemove}
+        </button>
+      </p>
+    </>
   );
 }
 

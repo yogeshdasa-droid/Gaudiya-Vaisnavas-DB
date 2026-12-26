@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **25-12-2026** (versión **0.29.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **26-12-2026** (versión **0.29.1**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -63,7 +63,7 @@ Si no se restaura nada, la primera vez intenta importar las carpetas de `DEFAULT
    `bookmarks`, `meta`, `person_photos`, `person_tree` y (formato 4) `history`, `person_tags`,
    `person_images`, `person_distinct`, `calendar_events`, (formato 6) `person_links`, (formato 7) `places`,
    `place_persons`, (formato 8) `place_photos`, (formato 10) `place_images`, `place_texts`, (formato 11) `quote`, `colour` y `nth` en
-   `bookmarks` (lo subrayado) y `doc_chapters` (capítulos encontrados: si se borra, se buscan otra vez). Si cambia su estructura → subir `DATA_VERSION` en
+   `bookmarks` (lo subrayado), `verse_own` (las traducciones de versos que escribe Whisper) y `doc_chapters` (capítulos encontrados: si se borra, se buscan otra vez). Si cambia su estructura → subir `DATA_VERSION` en
    `src-tauri/src/db.rs` y escribir una migración que conserve todo. Un programa viejo se niega
    a abrir una base de datos de formato más nuevo (para no estropearla).
 2. Tablas **derivadas** (se pueden reconstruir): `sections_fts`, `docs_fts`, `persons_fts`,
@@ -311,6 +311,9 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
     Las **citas** de los textos se pegan a cada verso que contienen; si no son de ningún libro, van aparte.
   - La tarjeta (`card`) sale con el libro **de origen** (`WORKS`, `origin`), no con el que lo cita; los otros, en «también en». La traducción y la
     palabra por palabra salen del propio verso o de otra copia del **mismo**, nunca de uno parecido.
+  - **La traducción escrita por el usuario** (`verse_own.rs`, tabla `verse_own`, formato 12): en la página de un verso, «Escribir la traducción» o «Añadir la
+    tuya». Va antes que las de los libros, que se quedan. El índice se rehace y sus números cambian: un verso encuentra la suya por sus letras, en
+    cualquiera de las formas en que lo escriben los libros (`keys`), o por su referencia. Sale también en las tarjetas (`inTheirs`).
   - Si cambia la forma de hacerlo: subir `MADE`. El índice viejo se da por caducado y se rehace solo al buscar un verso (también a las 24 h
     si cambió la biblioteca). No es `DATA_VERSION`: es una tabla derivada.
   - Los títulos de los capítulos: `src/data/verse-chapters.json` (`scripts/datos/versos/capitulos.mjs`). SB 11.3–31 y 12 no los tienen.
@@ -463,6 +466,16 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.29.1 (26-12-2026), el Lalita-mādhava entero y tu propia traducción de un verso
+- **Lalita-mādhava** (#6947): `How::Acts` en `verse_works.rs`. El libro numera todo lo que se dice («Text n»), en prosa y en verso, y vuelve a empezar en cada acto y
+  escena: la referencia es «Lalita-mādhava 3.1.44» (acto, escena, texto) o «5.2» (acto sin escenas; y lo que va antes de la primera escena). Entran solo los versos: 435,
+  todos con su traducción. Los del epílogo van sin número. Los libros que citan la obra usan a veces otra numeración (solo versos: «8.34» es aquí 8.92): esa también lo
+  encuentra (`other` en `verse_index_works`) y sale en «También citado como», pero no cuenta como un verso más. Para otra obra de teatro (Vidagdha-mādhava): `How::Acts`
+  y su nombre en `isPlay` (`verseRefs.ts`, ya está).
+- **Tu traducción** de un verso (`verse_own.rs`; Whisper: «si hay un edit la puedo poner yo cuando la encuentre»): §5, Versos. `DATA_VERSION` 12.
+- **Arreglado**: con una frase escrita, pulsar «Versos» cerraba los resultados (`showsResults`, `sidePanel.ts`).
+- `MADE` 7. 153 pruebas de Rust + 11 «ignored», 174 de la interfaz.
 
 ### 0.29.0 (25-12-2026), los libros en su texto, EPUB, Convertor PDF y el taller de libros
 - **Govinda-līlāmṛta** (#6623): su PDF, descifrado letra por letra (número de glifo → letra), y puesto en la biblioteca de Whisper. El lector (`verse_works.rs`, `How::Bars`) admite

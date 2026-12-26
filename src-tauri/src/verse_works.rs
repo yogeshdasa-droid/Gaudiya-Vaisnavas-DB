@@ -23,6 +23,8 @@ enum How {
     Brackets,
     /// verse, word for word and translation, one after another
     InOrder,
+    /// a play: «Act One», «Scene 2», and in each one «Text 1», «Text 2»… of what is said and of its verses, that are the only ones read
+    Acts,
 }
 
 struct Book {
@@ -45,6 +47,7 @@ const BOOKS: &[Book] = &[
     Book { title: "vilapakusumajali", work: "Vilāpa-kusumāñjali", how: How::Texts(false) },
     Book { title: "utkalikavallari", work: "Utkalikā-vallarī", how: How::Texts(false) },
     Book { title: "vrajaritic", work: "Vraja-rīti-cintāmaṇi", how: How::Texts(true) },
+    Book { title: "lalitamadhava", work: "Lalita-mādhava", how: How::Acts },
     Book { title: "gauraganoddesadipika", work: "Gaura-gaṇoddeśa-dīpikā", how: How::Scanned },
     Book { title: "radhakrishnaganoddesa", work: "Rādhā-kṛṣṇa-gaṇoddeśa-dīpikā", how: How::Brackets },
     Book { title: "vrajavilasastava", work: "Vraja-vilāsa-stava", how: How::Texts(false) },
@@ -133,6 +136,12 @@ pub fn has(work: &str) -> bool {
         How::Prayers(names) => names.iter().any(|n| n.1 == work && !work.is_empty()),
         _ => b.work == work,
     })
+}
+
+/// A play: its verses are «3.2.4» (act, scene and text), or «5.2» in an act with no scenes; and other books, that count only the
+/// verses, give them other numbers.
+pub fn is_play(work: &str) -> bool {
+    BOOKS.iter().any(|b| b.work == work && matches!(b.how, How::Acts))
 }
 
 fn book(title: &str) -> Option<&'static Book> {
@@ -388,6 +397,8 @@ pub fn read(title: &str, all: &str) -> Vec<Numbered> {
         How::Bars(chapters) => bars(all, b.work, chapters),
         How::Brackets => brackets(all, b.work),
         How::InOrder => in_order(all, (0, all.len()), b.work),
+        // (the few texts that the book gives the same number are of the same page: their number is good for both)
+        How::Acts => return acts(all, b.work),
     };
     // (the same number twice: it is not known which one is the verse)
     let mut seen = std::collections::HashMap::new();
@@ -500,6 +511,93 @@ fn texts(all: &str, work: &str, chapters: bool, names: &[(&str, &str)]) -> Vec<N
             v.reference = reference(name, &c, n);
             out.push(v);
         }
+    }
+    out
+}
+
+/// The verses of a play: those that are apart in their lines. What is said in prose has its number too, and is not taken.
+fn acts(all: &str, work: &str) -> Vec<Numbered> {
+    // («Act To», «Act our»: their letters were lost in the book, and they are counted)
+    static HEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^(?:(Act) \S{2,8}|Scene (\d)\b.{0,20}|Epilogue)$").unwrap());
+    static LINES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r":{3} ?verse[^\n]*\n([\s\S]+?)\n:{3}").unwrap());
+    /// what is done in the middle of a verse: «(ity ardhokte)»
+    static ASIDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\([^():]*\)").unwrap());
+    // where each part begins: the act and its scene (the epilogue has no number)
+    let mut act = 0;
+    let mut heads: Vec<(usize, String)> = vec![];
+    for m in HEAD.captures_iter(all) {
+        let part = if m.get(1).is_some() {
+            act += 1;
+            act.to_string()
+        } else {
+            m.get(2).map_or(String::new(), |n| format!("{act}.{}", n.as_str()))
+        };
+        heads.push((m.get(0).unwrap().start(), part));
+    }
+    // (its number, and no more: after it there may be the «:::» of its verse)
+    let mut marks: Vec<(usize, usize, u32)> = LABEL.captures_iter(all).map(|m| (m.get(0).unwrap().start(), m.get(1).unwrap().end(), range(&m).0)).collect();
+    // («Text 67», «69», «69»: the first one is the 68)
+    for i in 1..marks.len().saturating_sub(1) {
+        if marks[i].2 == marks[i + 1].2 && marks[i].2 == marks[i - 1].2 + 2 {
+            marks[i].2 -= 1;
+        }
+    }
+    let mut out = vec![];
+    for (i, &(start, from, n)) in marks.iter().enumerate() {
+        let Some((_, part)) = heads[..heads.partition_point(|h| h.0 <= start)].last() else { continue };
+        let stop = marks.get(i + 1).map_or(all.len(), |m| m.0);
+        let stop = heads.iter().map(|h| h.0).find(|h| (start..stop).contains(h)).unwrap_or(stop);
+        // («### Text», that has lost its number)
+        let stop = all[from..stop].find("\n### ").map_or(stop, |k| from + k);
+        // (its two halves may be apart, with what is done between one and the other)
+        let mut lines: Vec<String> = vec![];
+        let (mut a, mut b) = (0, 0);
+        for m in LINES.captures_iter(&all[from..stop]) {
+            lines.extend(ASIDE.replace_all(&bare(&m[1]), "").split('\n').map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|l| !l.is_empty()));
+            (a, b) = (if b == 0 { from + m.get(0).unwrap().start() } else { a }, from + m.get(0).unwrap().end());
+        }
+        // (who says it, and what is said before it in prose: «kṛṣṇaḥ: sakhe samyag attha. … tathā hi»)
+        let prose = |l: &str| l.contains([':', '(', ')', ';']) || l.trim_end_matches('.').contains('.');
+        let said = lines.iter().enumerate().rposition(|(i, l)| prose(l) || l.ends_with('.') && i + 1 < lines.len()).map_or(0, |i| i + 1);
+        lines.drain(..said);
+        if lines.len() == 4 {
+            lines[3] = lines[3].trim_end_matches('.').to_string();
+        }
+        let (before, mut rest): (Vec<Part>, Vec<Part>) = parts(all, from, stop, "").into_iter().filter(|p| p.from >= b || p.to <= a).partition(|p| p.to <= a);
+        let before = before.last().map_or("", |p| p.s.as_str());
+        // (a line of it that was left out, after it or before it; or its first two, in one)
+        let line = |s: &str| (7..=22).contains(&syllables(s)) && !s.contains([':', '—', '(', '.', ';']) && !s.contains(" - ") && !in_english(s);
+        if lines.len() == 3 {
+            if rest.first().is_some_and(|p| line(&p.s)) {
+                lines.push(rest.remove(0).s);
+            } else if let Some(l) = before.lines().last().filter(|l| line(l)) {
+                lines.insert(0, l.to_string());
+            }
+        } else if lines.len() == 2 {
+            let (l, n) = (before.lines().last().unwrap_or_default(), syllables(&lines.join(" ")));
+            if n >= 28 && syllables(l) == n && !l.contains([':', '—', '(', '.', ';']) && !in_english(l) {
+                lines.insert(0, l.to_string());
+            }
+        }
+        let whole = in_lines(&lines.join(" "));
+        if lines.len() != 4 && (whole.is_none() || syllables(&lines.join(" ")) < 28) {
+            continue;
+        }
+        let Some(k) = rest.iter().position(|p| gloss_at(&p.s).is_some()) else { continue };
+        let mut one = vec![Part { from: a, to: b, s: lines.join("\n"), head: false }];
+        one.extend(rest.drain(k..));
+        let Some(mut v) = unit(all, &one) else { continue };
+        // (a metre whose lines are not all of the same length is in the lines of the book)
+        if whole.is_none() {
+            v.verse = lines.join("\n");
+        }
+        // (all that is said in that text, to its end: also «(Vṛndā enters.)» before it. One whose first words were lost begins with «…»)
+        let last = one.iter().rposition(|p| gloss_at(&p.s).is_some()).unwrap_or(0);
+        let t = one[last + 1..].iter().map(|p| p.s.replace('\n', " ")).collect::<Vec<_>>().join(" ");
+        v.translation = in_english(&t).then(|| if t.starts_with(char::is_lowercase) { format!("… {t}") } else { t });
+        v.comment = None;
+        v.reference = if part.is_empty() { work.to_string() } else { format!("{work} {part}.{n}") };
+        out.push(v);
     }
     out
 }
@@ -1035,5 +1133,19 @@ mod tests {
     fn letters_of_other_fonts() {
         assert_eq!(looks("bhūşaņa sphaţikā vapuḤ R¶PA KßṚPTA"), "bhūṣaṇa sphaṭikā vapuḥ RūPA KḶPTA");
         assert!(has("Rādhikāṣṭaka (Stavāvalī)") && has("Saṅkalpa-kalpavṛkṣa") && !has("Stavāvalī") && !has(""));
+    }
+
+    /// A play: only its verses, with their act and their scene; who speaks, what is done in the middle and the lines that were left out.
+    #[test]
+    fn the_verses_of_a_play() {
+        let all = "Act One\n\nPrastavana (Introduction)\n\n### Text 1\n\n::: verse\naṣṭau prokṣya dig-aṅganā ghana-rasaiḥ patrāṅkurāṇāṁ śriyā\nkurvan mañju latā-bharasya ca sadā rāmāvalī-maṇḍanam\nyaḥ pīne hṛdi bhānujām atula-bhāṁ candrākṛtiṁ cojjvalāṁ\nrundhānaḥ kramate tam atra mudiraṁ kṛṣṇaṁ namas kurmahe\n:::\n\naṣṭau—the eight; prokṣya—sprinkling; dik—of the directions; kurvan—doing.\n\n(Bows down.)\n\nLet us offer our respectful obeisances to the dark cloud of Lord Kṛṣṇa.\n\n### Text 2\n\nkṛṣṇaḥ: sakhe samyag attha.\n\nsakhe—O friend; samyak—well; attha—You said.\n\nKṛṣṇa: O friend, You said it well.\n\nAct \u{f026}o\n\nScene 1 (viskambhakā)\n\n### Text 1\n\nnārada:\n\nkusuma-racana-cuñcur niṣkuṭānām akāle\n\n::: verse\npariṇata-matir āyur veda-tantre tarūṇām\nkalayitum api bhāvaṁ sthāvarāṇāṁ samārthā\nnivasati nava-vṛndā dvāravatyām prasiddhā\n:::\n\nkusuma—flowers; racana—arranging; cuñcuḥ—expert; nivasati—she lives.\n\nNārada: She is the famous Nava-vṛndā, and she lives in Dvārakā.\n\nScene 2\n\n### Text 1\n\n::: verse\nkṛṣṇaḥ: sakhe samyag attha. bahudhā samye 'pi. tathā hi\nnaṭatā kirāta-rājaṁ\nnihatya raṅga-sthale kalānidhinā\n:::\n\n(iti niṣkrāntaḥ)\n\n::: verse\nsamaye tena vidheyaṁ\nguṇavati (ity ardhokte) tārā-kara-grahaṇam\n:::\n\nnaṭatā—dancing; kirāta—of the hunters; rājam—the king; nihatya—having killed.\n\nhave killed the king of the hunters, and He will take the hand of the star.\n\nEpilogue\n\n### Text 1\n\n::: verse\nnāṭake samucitam apīśvaraḥ\nsvairam aprakaṭayann udāttatām\ntatra manmatha-manoharo harir\n:::\n\nlīlayā lalita-bhāvam ayayau\n\nnāṭake - in this way; samucitam - nicely; api - although; īśvaraḥ - the Lord.\n\nIn this play the Lord is the hero.\n";
+        let l = said("Lalita-madhava", all);
+        assert_eq!(l.iter().map(|v| v.0.as_str()).collect::<Vec<_>>(), ["Lalita-mādhava 1.1", "Lalita-mādhava 2.1.1", "Lalita-mādhava 2.2.1", "Lalita-mādhava"]);
+        assert_eq!(l[0].2.as_deref(), Some("(Bows down.) Let us offer our respectful obeisances to the dark cloud of Lord Kṛṣṇa."));
+        assert!(l[1].1.starts_with("kusuma-racana-cuñcur niṣkuṭānām akāle\npariṇata-matir"));
+        assert_eq!(l[2].1, "naṭatā kirāta-rājaṁ\nnihatya raṅga-sthale kalānidhinā\nsamaye tena vidheyaṁ\nguṇavati  tārā-kara-grahaṇam".replace("  ", " "));
+        assert_eq!(l[2].2.as_deref(), Some("… have killed the king of the hunters, and He will take the hand of the star."));
+        assert!(l[3].1.ends_with("harir\nlīlayā lalita-bhāvam ayayau"));
+        assert!(is_play("Lalita-mādhava") && !is_play("Stavāvalī"));
     }
 }

@@ -7,7 +7,7 @@ import { VersePage } from "./VersePage";
 import { buildIndex, inTheirs, useShelf, VERSES_DIR, verseCards } from "./useVerses";
 import { api, DocListItem, VerseHit, VerseWork } from "../api";
 import { T } from "../i18n";
-import { chapterName, chapterOf, indexName, PRAYER_BOOKS, prayerName, Shelf, ShelfAt, ShelfChapter, ShelfPart, shortRef, titleOf, VerseKey, VersesAt, workName, workOf } from "../verseRefs";
+import { chapterName, chapterOf, indexName, isPlay, PRAYER_BOOKS, prayerName, Shelf, ShelfAt, ShelfChapter, ShelfPart, shortRef, titleOf, VerseKey, VersesAt, workName, workOf } from "../verseRefs";
 
 /** the chapter of the verses that are said to be of a work, and not where in it */
 const NO_NUMBER = "–";
@@ -299,7 +299,7 @@ function OtherWork({ t, lang, at, onAt, onVerse, onOpenDoc }: { t: T; lang: stri
           {chapters.map(([c, many]) => (
             <button key={c} onClick={() => onAt({ of: at.of, chapter: c })}>
               <b>{c}</b>
-              <span>{c === NO_NUMBER ? t.versesNoNumber : chapterName(at.of, c, t.versesChapter)}</span>
+              <span>{c === NO_NUMBER ? t.versesNoNumber : chapterName(at.of, c, isPlay(at.of) ? t.versesAct : t.versesChapter)}</span>
               <em>{t.versesN(many)}</em>
             </button>
           ))}

@@ -713,6 +713,8 @@ export const api = {
   verseOne: (id: number, work?: string) => invoke<VerseHit | null>("verse_one", { id, work }),
   /** the verses before and after it, in its work */
   verseSteps: (id: number, work?: string) => invoke<[VerseStep | null, VerseStep | null]>("verse_steps", { id, work }),
+  /** the translation that the user writes for it (empty: it is taken away) */
+  verseOwnSet: (v: VerseHit, text: string, source: string) => invoke<void>("verse_own_set", { id: v.id || null, verse: v.best, reference: v.reference, text, source }),
   /** what a book says about a verse, in its own words */
   verseComment: (c: VerseComment) => invoke<string>("verse_comment", { doc: c.from.doc_id, from: [c.from.ordinal, c.at], to: [c.ordinal_to, c.to] }),
   /** the works that are not among the books of verses, and are known from the texts (the Caitanya-bhāgavata…) */
@@ -1066,6 +1068,8 @@ export interface VerseHit {
   notes: { lang: "es" | "en"; text: string; from: VerseSource }[];
   /** its purport first, and what other books say about it */
   comments: VerseComment[];
+  /** the translation that the user has written for it, and where it is from */
+  own: { text: string; source: string } | null;
   /** the other books of verses that have it */
   also: { reference: string; doc_id: number; ordinal: number }[];
   /** how many texts quote it (without the books of verses), and where */

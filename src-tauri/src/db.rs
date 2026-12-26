@@ -27,7 +27,8 @@ use std::path::Path;
 ///    written for a place, besides its «about»); created empty on open.
 /// 11: + bookmarks.quote / .colour / .nth (what is underlined in a text: the words, the colour, and which time they
 ///     come in that part) and doc_chapters (the chapters found for a book kept by pages; it can be made again).
-pub const DATA_VERSION: u32 = 11;
+/// 12: + verse_own (the translations of verses that the user writes); created empty on open.
+pub const DATA_VERSION: u32 = 12;
 /// Bump when the folding rules or the FTS layout change: the search tables
 /// are rebuilt from `sections` / `docs` / `persons` (no data is lost).
 pub const FTS_VERSION: &str = "1";
@@ -248,6 +249,19 @@ CREATE TABLE IF NOT EXISTS place_texts(
     body TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS place_texts_place ON place_texts(place_id);
+
+-- the translations of verses that the user writes (format 12). The index of verses is made again from the texts, and its
+-- numbers change with it: a verse is known here by its letters, and by its reference (see verse_own.rs)
+CREATE TABLE IF NOT EXISTS verse_own(
+    id INTEGER PRIMARY KEY,
+    verse TEXT NOT NULL,                -- its lines, as they were
+    letters TEXT NOT NULL UNIQUE,       -- verse_index::letters of them
+    reference TEXT,
+    translation TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',    -- where it was taken from
+    created TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    modified TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
 "#;
 
 const FTS_SCHEMA: &str = r#"

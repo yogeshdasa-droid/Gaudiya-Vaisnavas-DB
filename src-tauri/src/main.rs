@@ -31,6 +31,7 @@ mod verse_cites;
 mod verse_index;
 mod verse_read;
 mod verse_tidy;
+mod verse_own;
 mod verse_works;
 
 use rusqlite::Connection;
@@ -632,6 +633,12 @@ async fn verse_cards(state: State<'_, AppState>, places: Vec<(i64, i64)>) -> Cmd
 #[tauri::command]
 async fn verse_one(state: State<'_, AppState>, id: i64, work: Option<String>) -> CmdResult<Option<verse_index::VerseHit>> {
     state.read(|c| verse_index::one_in(c, id, work.as_deref()).map_err(err))
+}
+
+/// The translation that the user writes for a verse (its lines and its reference, as they are shown); empty: it is taken away.
+#[tauri::command]
+async fn verse_own_set(state: State<'_, AppState>, id: Option<i64>, verse: String, reference: Option<String>, text: String, source: String) -> CmdResult<()> {
+    verse_own::set(&state.db(), id, &verse, reference.as_deref(), &text, &source).map_err(err)
 }
 
 /// What a book says about a verse: from a place of the text to another ([part, letter]).
@@ -2109,6 +2116,7 @@ fn main() {
             verse_of_day,
             verse_one,
             verse_steps,
+            verse_own_set,
             verse_comment,
             verse_works,
             work_verses,

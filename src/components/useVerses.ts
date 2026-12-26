@@ -56,6 +56,14 @@ export const usePreparing = () =>
     (f) => (told.add(f), () => void told.delete(f)),
     () => first,
   );
+let written = 0;
+/** the user has written a translation: the verses that were found are looked for again, and show it */
+export const verseWritten = () => (written++, tell());
+const useWritten = () =>
+  useSyncExternalStore(
+    (f) => (told.add(f), () => void told.delete(f)),
+    () => written,
+  );
 /** none yet → built by itself, some seconds after the app starts: the first search already finds it made */
 export async function prepareVerses() {
   if ((await api.verseIndexStatus()).verses === 0) await buildIndex(true);
@@ -73,6 +81,8 @@ export const verseCards = (places: VersePlaceOf[]): Promise<VerseHit[]> => (plac
 
 /** the verse with its translation in that language, if a book has it so */
 export function inTheirs(v: VerseHit, lang: string): VerseHit {
+  // (the one that the user wrote goes before those of the books)
+  if (v.own) return { ...v, translation: v.own.text, translation_of: null, translation_from: null, group: null };
   const mine = lang === "es" ? v.notes.find((n) => n.lang === "es") : undefined;
   return mine ? { ...v, translation: mine.text, translation_of: null, translation_from: mine.from } : v;
 }
@@ -131,6 +141,7 @@ async function look(q: string, docs: DocListItem[]): Promise<FoundVerses> {
 export function useVerses(query: string, docs: DocListItem[]): FoundVerses & { busy: boolean; preparing: boolean } {
   const q = query.trim();
   const preparing = usePreparing();
+  const mine = useWritten();
   const [found, setFound] = useState<FoundVerses & { of: string }>({ ...NOTHING, of: "" });
   const turn = useRef(0);
   useEffect(() => {
@@ -142,7 +153,7 @@ export function useVerses(query: string, docs: DocListItem[]): FoundVerses & { b
         .then((r) => n === turn.current && setFound({ ...r, of: q }));
     }, 250);
     return () => window.clearTimeout(h);
-  }, [q, docs, preparing]);
+  }, [q, docs, preparing, mine]);
   const now = q.length >= 2 && found.of === q;
   return { ...(now ? found : NOTHING), busy: q.length >= 2 && !now, preparing: preparing && q.length >= 2 };
 }

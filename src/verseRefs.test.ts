@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chapterName, chapterOf, indexName, isWholeWork, keyOf, maybeRef, pageRef, PRAYER_BOOKS, prayerName, readRef, Shelf, shortRef } from "./verseRefs";
+import { chapterName, chapterOf, indexName, isPlay, isWholeWork, keyOf, maybeRef, pageRef, PRAYER_BOOKS, prayerName, readRef, Shelf, shortRef } from "./verseRefs";
 
 const ref = (q: string) => {
   const r = readRef(q);
@@ -69,6 +69,9 @@ describe("the books of prayers", () => {
     expect(prayerName("Stavāvalī", "Stavāvalī")).toBe("…");
     expect(chapterOf("Rādhikāṣṭaka (Stavāvalī) 3")).toEqual({ work: "Rādhikāṣṭaka (Stavāvalī)", chapter: undefined });
     expect(["1", "2"].map((n) => chapterName("Rādhā-kṛṣṇa-gaṇoddeśa-dīpikā", n, String))).toEqual(["Bṛhad-bhāga", "Laghu-bhāga"]);
+    // a play: act, scene and text
+    expect(chapterOf("Lalita-mādhava 3.1.44")).toEqual({ work: "Lalita-mādhava", chapter: "3" });
+    expect([isPlay("Lalita-mādhava"), isPlay("Govinda-līlāmṛta")]).toEqual([true, false]);
   });
 });
 
