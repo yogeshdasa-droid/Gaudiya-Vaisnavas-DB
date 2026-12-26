@@ -2,7 +2,7 @@
 // the files of a folder on the PC linked to the record, by kind and sub-folder, opened inside the window — books and
 // written lectures in a viewer, videos with their player (and subtitles), audio in the bar at the bottom of the
 // window (App.tsx) — and a search only in this library's books, lectures and subtitles.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, BookOpen, FileText, Film, Folder, FolderOpen, Globe, Image as ImageIcon, Library, Link2Off, Music, Pause, Play, Plus, RotateCw, Search, X } from "lucide-react";
 import { api, EMPTY_PERSON, fileUrl, LibEntry, LibHit, libUrl, LibraryView, PersonFields } from "../api";
@@ -219,6 +219,12 @@ const SECTIONS: Section[] = ["book", "page", "audio", "video", "image", "other"]
 
 /** What is open in the viewer. */
 type Shown = { e: LibEntry; at?: number } | null;
+/** «All» shows this many of each folder, and «See all» the rest */
+const MOST = 12;
+/** (the books of the app, among the folders that are open whole) */
+const IN_APP = "*app";
+/** the library as it was left: back from a book of the app or a video, it is where it was */
+let was = { id: NaN, section: "all" as Section | "all", flt: "", opened: new Set<string>(), top: 0 };
 
 const ABBR: Record<string, string> = {
   cc: "Caitanya-caritāmṛta",
@@ -361,9 +367,22 @@ export function PersonLibrary({
     setView(null);
     api.getLibrary(id).then(setView, (e) => onToast(String(e)));
   }, [id, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [section, setSection] = useState<Section | "all">("all");
+  if (was.id !== id) was = { id, section: "all", flt: "", opened: new Set(), top: 0 };
+  const [section, setSection] = useState(was.section);
   const [shown, setShown] = useState<Shown>(null);
-  useEffect(() => setShown(null), [id]);
+  const page = useRef<HTMLDivElement>(null), tools = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (view && !shown) page.current?.scrollTo({ top: was.top });
+  }, [view, shown]);
+  /** another tab, or another title: from the first of its things */
+  const toFirst = () => {
+    const box = page.current, bar = tools.current;
+    if (box && bar) box.scrollBy({ top: Math.min(0, bar.getBoundingClientRect().top - box.getBoundingClientRect().top) });
+  };
+  const goSection = (s: Section | "all") => {
+    setSection((was.section = s));
+    toFirst();
+  };
 
   const base = view?.folder?.split(/[\\/]/).pop() ?? "";
   const entries = useMemo(() => (view?.entries ?? []).filter((e) => e.kind !== "subtitle"), [view]);
@@ -435,9 +454,9 @@ export function PersonLibrary({
   // ---- the files, by sub-folder
   // big libraries (1.000 books, 1.000 lectures): «All» shows the first few of each folder, «See all» the rest; and a
   // filter by title
-  const [flt, setFlt] = useState("");
-  const [opened, setOpened] = useState<Set<string>>(new Set());
-  useEffect(() => (setFlt(""), setOpened(new Set())), [id]);
+  const [flt, setFlt] = useState(was.flt);
+  const [opened, setOpened] = useState(was.opened);
+  useEffect(() => void Object.assign(was, { flt, opened }), [flt, opened]);
   const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const groups = useMemo(() => {
     const out: { dir: string; items: LibEntry[] }[] = [];
@@ -554,6 +573,10 @@ export function PersonLibrary({
   // books of the app not already shown as a card of the folder (the folder's PDFs that match a text open it already)
   const inFolder = new Set(textOf.values());
   const appOnly = appBooks.filter((b) => !inFolder.has(b.id));
+  const countOf = (s: Section) => (counts.get(s) ?? 0) + (s === "book" ? appOnly.length : 0);
+  const words = fold(flt).split(/\s+/).filter(Boolean);
+  const appShown = section === "all" || section === "book" ? appOnly.filter((b) => words.every((w) => fold(b.title).includes(w))) : [];
+  const appCut = !!view?.folder && !view.missing && section === "all" && !flt && !opened.has(IN_APP) && appShown.length > MOST + 3;
   // books of the app without a cover show a generic one; a picture of the PC can be set as the real one
   // (noCover / coverTick are declared above the viewer: a hook after «if (shown) return» broke the view, React #300)
   const pickCover = async (b: { id: number; title: string }) => {
@@ -567,13 +590,13 @@ export function PersonLibrary({
       onToast(String(e));
     }
   };
-  const appCards = appOnly.length > 0 && (
+  const appCards = appShown.length > 0 && (
     <section className="lib-group">
       <h2 className="lib-dir">
-        {t.lib.inApp} <span className="muted small">({appOnly.length})</span>
+        {t.lib.inApp} <span className="muted small">({appShown.length})</span>
       </h2>
       <div className="lib-items covers">
-        {appOnly.map((b) => (
+        {(appCut ? appShown.slice(0, MOST) : appShown).map((b) => (
           <button key={b.id} className="lib-book" onClick={() => onOpenDoc(b.id)} title={b.title}>
             <span className="lib-book-cover">
               {noCover.has(b.id) ? (
@@ -597,12 +620,28 @@ export function PersonLibrary({
           </button>
         ))}
       </div>
+      {appCut && (
+        <button className="btn ghost small lib-more" onClick={() => setOpened((o) => new Set(o).add(IN_APP))}>
+          {t.lib.seeAll(appShown.length)}
+        </button>
+      )}
     </section>
+  );
+  const byTitle = (
+    <span className="lib-filter">
+      <Search size={13} />
+      <input value={flt} placeholder={t.lib.filter} spellCheck={false} onChange={(e) => (setFlt(e.target.value), toFirst())} onKeyDown={(e) => e.key === "Escape" && setFlt("")} />
+      {flt && (
+        <button className="icon-btn" onClick={() => setFlt("")}>
+          <X size={12} />
+        </button>
+      )}
+    </span>
   );
 
   return (
     <div className="reader">
-      <div className="reader-scroll">
+      <div className="reader-scroll" ref={page} onScroll={(e) => view && (was.top = e.currentTarget.scrollTop)}>
         <div className="lib-page">
           <header className="lib-head">
             {hasPhoto && <img className="lib-photo" src={fileUrl("photo", id)} alt="" />}
@@ -643,7 +682,8 @@ export function PersonLibrary({
           ) : !view.folder ? (
             appBooks.length > 0 ? (
               <>
-                {appCards}
+                {appBooks.length > MOST && <div className="lib-tools">{byTitle}</div>}
+                {appCards || <p className="muted">{t.lib.filterNone}</p>}
                 <p className="muted small">
                   <button className="link-btn" onClick={link}>
                     <FolderOpen size={13} /> {t.lib.link}
@@ -668,27 +708,41 @@ export function PersonLibrary({
             </div>
           ) : (
             <>
-              {appCards}
-              <div className="lib-search">
-                <Search size={15} />
-                <input
-                  value={q}
-                  placeholder={t.lib.searchHint(name)}
-                  spellCheck={false}
-                  onChange={(e) => setQ(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void search();
-                    if (e.key === "Escape") (setQ(""), setHits(null));
-                  }}
-                />
-                {(q || hits) && (
-                  <button className="icon-btn" onClick={() => (setQ(""), setHits(null))}>
-                    <X size={13} />
+              <div ref={tools} />
+              {/* (what to look for and the kinds, on top and always in sight: Whisper, 26-12-2026) */}
+              <div className="lib-tools">
+                <div className="lib-search">
+                  <Search size={15} />
+                  <input
+                    value={q}
+                    placeholder={t.lib.searchHint(name)}
+                    spellCheck={false}
+                    onChange={(e) => setQ(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void search();
+                      if (e.key === "Escape") (setQ(""), setHits(null));
+                    }}
+                  />
+                  {(q || hits) && (
+                    <button className="icon-btn" onClick={() => (setQ(""), setHits(null))}>
+                      <X size={13} />
+                    </button>
+                  )}
+                  <button className="btn small" disabled={!!busy || !q.trim()} onClick={() => void search()}>
+                    {t.lib.searchButton}
                   </button>
-                )}
-                <button className="btn small" disabled={!!busy || !q.trim()} onClick={() => void search()}>
-                  {t.lib.searchButton}
-                </button>
+                </div>
+                <div className="lib-tabs seg">
+                  <button className={section === "all" ? "on" : ""} onClick={() => goSection("all")}>
+                    {t.lib.all} <span className="pill">{entries.length + appOnly.length}</span>
+                  </button>
+                  {SECTIONS.filter(countOf).map((s) => (
+                    <button key={s} className={section === s ? "on" : ""} onClick={() => goSection(s)}>
+                      {icon(s)} {t.lib.sections[s]} <span className="pill">{countOf(s)}</span>
+                    </button>
+                  ))}
+                  {byTitle}
+                </div>
               </div>
               {busy && <p className="muted small">{busy}</p>}
               {hits && (
@@ -712,35 +766,15 @@ export function PersonLibrary({
                   })}
                 </div>
               )}
-
-              <div className="lib-tabs seg">
-                <button className={section === "all" ? "on" : ""} onClick={() => setSection("all")}>
-                  {t.lib.all} <span className="pill">{entries.length}</span>
-                </button>
-                {SECTIONS.filter((s) => counts.get(s)).map((s) => (
-                  <button key={s} className={section === s ? "on" : ""} onClick={() => setSection(s)}>
-                    {icon(s)} {t.lib.sections[s]} <span className="pill">{counts.get(s)}</span>
-                  </button>
-                ))}
-                <span className="lib-filter">
-                  <Search size={13} />
-                  <input value={flt} placeholder={t.lib.filter} spellCheck={false} onChange={(e) => setFlt(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setFlt("")} />
-                  {flt && (
-                    <button className="icon-btn" onClick={() => setFlt("")}>
-                      <X size={12} />
-                    </button>
-                  )}
-                </span>
-              </div>
-              {flt && !groups.length && <p className="muted">{t.lib.filterNone}</p>}
+              {flt && !groups.length && !appShown.length && <p className="muted">{t.lib.filterNone}</p>}
+              {appCards}
 
               {groups.map((g) => {
                 const key = g.dir + g.items[0].rel;
                 const covers = g.items.filter((e) => e.cover || isPdf(e)).length * 2 >= g.items.length;
                 // «All» without a filter: the first few of each folder, so that the next folders are seen at once
-                const max = 12;
-                const cut = section === "all" && !flt && !opened.has(key) && g.items.length > max + 3;
-                const items = cut ? g.items.slice(0, max) : g.items;
+                const cut = section === "all" && !flt && !opened.has(key) && g.items.length > MOST + 3;
+                const items = cut ? g.items.slice(0, MOST) : g.items;
                 return (
                 <section key={key} className="lib-group">
                   {(g.dir || cut) && (

@@ -750,6 +750,28 @@
 .btn.vraja-btn svg {
   color: #4f97de;
 }
+/* what to look for and the kinds, over everything and in sight on going down (26-12-2026: they were under the books of the app) */
+.lib-tools {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 calc(-1 * var(--page-x)) 10px;
+  padding: 6px var(--page-x) 8px;
+  background: var(--bg);
+}
+.lib-tools > * {
+  margin: 0;
+}
+.lib-tools > .lib-tabs {
+  margin-top: 8px;
+}
+/* (a library with no folder: the filter alone) */
+.lib-tools > .lib-filter {
+  height: var(--ctl);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
 /* the filter by title, at the end of the tabs; «See all N» under a folder cut short */
 .lib-filter {
   margin-left: auto;

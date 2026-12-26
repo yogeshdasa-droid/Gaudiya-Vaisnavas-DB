@@ -15,9 +15,10 @@ export interface Track {
   sub: string;
   /** one of «Vídeos»: it has a picture to show */
   video?: boolean;
-  /** A song, and where its words are; its list is who sings it. It begins at the beginning, at its own speed, and when it ends
-   *  it does not go on to the same song by another singer. */
-  song?: SetAt;
+  /** A song, and where its words are (`at`; none: it is not in the book). It begins at the beginning, at its own speed. Its list is
+   *  who sings it, and when it ends it does not go on to the same song by another singer; or (`by`) what that singer sings, and
+   *  then it does. */
+  song?: { at?: SetAt; by?: string };
 }
 
 /** turning itself off: after those seconds of listening, or at the end of this recording */
@@ -148,7 +149,7 @@ function media(video: boolean): HTMLMediaElement {
       void updateAudio(audioKey(tr.rel), (e) => ({ ...e, heard: true }));
     }
     if (st.sleep === "end") set({ playing: false, sleep: null });
-    else if (!tr?.song && st.index + 1 < st.list.length) load(st.index + 1, true);
+    else if ((!tr?.song || tr.song.by !== undefined) && st.index + 1 < st.list.length) load(st.index + 1, true);
     else set({ playing: false });
   });
   return a;

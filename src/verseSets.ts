@@ -68,7 +68,7 @@ export interface Song {
 /** words without their signs, and «ha’be» one word: «‘Gaurāṅga’ Bôlite Ha’be» → «gauranga bolite habe» */
 const plain = (s: string) => foldName(s.replace(/[’‘'´`]/g, "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " "));
 /** …and as other books write them: «ĵadi» is «yadi», and «kôri», «kari» */
-const written = (s: string) => `${plain(s)} ${plain(s.normalize("NFC").replace(/ô/g, "a").replace(/ĵ/g, "y").replace(/Ĵ/g, "Y"))}`;
+export const written = (s: string) => `${plain(s)} ${plain(s.normalize("NFC").replace(/ô/g, "a").replace(/ĵ/g, "y").replace(/Ĵ/g, "Y"))}`;
 
 /** how a song begins, only if it does not begin as its name */
 export function firstLine(s: SetSection): string {

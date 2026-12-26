@@ -1,25 +1,34 @@
 // Listening to a song (Whisper, 26-12-2026: «sometimes the same song is sung by different artists, would be nice if there was an
 // option to choose which one you want to hear»): who sings it, each one a click, in its sheet and in the lists; and the dialog
-// where a recording is given to a song or taken from it. The recordings are of a folder of the PC (songAudio.ts says which is
-// which); the player is that of «Audios».
+// where a recording is given to a song or taken from it, and new ones are put («an option for me to add a song or link to some
+// canciones that has no audio»): a file of the PC, which is copied to the folder of the recordings, or a page of the web. Which
+// recording is of which song, songAudio.ts says; the player is that of «Audios».
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FolderOpen, ListMusic, Pause, Play, Search } from "lucide-react";
+import { FileMusic, FolderOpen, Globe, Link2, ListMusic, Pause, Play, Plus, Search, X } from "lucide-react";
 import { open as openFolder } from "@tauri-apps/plugin-dialog";
 import { api, libUrl, LibraryView, SONGS_LIB, VerseSet } from "../api";
 import { clock, player, Track, useNow } from "../audioPlayer";
 import { foldName } from "../fold";
 import type { T } from "../i18n";
 import { usePref } from "../prefs";
-import { bySound, choose, fileName, Known, knownBy, Recording, singerOf, SongChoices, songKey, whoSings } from "../songAudio";
+import { bySound, choose, fileName, folderOf, Known, knownBy, pageOf, Recording, singerOf, SongChoices, songKey, whoSings, withLink, withoutLink } from "../songAudio";
 import type { SetAt } from "../verseSets";
 import { useMenu } from "./audios/Transport";
-import { Modal } from "./ui";
+import { ask, Modal } from "./ui";
 
 const FOLDER = "O:\\Gaudiya Vaisnavas DB\\_resources";
 const NONE: SongChoices = {};
+/** what the player can play */
+const AUDIO = ["mp3", "m4a", "ogg", "opus", "flac", "wav", "aac"];
+
+// the pages of the web are opened inside the window (App says how)
+let openPage: (url: string, title: string) => void = (url) => void api.openExternal(url);
+export const setSongPage = (f: typeof openPage) => void (openPage = f);
 
 export interface SongAudio {
   folder: string | null;
+  /** the folder is not there (a disc that is not connected) */
+  missing: boolean;
   /** the songs of the book, by their key */
   names: Map<string, string>;
   auto: Map<string, string[]>;
@@ -77,35 +86,62 @@ export function useSongAudio(set?: VerseSet): SongAudio | null {
       const known: Known[] = nameOf(set).map((s) => ({ key: songKey(s.name), sounds: knownBy(s.name, s.first) }));
       said = { view, doc: set.doc, auto: bySound(view.entries, known) };
     }
-    return { folder: view.folder, names, auto: said.auto, of: whoSings(said.auto, choices), lengths, choices, setChoices, read };
+    return { folder: view.folder, missing: view.missing, names, auto: said.auto, of: whoSings(said.auto, choices), lengths, choices, setChoices, read };
   }, [set, songs, view, choices, lengths, setChoices, read]);
 }
 
-const singer = (t: T, r: { singer: string }) => r.singer || t.song.other;
-const tracks = (t: T, list: Recording[], name: string, at: SetAt): Track[] =>
-  list.map((r) => ({ rel: r.rel, url: libUrl(SONGS_LIB, r.rel), title: name, sub: [singer(t, r), r.note].filter(Boolean).join(" · "), song: at }));
+/** another folder of recordings */
+export async function changeFolder(t: T, audio: SongAudio) {
+  const d = await openFolder({ directory: true, title: t.song.folder });
+  if (typeof d === "string") await api.setLibraryFolder(SONGS_LIB, d).then(audio.read);
+}
 
-/** In a list of songs: it plays, and if several sing it, it asks who. `now`: what is playing. */
-export function SongPlay({ t, audio, list, name, at, now }: { t: T; audio: SongAudio; list: Recording[]; name: string; at: SetAt; now: ReturnType<typeof useNow> }) {
+export const singer = (t: T, r: { singer: string }) => r.singer || t.song.other;
+const tracks = (t: T, list: Recording[], name: string, at: SetAt): Track[] =>
+  list.filter((r) => !r.url).map((r) => ({ rel: r.rel, url: libUrl(SONGS_LIB, r.rel), title: name, sub: [singer(t, r), r.note].filter(Boolean).join(" · "), song: { at } }));
+
+/** one of those of a song: it is played, or its page opened */
+function hear(t: T, list: Recording[], r: Recording, name: string, at: SetAt) {
+  if (r.url) {
+    player.pause();
+    return openPage(r.url, `${name} · ${singer(t, r)}`);
+  }
+  const files = tracks(t, list, name, at);
+  player.play(files, files.findIndex((f) => f.rel === r.rel));
+}
+const Sign = ({ r, now, size }: { r: { rel: string; url?: string }; now: ReturnType<typeof useNow>; size: number }) => (r.url ? <Globe size={size} /> : r.rel === now.rel && now.playing ? <Pause size={size} /> : <Play size={size} />);
+
+/** In a list of songs: it plays, and if several sing it, it asks who; and one that has nothing, a button to put it. */
+export function SongPlay({ t, audio, list, name, at, now, onAdd }: { t: T; audio: SongAudio; list: Recording[]; name: string; at: SetAt; /** what is playing */ now: ReturnType<typeof useNow>; onAdd?: () => void }) {
   const { open, setOpen, box } = useMenu();
   const on = list.some((r) => r.rel === now.rel);
-  const play = (i: number) => {
-    player.play(tracks(t, list, name, at), i);
+  const play = (r: Recording) => {
+    hear(t, list, r, name, at);
     setOpen(false);
   };
+  if (!list.length)
+    return (
+      <span className="song-play none">
+        {onAdd && (
+          <button title={t.song.add} aria-label={t.song.add} onClick={onAdd}>
+            <Plus size={14} />
+          </button>
+        )}
+      </span>
+    );
   const one = list.length === 1;
   return (
     <span className="song-play" ref={box}>
-      <button className={on ? "on" : ""} aria-expanded={one ? undefined : open} title={one ? `${t.song.listen}: ${singer(t, list[0])}` : t.song.who} onClick={() => (one ? play(0) : setOpen(!open))}>
-        {on && now.playing ? <Pause size={14} /> : <Play size={14} />}
+      <button className={on ? "on" : ""} aria-expanded={one ? undefined : open} title={one ? `${t.song.listen}: ${singer(t, list[0])}` : t.song.who} onClick={() => (one ? play(list[0]) : setOpen(!open))}>
+        {one ? <Sign r={list[0]} now={now} size={14} /> : on && now.playing ? <Pause size={14} /> : <Play size={14} />}
         {!one && <small>{list.length}</small>}
       </button>
       {open && (
         <div className="au-list-menu">
           <div className="au-list-menu-head">{t.song.who}</div>
-          {list.map((r, i) => (
-            <button key={r.rel} className={`au-list-menu-row${r.rel === now.rel ? " on" : ""}`} title={fileName(r.rel)} onClick={() => play(i)}>
-              {r.rel === now.rel && now.playing ? <Pause size={13} /> : <Play size={13} />}
+          {list.map((r) => (
+            <button key={r.rel} className={`au-list-menu-row${r.rel === now.rel ? " on" : ""}`} title={r.url ?? fileName(r.rel)} onClick={() => play(r)}>
+              <Sign r={r} now={now} size={13} />
               <span>
                 {singer(t, r)}
                 {r.note && <em> · {r.note}</em>}
@@ -113,10 +149,23 @@ export function SongPlay({ t, audio, list, name, at, now }: { t: T; audio: SongA
               {audio.lengths[r.rel] > 0 && <em>{clock(audio.lengths[r.rel])}</em>}
             </button>
           ))}
+          {onAdd && (
+            <button className="au-list-menu-row more" onClick={() => (setOpen(false), onAdd())}>
+              <Plus size={13} />
+              <span>{t.song.another}</span>
+            </button>
+          )}
         </div>
       )}
     </span>
   );
+}
+
+/** The dialog of a song, for a page with a list of them (a song that is given a recording may leave the list; the dialog stays). */
+export function useSongPicker(t: T, audio: SongAudio | null) {
+  const [of, setOf] = useState<{ name: string; at: SetAt } | null>(null);
+  const open = useCallback((name: string, at: SetAt) => setOf({ name, at }), []);
+  return { open, dialog: of && audio && <SongPicker t={t} audio={audio} name={of.name} songKey={songKey(of.name)} at={of.at} onClose={() => setOf(null)} /> };
 }
 
 /** In the sheet of a song: who sings it, each one a click. */
@@ -127,11 +176,11 @@ export function SongSounds({ t, audio, name, at }: { t: T; audio: SongAudio; nam
   const list = audio.of.get(key) ?? [];
   return (
     <div className="song-sounds">
-      {list.map((r, i) => {
+      {list.map((r) => {
         const on = r.rel === now.rel;
         return (
-          <button key={r.rel} className={`pick${on ? " on" : ""}`} aria-pressed={on && now.playing} title={fileName(r.rel)} onClick={() => player.play(tracks(t, list, name, at), i)}>
-            {on && now.playing ? <Pause size={14} /> : <Play size={14} />}
+          <button key={r.rel} className={`pick${on ? " on" : ""}`} aria-pressed={r.url ? undefined : on && now.playing} title={r.url ?? fileName(r.rel)} onClick={() => hear(t, list, r, name, at)}>
+            <Sign r={r} now={now} size={14} />
             {singer(t, r)}
             {r.note && <small>{r.note}</small>}
             {audio.lengths[r.rel] > 0 && <small>{clock(audio.lengths[r.rel])}</small>}
@@ -151,13 +200,40 @@ const has = (text: string, words: string[]) => {
   const t = foldName(text);
   return words.every((w) => t.includes(w));
 };
-/** Which recordings are of this song: those it has, and all the others to look for one; each can be listened to first. */
+/** Which recordings are of this song: a new one is put, or one of those there are is looked for; each can be listened to first. */
 function SongPicker({ t, audio, name, songKey: key, at, onClose }: { t: T; audio: SongAudio; name: string; songKey: string; at: SetAt; onClose: () => void }) {
   const now = useNow();
   const [typed, setTyped] = useState("");
   // (as they were on opening it: one that is marked does not go to another place)
-  const [had] = useState(() => new Set((audio.of.get(key) ?? []).map((r) => r.rel)));
+  const [had, setHad] = useState(() => new Set((audio.of.get(key) ?? []).map((r) => r.rel)));
+  const [who, setWho] = useState("");
+  const [link, setLink] = useState("");
+  const [told, setTold] = useState("");
   const { auto, choices } = audio;
+  const links = choices.links?.[key] ?? [];
+  const page = pageOf(link);
+  const singers = useMemo(() => [...new Set([...auto.keys()].map((rel) => singerOf(rel, choices.singers)))].filter(Boolean).sort((a, b) => foldName(a).localeCompare(foldName(b))), [auto, choices.singers]);
+  const addFiles = async () => {
+    if (!audio.folder || audio.missing) return changeFolder(t, audio);
+    const files = await openFolder({ multiple: true, title: `${t.song.file} ${name}`, filters: [{ name: "Audio", extensions: AUDIO }] });
+    if (!files?.length) return;
+    setTold(t.song.copying);
+    try {
+      const rels = await api.libraryAddAudio(SONGS_LIB, files, folderOf(who, auto.keys(), choices.singers));
+      audio.setChoices(rels.reduce((c, rel) => choose(c, auto, rel, key, true), choices));
+      setHad(new Set([...had, ...rels]));
+      setTold(t.song.added(rels.join(" · ")));
+      audio.read();
+    } catch (e) {
+      setTold(String(e));
+    }
+  };
+  const addLink = () => {
+    if (!page) return setTold(t.song.noPage);
+    audio.setChoices(withLink(choices, key, { url: page, singer: who.trim() }));
+    setLink("");
+    setTold("");
+  };
   const songsOf = (rel: string) => choices.of?.[rel] ?? auto.get(rel) ?? [];
   const all = useMemo(
     () =>
@@ -189,10 +265,6 @@ function SongPicker({ t, audio, name, songKey: key, at, onClose }: { t: T; audio
       </div>
     );
   };
-  const change = async () => {
-    const d = await openFolder({ directory: true, title: t.song.folder });
-    if (typeof d === "string") await api.setLibraryFolder(SONGS_LIB, d).then(audio.read);
-  };
   return (
     <Modal
       title={name}
@@ -201,13 +273,45 @@ function SongPicker({ t, audio, name, songKey: key, at, onClose }: { t: T; audio
       className="song-picker"
       onClose={onClose}
       footer={
-        <button className="btn ghost" title={t.song.folder} onClick={() => void change()}>
+        <button className="btn ghost" title={t.song.folder} onClick={() => void changeFolder(t, audio)}>
           <FolderOpen size={15} /> {audio.folder ?? t.song.folder}
         </button>
       }
     >
-      <p className="muted">{t.song.hint}</p>
       {mine.map(row)}
+      {links.map((l) => (
+        <div key={l.url} className="song-pick">
+          <button className="icon-btn" title={t.song.openPage} onClick={() => hear(t, [], { rel: l.url, url: l.url, singer: l.singer, note: "" }, name, at)}>
+            <Globe size={14} />
+          </button>
+          <span className="song-link">
+            {l.singer || t.song.link}
+            <small>{l.url}</small>
+          </span>
+          <button className="icon-btn" title={t.song.removeLink} onClick={async () => (await ask(t.song.removeLinkAsk(l.url))) && audio.setChoices(withoutLink(choices, key, l.url))}>
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+      <h3>{t.song.new}</h3>
+      <div className="song-new">
+        <input value={who} placeholder={t.song.whoNew} list="song-singers" spellCheck={false} onChange={(e) => setWho(e.target.value)} />
+        <datalist id="song-singers">
+          {singers.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+        <button className="btn ghost" title={t.song.fileHint} onClick={() => void addFiles()}>
+          <FileMusic size={15} /> {t.song.file}
+        </button>
+        <input value={link} placeholder={t.song.linkHint} spellCheck={false} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addLink()} />
+        <button className="btn ghost" disabled={!link.trim()} onClick={addLink}>
+          <Link2 size={15} /> {t.song.addLink}
+        </button>
+      </div>
+      {told && <p className="muted small">{told}</p>}
+      <h3>{t.song.those}</h3>
+      <p className="muted small">{t.song.hint}</p>
       <div className="person-filter">
         <Search size={14} />
         <input autoFocus value={typed} placeholder={t.song.find} spellCheck={false} onChange={(e) => setTyped(e.target.value)} />

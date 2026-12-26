@@ -1,15 +1,16 @@
-import { BookCopy, Film, Headphones, Mic, Search } from "lucide-react";
+import { BookCopy, Film, Headphones, Mic, Music, Search } from "lucide-react";
 import { PageHead } from "./PageHead";
 import { DocListItem } from "../api";
 import { Lang, T } from "../i18n";
 import { ANTHOLOGY } from "./Anthology";
 import { useRecordings } from "./recordings";
+import { useSongs } from "./Songs";
 
-/** «Hari-kathā» (Whisper, 21-11-2026): Gurudeva's written lectures, the Anthology, the audios and the videos as one place.
+/** «Hari-kathā» (Whisper, 21-11-2026): Gurudeva's written lectures, the Anthology, the audios, the videos and the songs as one place.
  *  This page, from its door on Home, opens each one; to look in the four at once, the search box on top with its tab
  *  «Charlas» (25-12-2026: there was one more search box here). */
 export const LECTURES = "Lectures Gurudeva";
-export type KathaTab = "lectures" | "anthology" | "audios" | "videos";
+export type KathaTab = "lectures" | "anthology" | "audios" | "videos" | "songs";
 
 /** the row of tabs over the parts of Hari-kathā: only when one of them is not in the bar (Ajustes › «Barra de botones»),
  *  since otherwise it says the same as the bar beside it (25-12-2026) */
@@ -23,7 +24,7 @@ export function KathaTabs({ t, on, onTab }: { t: T; on: KathaTab | "katha"; onTa
     <nav className="katha-tabs">
       <div className="seg small">
         {tabs.map(([k, I, label]) => (
-          <button key={k} className={on === k || (k === "audios" && on === "videos") ? "on" : ""} onClick={() => onTab(k)}>
+          <button key={k} className={on === k || (k === "audios" && (on === "videos" || on === "songs")) ? "on" : ""} onClick={() => onTab(k)}>
             <I size={14} /> {label}
           </button>
         ))}
@@ -34,12 +35,14 @@ export function KathaTabs({ t, on, onTab }: { t: T; on: KathaTab | "katha"; onTa
 
 export function HariKatha({ t, lang, docs, onTab, onFind }: { t: T; lang: Lang; docs: DocListItem[]; onTab: (k: KathaTab) => void; /** to the search box on top */ onFind: () => void }) {
   const recs = useRecordings();
+  const songs = useSongs(docs);
   const texts = (dir: string) => docs.filter((d) => d.dir.split("/")[0] === dir).length;
   const cards: [KathaTab, typeof Mic, string, number | undefined, string][] = [
     ["lectures", Mic, t.lecturesGurudeva, texts(LECTURES), t.kathaLecturesHint],
     ["anthology", BookCopy, t.anthology, texts(ANTHOLOGY), t.kathaAnthologyHint],
     ["audios", Headphones, t.audios, recs?.audio.length, t.kathaAudiosHint],
     ["videos", Film, t.videos, recs?.video.length, t.kathaVideosHint],
+    ["songs", Music, t.songs, songs?.audio.auto.size, t.kathaSongsHint],
   ];
   return (
     <div className="katha-page">

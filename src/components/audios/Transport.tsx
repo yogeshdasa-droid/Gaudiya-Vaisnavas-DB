@@ -80,6 +80,8 @@ export function Transport({ t, big, onFull }: { t: T; big?: boolean; onFull?: ()
   const [drag, setDrag] = useState<number | null>(null);
   const time = drag ?? s.time;
   const song = !!s.track?.song;
+  /** its list is the same song by others */
+  const others = song && s.track!.song!.by === undefined;
   // while the ones of the page are in sight, the bar at the bottom would only repeat them
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -93,7 +95,7 @@ export function Transport({ t, big, onFull }: { t: T; big?: boolean; onFull?: ()
   }, [big]);
   return (
     <div className={`au-transport${big ? " big" : ""}`} ref={box}>
-      <button className="icon-btn" onClick={() => player.prev()} title={song ? A.prevSinger : A.prev} disabled={s.index === 0 && s.time < 5}>
+      <button className="icon-btn" onClick={() => player.prev()} title={others ? A.prevSinger : A.prev} disabled={s.index === 0 && s.time < 5}>
         <SkipBack size={big ? 17 : 15} />
       </button>
       <button className="icon-btn au-15" onClick={() => player.skip(-15)} title={`${A.back15} (←)`}>
@@ -105,7 +107,7 @@ export function Transport({ t, big, onFull }: { t: T; big?: boolean; onFull?: ()
       <button className="icon-btn au-15" onClick={() => player.skip(15)} title={`${A.fwd15} (→)`}>
         +15
       </button>
-      <button className="icon-btn" onClick={() => player.next()} title={song ? A.nextSinger : A.next} disabled={s.index + 1 >= s.list.length}>
+      <button className="icon-btn" onClick={() => player.next()} title={others ? A.nextSinger : A.next} disabled={s.index + 1 >= s.list.length}>
         <SkipForward size={big ? 17 : 15} />
       </button>
       <span className="au-time">{clock(time)}</span>
@@ -161,7 +163,7 @@ export function AudiosBar({ t, onOpen }: { t: T; onOpen: (track: Track) => void 
       {video && <button ref={dock} className={`au-dock${s.inPage || !s.picture ? " empty" : ""}`} onClick={open} title={t.au.toPage} />}
       <div className={`audio-bar au-bar${s.seen ? " unneeded" : ""}`}>
         {video ? <Film size={16} /> : song ? <Music size={16} /> : <Headphones size={16} />}
-        <button className="link-btn audio-title" onClick={open} title={song ? t.au.toWords : t.au.toPage}>
+        <button className="link-btn audio-title" onClick={open} title={s.track.song?.at ? t.au.toWords : t.au.toPage}>
           {s.track.title}
           {s.track.sub && <span className="muted small"> · {s.track.sub}</span>}
           {s.list.length > 1 && (

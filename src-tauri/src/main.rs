@@ -1529,6 +1529,13 @@ async fn set_library_folder(state: State<'_, AppState>, id: i64, folder: Option<
     library::set_folder(&state.db(), id, folder.as_deref())
 }
 
+/// Recordings of the PC put in the folder of a library, in that of who sings: their paths inside it.
+#[tauri::command]
+async fn library_add_audio(state: State<'_, AppState>, id: i64, files: Vec<String>, singer: String) -> CmdResult<Vec<String>> {
+    let f = state.read(|c| library::folder_of(c, id))?.ok_or("Sin carpeta")?;
+    tauri::async_runtime::spawn_blocking(move || files.iter().map(|x| library::add_audio(&f, x, &singer)).collect()).await.map_err(err)?
+}
+
 /// The records that have a library (for the button on their ficha).
 #[tauri::command]
 async fn library_ids(state: State<'_, AppState>) -> CmdResult<Vec<i64>> {
@@ -2136,6 +2143,7 @@ fn main() {
             verse_set_section,
             work_verses,
             library_open,
+            library_add_audio,
             library_attachments,
             open_external,
             web_open,

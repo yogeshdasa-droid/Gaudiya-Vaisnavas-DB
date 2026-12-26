@@ -114,6 +114,8 @@ import { keyOf, maybeRef, sameVerses, VerseKey, VersesAt } from "./verseRefs";
 import { Vamsa, vamsaChart, VamsaPlace } from "./components/Vamsa";
 import { Anthology } from "./components/Anthology";
 import { Audios } from "./components/Audios";
+import { setSongPage } from "./components/SongAudio";
+import { Songs } from "./components/Songs";
 import { AudiosBar } from "./components/audios/Transport";
 import { player as audiosPlayer, setOnStart as setAudiosOnStart } from "./audioPlayer";
 import { LotusMandala } from "./components/Logo";
@@ -142,7 +144,7 @@ const sameVamsa = (a?: VamsaPlace, b?: VamsaPlace) => !a || !b || vamsaChart(a) 
 /** the tab where the results begin, by the screen where the words are typed */
 const firstTab = (page: Main["kind"]): ResultTab => (page === "verses" ? "verses" : page === "katha" || page === "anthology" || page === "audios" || page === "videos" ? "talks" : "all");
 const sameLineage = (a?: LineagePlace, b?: LineagePlace) => !a || !b || (a.pp ?? a.id) === (b.pp ?? b.id);
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "katha" } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "katha" } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
@@ -698,6 +700,7 @@ export default function App() {
   }, [openSide, sideByHand]);
   // a web link of a record, inside the window (WebPage.tsx)
   const openWeb = useCallback((url: string, title: string) => setMain({ kind: "web", url, title }), []);
+  useEffect(() => setSongPage(openWeb), [openWeb]);
   const toggleSide = useCallback(() => {
     sideByHand();
     setSideOpen((o) => !o);
@@ -1287,6 +1290,17 @@ export default function App() {
       onTab={(kind) => setMain({ kind })}
     />
   );
+  const mediaTabs = (on: "audios" | "videos" | "songs") => (
+    <ScreenTabs
+      tabs={[
+        ["audios", t.audios],
+        ["videos", t.videos],
+        ["songs", t.songs],
+      ]}
+      on={on}
+      onTab={(kind) => setMain({ kind })}
+    />
+  );
   // the search box on top, for one kind of thing
   const findIn = (tab: ResultTab) => {
     setResTab(tab);
@@ -1587,6 +1601,7 @@ export default function App() {
           {main.kind === "timeline" && <Timeline t={t} lang={lang} reload={dataTick} persons={persons} onPerson={openPerson} onOpenDoc={openDoc} />}
           {main.kind === "library" && (
             <PersonLibrary
+              key={main.id}
               t={t}
               id={main.id}
               name={persons.find((x) => x.id === main.id)?.name ?? ""}
@@ -1622,7 +1637,7 @@ export default function App() {
             <Panorama t={t} lang={lang} reload={dataTick} persons={persons} onPerson={openPerson} places={places} onPlace={openPlace} map={main.map} focus={main.place} journey={main.journey} status={status} onPlacesChanged={() => api.listPlaces().then(setPlaces).catch(fail)} onToast={showToast} />
           )}
           {main.kind === "vamsa" && <Vamsa tabs={lineTabs("vamsa")} t={t} lang={lang} persons={persons} onPerson={openPerson} onOpenDoc={openDoc} focus={main.focus} onPlace={(at) => setMain({ kind: "vamsa", focus: at })} />}
-          {(main.kind === "katha" || main.kind === "anthology" || main.kind === "audios" || main.kind === "videos") && (
+          {(main.kind === "katha" || main.kind === "anthology" || main.kind === "audios" || main.kind === "videos" || main.kind === "songs") && (
             <div className="katha-wrap">
               {!kathaInBar && <KathaTabs t={t} on={main.kind} onTab={openKatha} />}
               <div className="katha-body">
@@ -1630,19 +1645,11 @@ export default function App() {
                   <HariKatha t={t} lang={lang} docs={docs} onTab={openKatha} onFind={() => findIn("talks")} />
                 )}
                 {main.kind === "anthology" && <Anthology t={t} lang={lang} docs={docs} onOpenDoc={openDoc} />}
+                {main.kind === "songs" && <Songs t={t} tabs={mediaTabs("songs")} docs={docs} by={main.by} onWords={(at) => setMain({ kind: "verses", at })} onOpenDoc={openDoc} />}
                 {(main.kind === "audios" || main.kind === "videos") && (
                   <Audios
                     key={main.kind}
-                    tabs={
-                      <ScreenTabs
-                        tabs={[
-                          ["audios", t.audios],
-                          ["videos", t.videos],
-                        ]}
-                        on={main.kind}
-                        onTab={(kind) => setMain({ kind })}
-                      />
-                    }
+                    tabs={mediaTabs(main.kind)}
                     kind={main.kind === "videos" ? "video" : "audio"}
                     t={t}
                     lang={lang}
@@ -1672,7 +1679,7 @@ export default function App() {
         </ViewGuard>
       </main>
 
-      <AudiosBar t={t} onOpen={(tr) => setMain(tr.song ? { kind: "verses", at: tr.song } : { kind: tr.video ? "videos" : "audios", focus: { rel: tr.rel, n: Date.now() } })} />
+      <AudiosBar t={t} onOpen={(tr) => setMain(tr.song?.at ? { kind: "verses", at: tr.song.at } : tr.song ? { kind: "songs", by: { singer: tr.song.by ?? "", n: Date.now() } } : { kind: tr.video ? "videos" : "audios", focus: { rel: tr.rel, n: Date.now() } })} />
       {player && (
         <AudioBar
           t={t}

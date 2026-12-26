@@ -232,7 +232,7 @@ src/                                 (React: la interfaz)
                     foto, «+12», mover y acercar, «?» y buscador
     audios/   names.ts (qué dice el nombre de un archivo), Transport (controles, barra de abajo, teclas), VideoScreen, Continue, PlayButton (la foto que se pulsa)
     Rail.tsx, Lineage.tsx, Vamsa.tsx, Panorama.tsx, PlaceView.tsx, HariKatha.tsx, Anthology.tsx, Audios.tsx,
-    Verses.tsx (+ VerseList.tsx, los versos de un capítulo; VerseSets.tsx, los del Ślokāmṛtam y el Gīti-guccha; VersePage.tsx, la página de un verso), PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
+    Verses.tsx (+ VerseList.tsx, los versos de un capítulo; VerseSets.tsx, los del Ślokāmṛtam y el Gīti-guccha; VersePage.tsx, la página de un verso), Songs.tsx (canciones), PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
     Home.tsx (+ Today.tsx, TodayYears.tsx: «Hoy»), Results.tsx (+ Talks.tsx, VerseCard.tsx, useVerses.ts), ContextMenu.tsx, ui.tsx
     ScreenTabs.tsx  las pestañas de las pantallas que comparten botón en la barra; recordings.ts, título y sitio de una grabación
   phrase.ts, find.ts, pdfFind.ts   encontrar una frase por sus letras (sin signos, con una errata) en un texto o en un PDF
@@ -315,8 +315,18 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
       cantante. De qué canción es cada una lo dice su nombre, escrito de cualquier manera (`sounds`: «Gourangera duti pada» = «Gaurāṅgera du’ṭī pada»); si dos
       canciones empiezan igual («Hari hari kabe mora»), no se dice de ninguna. Lo que se elige a mano va en la base (`pref:songAudio`: `of`, las canciones de un
       archivo; `singers`, cómo se llama cada carpeta) y manda sobre el nombre. Un MP3 nuevo en la carpeta sale solo al abrir la app otra vez.
-      Suenan en el reproductor de «Audios» con `Track.song`: empiezan por el principio, a su velocidad, no se marcan como escuchadas, y al acabar no
-      siguen con la misma canción de otro cantante; «anterior» y «siguiente» cambian de cantante. Lo mirado a mano: `scripts/datos/versos/canciones-mp3.mjs`.
+      Suenan en el reproductor de «Audios» con `Track.song` (`at`, dónde está su letra): empiezan por el principio, a su velocidad, no se marcan como escuchadas, y al acabar no
+      siguen con la misma canción de otro cantante; «anterior» y «siguiente» cambian de cantante.
+      Toda la música junta está en «Audios y Vídeos» › **Canciones** (`Songs.tsx`): por canción (las que tienen grabación; el nombre abre su letra) o por
+      cantante (`bySinger`: todas las grabaciones, también las que no son de una canción del libro; «Escuchar todos» sigue de una a otra: `Track.song.by`). Lo mirado a mano: `scripts/datos/versos/canciones-mp3.mjs`.
+    - **Poner una grabación o un enlace** (Whisper: «an option for me to add a song or link to some canciones that has no audio»): la canción que no tiene nada lleva un «＋»
+      (`SongPlay`), y todas, el botón de su hoja; los dos abren `SongPicker` (en una página con lista, `useSongPicker`: el diálogo es de la página, porque la canción puede
+      salirse de la lista al tener grabación). Un **archivo** se copia a la carpeta del cantante (`library_add_audio` → `library::add_audio`: nunca encima de otro, y el mismo dos
+      veces no se repite; `folderOf` encuentra la carpeta por el nombre con que se enseña) y queda dicho en `of`. Un **enlace** va en `songAudio.links` (`withLink`, `pageOf`);
+      sale como uno más de los que la cantan (`Recording.url`), se abre dentro de la ventana (`setSongPage`, que pone App) y no entra en el reproductor ni en «Por cantante».
+    - **Los demás cancioneros** (`songBooks.ts`, `SongBooks.tsx`; «all those are»): los de la carpeta «Vaiṣṇava Song Book» y los que lo dicen en su título (`CALLED`): sus portadas, y
+      buscar unas palabras dentro de todos. Su texto está cortado por páginas, no por canciones: solo el Gīti-guccha tiene las suyas una a una en «Versos». Una grabación que no es de
+      ninguna canción del libro lleva un botón que busca su letra ahí (`wordsOf`).
     - **Los stotras** (`STOTRAS`): «Dāmodarāṣṭaka 3» y no «3», para once oraciones conocidas; salen enteras en «Otras obras».
   - **«Manaḥ-śikṣā 9 pt», «… p. 43»**: dice dónde se cita el verso, no cuál es; `verse_cites::read` no lo toma por su número. «ch. 59» deja la obra sin número.
   - **Página de un verso** (`VersePage.tsx`): devanāgarī, transliteración, palabra por palabra, traducción, significado, qué dicen otros libros
@@ -509,6 +519,14 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.34.0 (26-12-2026), «Canciones», y la Library con el buscador arriba
+- «Audios y Vídeos» tiene una tercera pestaña, **Canciones**: §5, Versos («Escuchar una canción»), con los demás cancioneros de la biblioteca (57 libros).
+- A cualquier canción se le pone un archivo de audio del PC o un enlace: §5 («Poner una grabación o un enlace»).
+- **La Library de una ficha** (Whisper: «solo más abajo me sale, quizás debería estar arriba, y hazlo igual en todas»): el buscador y las pestañas (Todo, Libros,
+  Vídeos…), arriba y siempre a la vista (`.lib-tools`); antes estaban debajo de los libros de la app. Esos libros cuentan en «Todo» y «Libros», solo salen ahí, y el
+  filtro por título los busca también. En «Todo», 12 y «Ver los N», como las carpetas. Al volver de un vídeo o de un libro, está donde se dejó (`was`).
+- El formato de los datos no cambia (12). 162 pruebas de Rust + 11 «ignored», 223 de la interfaz.
 
 ### 0.33.0 (26-12-2026), escuchar las canciones
 - Las grabaciones de bhajans, en su canción, y elegir quién la canta: §5, Versos («Escuchar una canción»). 175 de las 259 canciones tienen alguna.

@@ -405,6 +405,70 @@ pub fn resolve(folder: &str, rel: &str) -> Option<PathBuf> {
     (p.starts_with(&root) && p.is_file()).then_some(p)
 }
 
+/// The name of a file or folder without what Windows does not let in one.
+fn safe_name(name: &str) -> String {
+    let s: String = name.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { ' ' } else { c }).collect();
+    s.split_whitespace().collect::<Vec<_>>().join(" ").trim_matches(['.', ' ']).to_string()
+}
+
+fn same_file(a: &Path, b: &Path) -> std::io::Result<bool> {
+    let (mut x, mut y) = (std::fs::File::open(a)?, std::fs::File::open(b)?);
+    if x.metadata()?.len() != y.metadata()?.len() {
+        return Ok(false);
+    }
+    let (mut p, mut q) = (vec![0u8; 1 << 16], vec![0u8; 1 << 16]);
+    loop {
+        let n = x.read(&mut p)?;
+        if n == 0 {
+            return Ok(true);
+        }
+        y.read_exact(&mut q[..n])?;
+        if p[..n] != q[..n] {
+            return Ok(false);
+        }
+    }
+}
+
+/// A recording of the PC put in the folder of the recordings (Whisper, 26-12-2026: «an option for me to add a song to some
+/// canciones that has no audio»): copied to the folder of who sings (`singer`; "": the folder itself), never over another
+/// file; one that is in there already stays where it is. Its path inside the folder, with «/».
+pub fn add_audio(folder: &str, file: &str, singer: &str) -> Res<String> {
+    let from = std::fs::canonicalize(file).map_err(|_| format!("No se encuentra el archivo: {file}"))?;
+    if kind_of(&from) != "audio" {
+        return Err(format!("No es un archivo de audio: {file}"));
+    }
+    let root = std::fs::canonicalize(folder).map_err(|_| format!("No se encuentra la carpeta: {folder}"))?;
+    if from.starts_with(&root) {
+        return Ok(rel_of(&root, &from));
+    }
+    let dir = match safe_name(singer) {
+        s if s.is_empty() => root.clone(),
+        s => root.join(s),
+    };
+    std::fs::create_dir_all(&dir).map_err(e)?;
+    let stem = safe_name(&from.file_stem().unwrap_or_default().to_string_lossy());
+    let ext = from.extension().unwrap_or_default().to_string_lossy().to_string();
+    for n in 1..1000 {
+        let to = dir.join(if n == 1 { format!("{stem}.{ext}") } else { format!("{stem} ({n}).{ext}") });
+        if to.exists() {
+            // (the same recording, added before)
+            if same_file(&from, &to).unwrap_or(false) {
+                return Ok(rel_of(&root, &to));
+            }
+            continue;
+        }
+        // (whole or not at all: a copy left half way is not one more recording)
+        let part = dir.join(format!("{stem}.{ext}.part"));
+        let done = std::fs::copy(&from, &part).and_then(|_| std::fs::rename(&part, &to));
+        if let Err(x) = done {
+            let _ = std::fs::remove_file(&part);
+            return Err(format!("No se ha podido copiar: {x}"));
+        }
+        return Ok(rel_of(&root, &to));
+    }
+    Err("Hay demasiados archivos con ese nombre".into())
+}
+
 /// «%20» etc. back to the letters (UTF-8).
 pub fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
@@ -780,6 +844,34 @@ mod tests {
         let list = scan(&f).unwrap();
         assert!(list.iter().all(|x| !x.rel.contains("_resources")));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_recording_put_in_the_folder() {
+        let dir = std::env::temp_dir().join(format!("lib-add-{}", std::process::id()));
+        let (root, pc) = (dir.join("songs"), dir.join("pc"));
+        std::fs::create_dir_all(root.join("Krishna das")).unwrap();
+        std::fs::create_dir_all(&pc).unwrap();
+        let f = pc.join("Jaya rādhe.mp3");
+        std::fs::write(&f, b"one").unwrap();
+        std::fs::write(root.join("Krishna das/Jaya rādhe.mp3"), b"two").unwrap();
+        let add = |file: &Path, who: &str| add_audio(&root.to_string_lossy(), &file.to_string_lossy(), who);
+        // (another one called the same is not touched; and the same one again is not copied twice)
+        assert_eq!(add(&f, "Krishna das").unwrap(), "Krishna das/Jaya rādhe (2).mp3");
+        assert_eq!(add(&f, "Krishna das").unwrap(), "Krishna das/Jaya rādhe (2).mp3");
+        assert_eq!(std::fs::read(root.join("Krishna das/Jaya rādhe.mp3")).unwrap(), b"two");
+        assert_eq!(std::fs::read(root.join("Krishna das/Jaya rādhe (2).mp3")).unwrap(), b"one");
+        // a singer that has no folder; nobody known; and a name that is no way out of the folder
+        assert_eq!(add(&f, "Aindra: Prabhu?").unwrap(), "Aindra Prabhu/Jaya rādhe.mp3");
+        assert_eq!(add(&f, " ").unwrap(), "Jaya rādhe.mp3");
+        assert_eq!(add(&f, "../..").unwrap(), "Jaya rādhe.mp3");
+        // one that is there already stays where it is; the one of the PC too
+        assert_eq!(add(&root.join("Krishna das/Jaya rādhe.mp3"), "Aindra").unwrap(), "Krishna das/Jaya rādhe.mp3");
+        assert!(f.is_file());
+        std::fs::write(pc.join("a.txt"), b"x").unwrap();
+        assert!(add(&pc.join("a.txt"), "").is_err() && add(&pc.join("none.mp3"), "").is_err());
+        assert_eq!(scan(&root.to_string_lossy()).unwrap().len(), 4);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

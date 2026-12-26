@@ -11,7 +11,7 @@ import { songKey } from "../songAudio";
 import { pageRef, VerseKey, VersesAt } from "../verseRefs";
 import { findSongs, firstLine, grouped, isStanza, numbered, placeOf, readSet, SetAt, setSteps, songsAZ } from "../verseSets";
 import { PageHead } from "./PageHead";
-import { SongAudio, SongPlay, SongSounds, useSongAudio } from "./SongAudio";
+import { SongAudio, SongPlay, SongSounds, useSongAudio, useSongPicker } from "./SongAudio";
 
 type OnAt = (at?: VersesAt) => void;
 type OpenDoc = (docId: number, ordinal?: number, terms?: Term[]) => void;
@@ -125,6 +125,7 @@ function SongsAZ({ t, set, audio, onAt }: { t: T; set: VerseSet; audio: SongAudi
   const list = useRef<HTMLDivElement>(null);
   const find = useRef<HTMLInputElement>(null);
   const head = useRef<HTMLDivElement>(null);
+  const picker = useSongPicker(t, audio ?? null);
   const page = () => list.current?.closest(".verses-page");
   useEffect(() => {
     find.current?.focus({ preventScroll: true });
@@ -194,12 +195,13 @@ function SongsAZ({ t, set, audio, onAt }: { t: T; set: VerseSet; audio: SongAudi
           <section key={l}>
             {l && <h2 data-letter={l}>{l}</h2>}
             {shown.filter((s) => !l || s.letter === l).map((s) => (
-              <Row t={t} key={`${s.at.part}|${s.at.section ?? ""}`} name={s.name} first={s.first} author={s.author} count={countOf(t, set, s.verses)} onClick={() => open(s.at)} audio={audio} at={s.at} />
+              <Row t={t} key={`${s.at.part}|${s.at.section ?? ""}`} name={s.name} first={s.first} author={s.author} count={countOf(t, set, s.verses)} onClick={() => open(s.at)} audio={audio} at={s.at} onAdd={picker.open} />
             ))}
           </section>
         ))}
       </div>
       {!shown.length && <p className="muted">{t.versesNoSong}</p>}
+      {picker.dialog}
     </>
   );
 }
@@ -208,6 +210,7 @@ function SongsAZ({ t, set, audio, onAt }: { t: T; set: VerseSet; audio: SongAudi
 export function VerseSets({ t, sets, at, fontSize, onAt, onVerse, onOpenDoc }: { t: T; sets: VerseSet[]; at: SetAt; fontSize: number; onAt: OnAt; onVerse: (v: VerseKey) => void; onOpenDoc: OpenDoc }) {
   const { set, part, section } = readSet(sets, at);
   const audio = useSongAudio(set);
+  const picker = useSongPicker(t, audio);
   if (!set) return <PageHead t={t} icon={Quote} title={t.verses} sub={t.versesNothing} />;
   if (part && section) return <Sheet key={section.ordinal} t={t} set={set} part={part} section={section} audio={audio} fontSize={fontSize} onAt={onAt} onVerse={onVerse} onOpenDoc={onOpenDoc} />;
   if (at.az && set.songs) return <SongsAZ t={t} set={set} audio={audio} onAt={onAt} />;
@@ -221,21 +224,22 @@ export function VerseSets({ t, sets, at, fontSize, onAt, onVerse, onOpenDoc }: {
               <section key={g.sections[0].ordinal}>
                 {g.group && <h2>{g.group}</h2>}
                 {g.sections.map((s) => (
-                  <Row t={t} key={s.ordinal} name={s.name} first={firstLine(s)} author={s.author} count={countOf(t, set, s.verses)} onClick={() => onAt(placeOf(set, part, s))} audio={audio} at={placeOf(set, part, s)} />
+                  <Row t={t} key={s.ordinal} name={s.name} first={firstLine(s)} author={s.author} count={countOf(t, set, s.verses)} onClick={() => onAt(placeOf(set, part, s))} audio={audio} at={placeOf(set, part, s)} onAdd={picker.open} />
                 ))}
               </section>
             ))
           : set.parts.map((p) => <Row t={t} key={p.name} name={p.name} count={countOf(t, set, p.verses)} onClick={() => onAt({ set: set.doc, part: p.name })} />)}
       </div>
+      {picker.dialog}
     </>
   );
 }
 
-/** a chapter, a topic or a song; and who sings the song `at` */
-function Row({ t, name, first, author, count, onClick, audio, at }: { t: T; name: string; /** how the song begins */ first?: string; author?: string; count: string; onClick: () => void; audio?: SongAudio | null; at?: SetAt }) {
+/** a chapter, a topic or a song; and who sings the song `at`, or (`onAdd`) a button to put a recording of it */
+export function Row({ t, name, first, author, count, onClick, audio, at, onAdd }: { t: T; name: string; /** how the song begins */ first?: string; author?: string; count?: string; onClick: () => void; audio?: SongAudio | null; at?: SetAt; onAdd?: (name: string, at: SetAt) => void }) {
   const now = useNow();
   const { n, name: called } = numbered(name);
-  const sung = at && audio?.of.get(songKey(name));
+  const sung = at && audio ? (audio.of.get(songKey(name)) ?? []) : null;
   const row = (
     <button onClick={onClick}>
       <b>{n}</b>
@@ -251,7 +255,7 @@ function Row({ t, name, first, author, count, onClick, audio, at }: { t: T; name
   return (
     <div className="vs-song">
       {row}
-      <SongPlay t={t} audio={audio!} list={sung} name={called} at={at} now={now} />
+      <SongPlay t={t} audio={audio!} list={sung} name={called} at={at!} now={now} onAdd={onAdd && (() => onAdd(name, at!))} />
     </div>
   );
 }

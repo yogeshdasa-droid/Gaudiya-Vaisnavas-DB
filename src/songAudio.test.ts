@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bySound, choose, fileName, Known, knownBy, songKey, songsOf, whoSings } from "./songAudio";
+import { bySinger, bySound, choose, findSung, folderOf, hasWhole, fileName, Known, knownBy, pageOf, songKey, songsOf, whoSings, withLink, withoutLink } from "./songAudio";
 
 const song = (name: string, first = ""): Known => ({ key: songKey(name), sounds: knownBy(name, first) });
 const songs = [
@@ -58,7 +58,46 @@ describe("who sings each song", () => {
     expect(whoSings(auto, two).get("kabe habe bolo")).toHaveLength(4);
     expect(choose(two, auto, "Zeta/Kabe habe bolo.Mp3", "kabe habe bolo", true).of).toEqual(one.of);
   });
+  it("has the pages of the web after the files, and says whose they are", () => {
+    const at = pageOf(" youtu.be/abc?t=1 ")!;
+    expect(at).toBe("https://youtu.be/abc?t=1");
+    expect([pageOf("https://www.youtube.com/watch?v=x"), pageOf("jaya radhe"), pageOf("jaya"), pageOf("file:///C:/a.mp3"), pageOf("C:\\a.mp3"), pageOf("")]).toEqual(["https://www.youtube.com/watch?v=x", null, null, null, null, null]);
+    const one = withLink({ singers }, "kabe habe bolo", { url: at, singer: "" });
+    expect(whoSings(auto, one).get("kabe habe bolo")!.slice(-1)[0]).toEqual({ rel: at, url: at, singer: "youtu.be", note: "" });
+    // a song that had nothing; and the same page again only says who sings
+    const two = withLink(withLink(one, "guru carana padma", { url: at, singer: "" }), "guru carana padma", { url: at, singer: "Aindra" });
+    expect(whoSings(auto, two).get("guru carana padma")).toEqual([{ rel: at, url: at, singer: "Aindra", note: "youtu.be" }]);
+    expect(withoutLink(two, "guru carana padma", at)).toEqual(one);
+    // (and they are not among the recordings of a singer)
+    expect(bySinger(auto, two, new Map()).flatMap((s) => s.list)).toHaveLength(rels.length);
+  });
+  it("puts a new one in the folder of its singer, however it is written", () => {
+    expect(["Kṛṣṇa Dāsa", "krishna das", "zeta", "", "Aindra Prabhu "].map((s) => folderOf(s, rels, singers))).toEqual(["Krishna das", "Krishna das", "Zeta", "Others", "Aindra Prabhu"]);
+    expect(folderOf("", ["Loose.mp3", "Zeta/a.mp3"])).toBe("");
+  });
   it("shows a file by its name", () => {
     expect(fileName("Magala artic songs/6A krsna_hoite.M4a.Mp3")).toBe("6A krsna hoite");
+  });
+});
+
+describe("all the recordings of a singer", () => {
+  const of = ["Krishna das/Navadvipa/02 Jaya radhe.mp3", "Krishna das/Navadvipa/10 Hare krsna kirtana.mp3", "Krishna das/Navadvipa/3 Kabe habe bolo.mp3", "Aindra/Kabe habe bolo.mp3", "Krishna das/Kabe habe bolo.mp3", "Krishna das/Kabe habe bolo 2.mp3", "Loose.mp3"];
+  const auto = new Map(of.map((rel) => [rel, /Kabe/.test(rel) ? ["kabe habe bolo"] : []]));
+  const list = bySinger(auto, { singers: { Aindra: "Aindra Prabhu" } }, new Map([["kabe habe bolo", "Kabe Ha’be Bôlô"]]));
+  it("goes by singers, those of nobody known the last, in the order of the disc", () => {
+    expect(list.map((s) => [s.singer, s.list.length])).toEqual([["Aindra Prabhu", 1], ["Krishna das", 5], ["", 1]]);
+    expect(list[1].list.map((r) => r.title)).toEqual(["Kabe Ha’be Bôlô", "Kabe Ha’be Bôlô", "Jaya radhe", "Kabe Ha’be Bôlô", "Hare krsna kirtana"]);
+  });
+  it("says the disc, and the file only of two of a disc that are called the same", () => {
+    expect(list[1].list.map((r) => r.note)).toEqual(["Kabe habe bolo", "Kabe habe bolo 2", "Navadvipa", "Navadvipa", "Navadvipa"]);
+    expect(list[0].list[0].note).toBe("");
+  });
+  it("finds one by the song, the singer, the disc or the file, with the last word half typed", () => {
+    const all = list.flatMap((s) => s.list);
+    expect(findSung(all, "krishna kirt").map((r) => r.rel)).toEqual([of[1]]);
+    expect(findSung(all, "kabe ha’be")).toHaveLength(4);
+    expect(findSung(all, "navadvipa")).toHaveLength(3);
+    expect(findSung(all, " ")).toHaveLength(7);
+    expect([hasWhole(" muni maharaja mana", "maha man"), hasWhole(" muni maharaja mana", "muni maha")]).toEqual([false, true]);
   });
 });

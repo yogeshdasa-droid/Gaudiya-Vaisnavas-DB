@@ -1,0 +1,273 @@
+// «Canciones», in «Audios y Vídeos» (Whisper, 26-12-2026: «las Canciones, ponlas en Audios y Vídeos con una sección Canciones»):
+// what can be listened to, by the songs of the book (who sings each one, and a click to its words in «Versos») or by who sings
+// (all the recordings, those of no song of the book too, one after another); and the other song books of the library.
+import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, BookOpen, FolderOpen, Music, Pause, Play, Quote, RotateCw, Search, X } from "lucide-react";
+import { DocListItem, libUrl, SONGS_LIB, VerseSet } from "../api";
+import { clock, player, useNow } from "../audioPlayer";
+import type { Term } from "../fold";
+import type { T } from "../i18n";
+import { bySinger, fileName, findSung, hasWhole, songKey, Sung } from "../songAudio";
+import { songBooks, wordsOf } from "../songBooks";
+import { findSongs, SetAt, songsAZ, written } from "../verseSets";
+import { useMediaKeys } from "./audios/Transport";
+import { PageHead } from "./PageHead";
+import { changeFolder, singer, SongAudio, useSongAudio, useSongPicker } from "./SongAudio";
+import { SongBookCovers, SongBookHits } from "./SongBooks";
+import { Row, useVerseSets } from "./VerseSets";
+
+/** the library has no book of songs: only by who sings */
+const NO_BOOK: VerseSet = { doc: 0, title: "", songs: true, verses: 0, parts: [] };
+/** the book of songs and its recordings (null: being read) */
+export function useSongs(again?: unknown): { set: VerseSet; audio: SongAudio } | null {
+  const sets = useVerseSets(again);
+  const set = sets ? (sets.find((s) => s.songs) ?? NO_BOOK) : undefined;
+  const audio = useSongAudio(set);
+  return set && audio ? { set, audio } : null;
+}
+
+interface Was {
+  by: "song" | "singer" | "book";
+  /** of the songs, those that can be listened to, those that cannot, or all */
+  which: "with" | "without" | "all";
+  /** whose recordings (null: the list of who sings) */
+  singer: string | null;
+  typed: string;
+  top: number;
+}
+// back from the words of a song, the page is as it was
+let was: Was = { by: "song", which: "with", singer: null, typed: "", top: 0 };
+const MOST = 200;
+const NONE: never[] = [];
+
+export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Audios, Vídeos and Canciones, in place of the name of the screen */ tabs: ReactNode; docs: DocListItem[]; /** a singer to show (from the bar at the bottom) */ by?: { singer: string; n: number }; onWords: (at: SetAt) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void }) {
+  const read = useSongs(docs);
+  const audio = read?.audio;
+  const now = useNow();
+  const [at, setAt] = useState<Was>(() => (by ? { ...was, by: "singer", singer: by.singer, typed: "", top: 0 } : was));
+  const go = (next: Partial<Was>) => setAt((a) => (was = { ...a, top: 0, ...next }));
+  useEffect(() => {
+    if (by) go({ by: "singer", singer: by.singer, typed: "" });
+  }, [by?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const box = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null);
+  const ready = !!read;
+  useLayoutEffect(() => {
+    if (ready) box.current?.scrollTo({ top: was.top });
+  }, [ready, at]);
+  useMediaKeys(() => {}, () => {});
+
+  const every = useMemo(() => (read ? songsAZ(read.set) : NONE), [read?.set]); // eslint-disable-line react-hooks/exhaustive-deps
+  const places = useMemo(() => new Map(every.map((s) => [songKey(s.name), s.at])), [every]);
+  const singers = useMemo(() => (audio ? bySinger(audio.auto, audio.choices, audio.names) : NONE), [audio]);
+  const picker = useSongPicker(t, audio ?? null);
+  // the songs and who sings them, found by that too
+  const songs = useMemo(
+    () =>
+      every.map((s) => {
+        const who = [...new Set((audio?.of.get(songKey(s.name)) ?? []).map((r) => singer(t, r)))];
+        return { ...s, who: who.join(" · "), heard: who.length > 0, sungBy: ` ${s.words} ${written(who.join(" "))}` };
+      }),
+    [every, audio, t],
+  );
+  const heard = useMemo(() => songs.filter((s) => s.heard), [songs]);
+  const typed = at.typed.trim();
+  const shown = useMemo(() => {
+    if (!typed) return at.which === "all" ? songs : songs.filter((s) => s.heard === (at.which === "with"));
+    // (looking for one, those that nobody sings too, after: that is where a recording is missing)
+    const among = at.which === "without" ? songs.filter((s) => !s.heard) : [...heard, ...songs.filter((s) => !s.heard)];
+    const own = new Set(findSongs(among, typed) as typeof songs);
+    const found = [...own, ...among.filter((s) => !own.has(s) && hasWhole(s.sungBy, typed))];
+    return [...found.filter((s) => s.heard), ...found.filter((s) => !s.heard)];
+  }, [songs, heard, typed, at.which]);
+  const all = useMemo(() => singers.flatMap((s) => s.list), [singers]);
+  const total = all.length;
+  const books = useMemo(() => songBooks(docs), [docs]);
+  const anyBook = books.folder.length + books.others.length > 0;
+  const byBook = at.by === "book" && anyBook;
+  const bySong = at.by === "song" && songs.length > 0;
+  const his = singers.find((s) => s.singer === at.singer);
+  // looking among the songs: the recordings that are of none of them, after
+  const loose = bySong ? (typed ? findSung(all.filter((r) => !r.keys.length), typed) : NONE) : typed && !his ? findSung(all, typed) : findSung(his?.list ?? NONE, typed);
+
+  const letters = bySong && !typed ? [...new Set(shown.map((s) => s.letter))] : [];
+  const goLetter = (l: string) => {
+    const el = box.current?.querySelector(`[data-letter="${CSS.escape(l)}"]`);
+    if (el && head.current) box.current!.scrollBy({ top: el.getBoundingClientRect().top - head.current.getBoundingClientRect().bottom - 4 });
+  };
+  const play = (list: Sung[], i: number) =>
+    player.play(
+      list.map((r) => ({ rel: r.rel, url: libUrl(SONGS_LIB, r.rel), title: r.title, sub: [singer(t, r), r.note].filter(Boolean).join(" · "), song: { at: places.get(r.keys[0]), by: r.singer } })),
+      i,
+    );
+  const recording = (r: Sung, i: number, list: Sung[]) => {
+    const on = r.rel === now.rel;
+    const words = places.get(r.keys[0]);
+    return (
+      <div key={r.rel} className={`vs-song sung${on ? " on" : ""}`}>
+        <button title={fileName(r.rel)} onClick={() => play(list, i)}>
+          {on && now.playing ? <Pause size={15} /> : <Play size={15} />}
+          <span>
+            {r.title}
+            {(!his || r.note) && <small>{[his ? "" : singer(t, r), r.note].filter(Boolean).join(" · ")}</small>}
+          </span>
+          {audio!.lengths[r.rel] > 0 && <em>{clock(audio!.lengths[r.rel])}</em>}
+        </button>
+        {words ? (
+          <button className="icon-btn" title={t.au.toWords} onClick={() => onWords(words)}>
+            <Quote size={14} />
+          </button>
+        ) : (
+          anyBook && (
+            <button className="icon-btn" title={t.song.findWords} onClick={() => go({ by: "book", typed: wordsOf(r.title) })}>
+              <BookOpen size={14} />
+            </button>
+          )
+        )}
+      </div>
+    );
+  };
+  const recordings = (list: Sung[]) => (
+    <>
+      <div className="verse-chapters songs">{list.slice(0, MOST).map((r, i) => recording(r, i, list))}</div>
+      {list.length > MOST && <p className="muted">{t.song.more(list.length - MOST)}</p>}
+    </>
+  );
+
+  return (
+    <div className="audios songs-page" ref={box} onScroll={(e) => ready && (was.top = e.currentTarget.scrollTop)}>
+      <PageHead
+        t={t}
+        icon={Music}
+        title={tabs}
+        sub={read ? [heard.length > 0 && t.versesSongs(heard.length), t.song.recordings(total)].filter(Boolean).join(" · ") : t.au.loading}
+        actions={
+          audio && (
+            <>
+              {(songs.length > 0 || anyBook) && (
+                <div className="seg small">
+                  {songs.length > 0 && (
+                    <button className={bySong ? "on" : ""} onClick={() => go({ by: "song" })}>
+                      {t.song.bySong}
+                    </button>
+                  )}
+                  <button className={bySong || byBook ? "" : "on"} onClick={() => go({ by: "singer", singer: null })}>
+                    {t.song.bySinger}
+                  </button>
+                  {anyBook && (
+                    <button className={byBook ? "on" : ""} title={t.song.booksHint} onClick={() => go({ by: "book" })}>
+                      {t.song.books}
+                    </button>
+                  )}
+                </div>
+              )}
+              <button className="icon-btn" onClick={audio.read} title={t.au.rescan}>
+                <RotateCw size={16} />
+              </button>
+              <button className="icon-btn" onClick={() => void changeFolder(t, audio)} title={audio.folder ? `${t.song.folder} · ${audio.folder}` : t.song.folder}>
+                <FolderOpen size={16} />
+              </button>
+            </>
+          )
+        }
+      />
+      {audio && (!audio.folder || audio.missing) ? (
+        <div className="au-empty">
+          <p>{audio.folder ? t.au.missing(audio.folder) : t.song.noFolder}</p>
+          <button className="btn" onClick={() => void changeFolder(t, audio)}>
+            <FolderOpen size={15} /> {t.au.chooseFolder}
+          </button>
+        </div>
+      ) : (
+        audio && (
+          <>
+            <div className="vs-find" ref={head}>
+              <div className="person-filter">
+                <Search size={14} />
+                <input value={at.typed} placeholder={byBook ? t.song.findInBooks : t.song.find} spellCheck={false} onChange={(e) => go({ typed: e.target.value })} onKeyDown={(e) => e.key === "Escape" && at.typed && go({ typed: "" })} />
+                {at.typed && (
+                  <button className="icon-btn" title={t.clearSearch} onClick={() => go({ typed: "" })}>
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+              {bySong && (
+                <div className="songs-which">
+                  {([["with", t.song.only(heard.length)], ["without", t.song.without(songs.length - heard.length)], ["all", t.song.all(songs.length)]] as const).map(([which, name]) => (
+                    <button key={which} className={at.which === which ? "on" : ""} onClick={() => go({ which })}>
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {letters.length > 1 && (
+                <div className="rec-letters">
+                  {letters.map((l) => (
+                    <button key={l} onClick={() => goLetter(l)}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {at.by === "singer" && his && (
+                <div className="songs-of">
+                  <button className="btn ghost small" onClick={() => go({ singer: null, typed: "" })}>
+                    <ArrowLeft size={14} /> {t.song.allSingers}
+                  </button>
+                  <h2>{singer(t, his)}</h2>
+                  <span className="muted small">{t.song.recordings(his.list.length)}</span>
+                  <button className="btn small" disabled={!loose.length} onClick={() => play(loose, 0)}>
+                    <Play size={14} /> {t.au.playAll}
+                  </button>
+                </div>
+              )}
+            </div>
+            {byBook ? (
+              <>
+                <SongBookCovers t={t} books={books} typed={typed} songs={{ doc: read!.set.doc, sub: t.versesSongs(every.length), open: () => onWords({ set: read!.set.doc, az: true }) }} onOpenDoc={onOpenDoc} />
+                <SongBookHits t={t} books={books} typed={typed} onOpenDoc={onOpenDoc} />
+              </>
+            ) : bySong ? (
+              <>
+                <div className="verse-chapters songs">
+                  {(letters.length ? letters : [""]).map((l) => (
+                    <section key={l}>
+                      {l && <h2 data-letter={l}>{l}</h2>}
+                      {shown.filter((s) => !l || s.letter === l).map((s) => (
+                        <Row t={t} key={`${s.at.part}|${s.at.section ?? ""}`} name={s.name} first={s.first} author={s.who} onClick={() => onWords(s.at)} audio={audio} at={s.at} onAdd={picker.open} />
+                      ))}
+                    </section>
+                  ))}
+                </div>
+                {loose.length > 0 && (
+                  <>
+                    <h2 className="songs-loose">
+                      {t.song.loose} <span className="muted small">({loose.length})</span>
+                    </h2>
+                    {recordings(loose)}
+                  </>
+                )}
+                {!shown.length && !loose.length && <p className="muted">{t.song.nothing}</p>}
+                {anyBook && <SongBookHits t={t} books={books} typed={typed} onOpenDoc={onOpenDoc} />}
+              </>
+            ) : his || typed ? (
+              <>
+                {recordings(loose)}
+                {!loose.length && <p className="muted">{t.song.nothing}</p>}
+              </>
+            ) : (
+              <div className="singers">
+                {singers.map((s) => (
+                  <button key={s.singer} className={s.list.some((r) => r.rel === now.rel) ? "on" : ""} onClick={() => go({ singer: s.singer })}>
+                    <b>{singer(t, s)}</b>
+                    <small>{t.song.recordings(s.list.length)}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )
+      )}
+      {picker.dialog}
+    </div>
+  );
+}

@@ -700,6 +700,8 @@ export const api = {
   renamePlaceImage: (imageId: number, name: string) => invoke<void>("rename_place_image", { imageId, name }),
   getLibrary: (id: number) => invoke<LibraryView>("get_library", { id }),
   setLibraryFolder: (id: number, folder: string | null) => invoke<void>("set_library_folder", { id, folder }),
+  /** recordings of the PC copied to the library's folder, in that of who sings: their paths inside it */
+  libraryAddAudio: (id: number, files: string[], singer: string) => invoke<string[]>("library_add_audio", { id, files, singer }),
   libraryIds: () => invoke<number[]>("library_ids"),
   /** how long each recording of a library lasts (seconds; 0 = not known), read once and kept next to the database */
   buildVerseIndex: () => invoke<{ verses: number; in_several_texts: number }>("build_verse_index"),

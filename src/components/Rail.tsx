@@ -78,7 +78,7 @@ export function railEntries(t: T): Record<string, Entry> {
     panorama: { icon: BarChart3, label: t.panorama, view: "panorama" },
     lectures: { icon: Mic, label: t.lecturesGurudeva, side: "lectures" },
     anthology: { icon: BookCopy, label: t.anthology, view: "anthology" },
-    audios: { icon: Headphones, label: t.audiosVideos, view: "audios", also: ["videos"] },
+    audios: { icon: Headphones, label: t.audiosVideos, view: "audios", also: ["videos", "songs"] },
     library: { icon: Archive, label: t.library, side: "library" },
     verses: { icon: Quote, label: t.verses, view: "verses" },
     bookmarks: { icon: Star, label: t.bookmarks, side: "bookmarks" },

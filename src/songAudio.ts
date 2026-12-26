@@ -4,16 +4,25 @@
 // pada», «Kabe ha'be bolo»). What the name does not say (or says wrong) is what the user chose, kept with the library.
 import type { LibEntry } from "./api";
 import { foldName } from "./fold";
+import { linkLabel } from "./notesLinks";
+import { written } from "./verseSets";
 
 /** a song to look for: its key and the sounds of what it is known by */
 export interface Known {
   key: string;
   sounds: string[];
 }
-/** what the user chose: of a recording, its songs (none: it is of no song), and how a singer's folder is shown */
+/** a web page where a song is heard (YouTube, SoundCloud…); `singer` "": not said */
+export interface SongLink {
+  url: string;
+  singer: string;
+}
+/** what the user chose: of a recording, its songs (none: it is of no song); how a singer's folder is shown; and the pages where a
+ *  song is heard */
 export interface SongChoices {
   of?: Record<string, string[]>;
   singers?: Record<string, string>;
+  links?: Record<string, SongLink[]>;
 }
 export interface Recording {
   rel: string;
@@ -21,6 +30,8 @@ export interface Recording {
   singer: string;
   /** what tells it from another of the same singer: «2», «Navadvipa 2006» */
   note: string;
+  /** it is no file, but a page of the web */
+  url?: string;
 }
 
 /** «Śrī Guru-caraṇa-padma» → «guru carana padma» */
@@ -125,7 +136,8 @@ export function bySound(entries: Pick<LibEntry, "rel" | "kind">[], songs: Known[
   return new Map(entries.filter((e) => e.kind === "audio").map((e) => [e.rel, songsOf(base(e.rel), songs)]));
 }
 
-/** Who sings each song: by what the names say, and what the user chose. By singer; those not known, the last. */
+/** Who sings each song: by what the names say, and what the user chose. By singer; those not known, the last; the pages of the
+ *  web after the files. */
 export function whoSings(auto: Map<string, string[]>, choices: SongChoices): Map<string, Recording[]> {
   const out = new Map<string, Recording[]>();
   for (const [rel, said] of auto)
@@ -148,7 +160,97 @@ export function whoSings(auto: Map<string, string[]>, choices: SongChoices): Map
       });
     }
   }
+  for (const [key, links] of Object.entries(choices.links ?? {})) {
+    if (!links.length) continue;
+    const pages = links.map(({ url, singer }) => ({ rel: url, singer: singer || siteOf(url), note: singer ? siteOf(url) : "", url }));
+    out.set(key, [...(out.get(key) ?? []), ...pages]);
+  }
   return out;
+}
+
+const siteOf = (url: string) => linkLabel({ label: "", target: url });
+/** the address of a page as it was typed («youtu.be/abc»), whole; null: it is none */
+export function pageOf(typed: string): string | null {
+  const s = typed.trim();
+  if (!s || /\s/.test(s)) return null;
+  try {
+    const u = new URL(/^[a-z]+:/i.test(s) ? s : `https://${s}`);
+    return /^https?:$/.test(u.protocol) && /[^.]\.[^.]/.test(u.hostname) ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+/** the choices with a page more (or without it) where a song is heard; the same page again changes who sings */
+export function withLink(choices: SongChoices, key: string, link: SongLink): SongChoices {
+  const had = choices.links?.[key] ?? [];
+  const same = had.some((l) => l.url === link.url);
+  return { ...choices, links: { ...choices.links, [key]: same ? had.map((l) => (l.url === link.url ? link : l)) : [...had, link] } };
+}
+export function withoutLink(choices: SongChoices, key: string, url: string): SongChoices {
+  const { [key]: had = [], ...rest } = choices.links ?? {};
+  const left = had.filter((l) => l.url !== url);
+  return { ...choices, links: left.length ? { ...rest, [key]: left } : rest };
+}
+/** The folder of a singer, by how it is shown («Kṛṣṇa Dāsa» → «Krishna das»); a new one is called as it was typed. Nobody: the one
+ *  that is shown as nobody's, or none. */
+export function folderOf(singer: string, rels: Iterable<string>, singers: SongChoices["singers"] = {}): string {
+  const who = foldName(singer);
+  for (const rel of rels) {
+    const top = rel.includes("/") ? rel.slice(0, rel.indexOf("/")) : null;
+    if (top !== null && (foldName(singerOf(rel, singers)) === who || (who && foldName(top) === who))) return top;
+  }
+  return singer.trim();
+}
+
+/** A recording among all those of its singer. */
+export interface Sung {
+  rel: string;
+  singer: string;
+  /** its songs of the book; none, and it is called as its file */
+  keys: string[];
+  title: string;
+  /** its disc; and its file, if the disc has another one called the same */
+  note: string;
+  /** what it is found by */
+  words: string;
+}
+/** All the recordings by who sings them, those of no song of the book too (the great mantra, kīrtanas); in the order of their
+ *  files, which is that of the disc. Those of nobody known, the last. */
+export function bySinger(auto: Map<string, string[]>, choices: SongChoices, names: Map<string, string>): { singer: string; list: Sung[] }[] {
+  const out = new Map<string, Sung[]>();
+  for (const [rel, said] of auto) {
+    const singer = singerOf(rel, choices.singers);
+    const keys = (choices.of?.[rel] ?? said).filter((k) => names.has(k));
+    const title = keys.map((k) => names.get(k)).join(" · ") || fileName(rel).replace(/^\d{1,3}(\s*[-.]\s*|\s+)(?=\p{L})/u, "");
+    const one = { rel, singer, keys, title, note: rel.split("/").slice(1, -1).join(" · "), words: ` ${written(`${singer} ${title} ${rel}`)}` };
+    const l = out.get(singer);
+    if (l) l.push(one);
+    else out.set(singer, [one]);
+  }
+  // (without the extension: «Jaya radhe» before «Jaya radhe 2»)
+  const inOrder = (rel: string) => rel.replace(/(\.\w{2,4})+$/, "");
+  for (const l of out.values()) {
+    l.sort((a, b) => inOrder(a.rel).localeCompare(inOrder(b.rel), undefined, { numeric: true }));
+    const same = new Map<string, number>();
+    const called = l.map((r) => `${r.title}|${r.note}`);
+    for (const c of called) same.set(c, (same.get(c) ?? 0) + 1);
+    for (const [i, r] of l.entries()) if (r.keys.length && same.get(called[i])! > 1) r.note = [r.note, fileName(r.rel)].filter(Boolean).join(" · ");
+  }
+  return [...out].map(([singer, list]) => ({ singer, list })).sort((a, b) => Number(!a.singer) - Number(!b.singer) || foldName(a.singer).localeCompare(foldName(b.singer)));
+}
+const typedWords = (typed: string) => foldName(typed.replace(/[’‘'´`]/g, "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")).split(" ").filter(Boolean);
+/** it has the words typed, whole; the last one may be half typed («maha man» is not of a «Mahārāja») */
+export function hasWhole(words: string, typed: string): boolean {
+  const all = typedWords(typed);
+  return all.every((w, i) => `${words} `.includes(i < all.length - 1 ? ` ${w} ` : ` ${w}`));
+}
+/** those that have all the words typed; those that have them whole, before */
+export function findSung(list: Sung[], typed: string): Sung[] {
+  const all = typedWords(typed);
+  if (!all.length) return list;
+  const has = list.filter((r) => all.every((w) => r.words.includes(` ${w}`)));
+  const whole = new Set(has.filter((r) => hasWhole(r.words, typed)));
+  return [...whole, ...has.filter((r) => !whole.has(r))];
 }
 
 /** The choices once a recording is said to be (or not to be) of a song; what its name says is not written down. */
