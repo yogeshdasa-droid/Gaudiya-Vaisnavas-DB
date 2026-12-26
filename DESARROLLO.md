@@ -152,6 +152,7 @@ src-tauri/src/                       (Rust: datos y lógica)
   verse_brs.rs    las tres ediciones del Bhakti-rasāmṛta-sindhu que numeran sus versos (cada una a su manera)
   verse_works.rs  las demás obras que numeran sus versos (Stavāvalī, Saṅkalpa-kalpavṛkṣa…): una tabla (`BOOKS`) y una manera de leer por cada clase de libro
   verse_cites.rs  las referencias, escritas o tecleadas de cualquier manera («Bhag. 10.14.8», «cb madhya 28.200») → una sola
+  verse_sets.rs   los libros de versos que se leen por sus capítulos o canciones en «Versos»: Ślokāmṛtam y Gauḍīya-gīti-guccha
   verse_tidy.rs   lo que parece un verso y no lo es (índices, palabra por palabra suelta, frases en español) y las traducciones, limpias
   readers.rs  conexiones que solo leen, varias a la vez (`state.read`); la que escribe es `state.db()`
   library.rs  la Library de una ficha (carpeta del PC), los PDF de Calibre, el EPUB de cada libro y los archivos por trozos
@@ -231,12 +232,13 @@ src/                                 (React: la interfaz)
                     foto, «+12», mover y acercar, «?» y buscador
     audios/   names.ts (qué dice el nombre de un archivo), Transport (controles, barra de abajo, teclas), VideoScreen, Continue, PlayButton (la foto que se pulsa)
     Rail.tsx, Lineage.tsx, Vamsa.tsx, Panorama.tsx, PlaceView.tsx, HariKatha.tsx, Anthology.tsx, Audios.tsx,
-    Verses.tsx (+ VerseList.tsx, los versos de un capítulo; VersePage.tsx, la página de un verso), PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
+    Verses.tsx (+ VerseList.tsx, los versos de un capítulo; VerseSets.tsx, los del Ślokāmṛtam y el Gīti-guccha; VersePage.tsx, la página de un verso), PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
     Home.tsx (+ Today.tsx, TodayYears.tsx: «Hoy»), Results.tsx (+ Talks.tsx, VerseCard.tsx, useVerses.ts), ContextMenu.tsx, ui.tsx
     ScreenTabs.tsx  las pestañas de las pantallas que comparten botón en la barra; recordings.ts, título y sitio de una grabación
   phrase.ts, find.ts, pdfFind.ts   encontrar una frase por sus letras (sin signos, con una errata) en un texto o en un PDF
   devanagari.ts, synonyms.ts       la transliteración → devanāgarī; la palabra por palabra, en parejas
   verseRefs.ts      referencias de versos escritas de cualquier manera; resultTabs.ts, las pestañas de los resultados (con pruebas)
+  verseSets.ts      los capítulos y canciones de un libro de versos: su sitio, el anterior y el siguiente (con pruebas)
   bookView.ts       ¿un libro se abre en su texto o en su PDF?; convertJobs.ts, la cola del Convertor PDF (con pruebas)
   update.ts         ¿hay versión nueva en GitHub? (una vez al día; aviso en la barra de estado)
 ```
@@ -278,7 +280,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Búsqueda**: por palabras (FTS5, sin diacríticos), por significado (Ollama) y de versos (índice de toda la biblioteca,
   derivado, que se rehace solo).
 - **Versos, la base de versos** (`verse_index.rs`; Whisper, 25-12-2026: «como el Vedabase»): `gather()` lee la biblioteca sin parar a nadie y
-  `write()` guarda; unos 35 segundos. 77.478 versos: los de «Versos» (`sure` 2), los de un libro que los numera (1: el Caitanya-bhāgavata, el
+  `write()` guarda; unos 35 segundos. 81.086 versos (con los dos libros de abajo): los de «Versos» (`sure` 2), los de un libro que los numera (1: el Caitanya-bhāgavata, el
   Bhakti-rasāmṛta-sindhu y las obras de `verse_works.rs`) y los que están en los demás libros (0: Ślokāmṛta, Gauḍīya Gīti-guccha, Arcana-dīpikā…).
   - **Se prepara sola** unos segundos después de abrir la app, si no la hay o se hizo de otra manera (`prepareVerses`, `usePreparing` en
     `useVerses.ts`). Mientras tanto nada falla: `ready()` da 0 y cada función contesta «nada», los resultados avisan, y al acabar se busca otra vez.
@@ -299,6 +301,24 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
     lo traen los demás textos.
   - **Una referencia tecleada** (`findRef`) va a la estantería de «Versos» si la obra está entera allí (`isWholeWork`); si no, a la base. Los nombres de las obras
     con una o dos letras mal se reconocen (`misspelt` en `verse_cites.rs`), y un nombre de persona con un número ya no es una obra (`OF_A_WORK`).
+  - **Libros de versos** (`verse_sets.rs`, `SETS`; Whisper: «el Ślokāmṛta y el Gauḍīya-gīti-guccha tienen muchos versos, también deberían estar en Versos»): el
+    Śrī Ślokāmṛtam por capítulos y temas (2.028 versos) y el Śrī Gauḍīya-gīti-guccha, 6.ª edición, por canciones, con su autor (1.698 estrofas). Se leen en una
+    hoja (`VerseSets.tsx`), con la palabra por palabra a un clic, y cada verso abre su página. Se reconocen por su origen (`narayana:2177`, `narayana:2191`), no
+    por su número. Si el libro no está en la biblioteca, su fila no sale.
+    - **Su texto lo dice todo** (así lo dejan `versos/slokamrta.mjs` y `versos/giti-guccha.mjs`): `::: verse SB 11.3.21 … :::` y, detrás, `<small>` con las demás
+      referencias, `*Synonyms.*` y `**Translation.**`. `said()` lo lee tal cual, sin adivinar; `verse_read.rs` hace lo mismo con cualquier libro escrito así.
+    - **Una estrofa es un verso** (`Entry.apart`): otros libros traen la canción entera de un tirón, y sin esto se la tragaban.
+    - **Canciones, A–Z** (`SongsAZ`, `songsAZ` y `findSongs`; `at.az`): las 259 por orden alfabético, sin contar «Śrī», con letras para saltar y una casilla que busca
+      por nombre, primera línea, autor o tema, escrito de cualquier manera («kôri» = «kari», «ĵadi» = «yadi»). Al volver de una canción, la lista está como estaba (`azWas`).
+    - **Escuchar una canción** (`songAudio.ts`, `SongAudio.tsx`; Whisper: «sometimes the same song is sang by different artist, would be nice to choose which one»):
+      las grabaciones son archivos de una carpeta del PC (biblioteca nº -2, `SONGS_LIB`; por defecto `O:\Gaudiya Vaisnavas DB\_resources`), con una carpeta por
+      cantante. De qué canción es cada una lo dice su nombre, escrito de cualquier manera (`sounds`: «Gourangera duti pada» = «Gaurāṅgera du’ṭī pada»); si dos
+      canciones empiezan igual («Hari hari kabe mora»), no se dice de ninguna. Lo que se elige a mano va en la base (`pref:songAudio`: `of`, las canciones de un
+      archivo; `singers`, cómo se llama cada carpeta) y manda sobre el nombre. Un MP3 nuevo en la carpeta sale solo al abrir la app otra vez.
+      Suenan en el reproductor de «Audios» con `Track.song`: empiezan por el principio, a su velocidad, no se marcan como escuchadas, y al acabar no
+      siguen con la misma canción de otro cantante; «anterior» y «siguiente» cambian de cantante. Lo mirado a mano: `scripts/datos/versos/canciones-mp3.mjs`.
+    - **Los stotras** (`STOTRAS`): «Dāmodarāṣṭaka 3» y no «3», para once oraciones conocidas; salen enteras en «Otras obras».
+  - **«Manaḥ-śikṣā 9 pt», «… p. 43»**: dice dónde se cita el verso, no cuál es; `verse_cites::read` no lo toma por su número. «ch. 59» deja la obra sin número.
   - **Página de un verso** (`VersePage.tsx`): devanāgarī, transliteración, palabra por palabra, traducción, significado, qué dicen otros libros
     y dónde está. Pulsar un verso en cualquier sitio abre su página; pulsar un libro lo abre **en el verso**. Arriba, siempre a la vista (`.verse-head`), el
     anterior y el siguiente con su número, y entre los dos una casilla para ir a otro (`refFrom`): lo que no se escribe se toma del verso abierto («14» → mismo
@@ -306,8 +326,8 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   - **Los versos de un capítulo** (`VerseList.tsx`; Whisper, de los recuadros que había: «no me termina de gustar»): una sola hoja, con el papel y la letra de la
     página de un verso; el número delante, el verso, su traducción, y la fila entera abre su página. En los resultados y en «Hoy» (`VerseCard.tsx`), lo mismo en
     pequeño: la referencia primero, sin recuadros. «Otras obras», por orden alfabético (`byName`: sin contar acentos ni «Śrī»).
-  - `without_steps` quita del final de la traducción los restos de la web de donde vino («…abode.Text 4Text 6»: 1.700 versos, casi todo el canto X y CC Ādi). En el
-    texto del libro siguen.
+  - `without_steps` quita del final de la traducción los restos de la web de donde vino («…abode.Text 4Text 6»: 1.771 versos, casi todo el canto X y CC Ādi). En
+    los libros de Whisper ya no están (`versos/restos-web.mjs`, 26-12-2026).
   - El devanāgarī lo escribe `devanagari.ts` a partir de la transliteración (en bengalí no: `isSanskrit`). Todo lo demás es de los libros, con
     el nombre del suyo debajo; nada inventado.
   - **Obras** (`works`): cada obra, una vez, con los versos de «Versos» y los de los demás libros juntos. Las que están enteras en «Versos»
@@ -425,7 +445,8 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 
 ### Archivos junto a la base de datos (se rehacen solos; no van en las copias)
 `biodata-significado.db` (vectores, ≈ 320 MB) · `biodata-biblioteca.db` (miniaturas) · `biodata-mapa.db`
-(satélite) · `biodata-propuestas.db` (Rellenar fichas) · `biodata-duraciones.json` (duración de los audios).
+(satélite) · `biodata-propuestas.db` (Rellenar fichas) · `biodata-duraciones.json` (duración de los audios;
+`biodata-duraciones-1.json` la de los vídeos y `…-2.json` la de las canciones: una por carpeta).
 
 ### Cómo se mantiene rápida (23-12-2026)
 - **Leer no espera** (`readers.rs`): lo que solo lee usa `state.read(|c| …)` (hasta 5 a la vez); lo que escribe, `state.db()`.
@@ -488,6 +509,20 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.33.0 (26-12-2026), escuchar las canciones
+- Las grabaciones de bhajans, en su canción, y elegir quién la canta: §5, Versos («Escuchar una canción»). 175 de las 259 canciones tienen alguna.
+- **Vídeos .rm** (RealMedia: WebView2 no los abre): `scripts/datos/videos/convertir-rm.mjs` los pasa a MP4 al lado del original; en la Library de una ficha, si está el
+  MP4 («ac 20_P03 · título.mp4»), el .rm no se enseña (`library::scan`).
+- El formato de los datos no cambia (12) ni la base de versos (`MADE` 8). 161 pruebas de Rust + 11 «ignored», 216 de la interfaz.
+
+### 0.32.0 (26-12-2026), el Ślokāmṛtam y el Gauḍīya-gīti-guccha en «Versos»
+- Los dos libros, por capítulos y por canciones: §5, Versos («Libros de versos»). Archivos nuevos: `verse_sets.rs`, `VerseSets.tsx`, `verseSets.ts`. Comandos nuevos:
+  `verse_sets`, `verse_set_section`.
+- **De dónde sale su texto**: de sus PDF, por la letra de cada cosa (`versos/lineas-pdf.mjs`). Al PDF del Ślokāmṛtam le faltan las páginas 133–162 (capítulo 3, casi entero):
+  salen de la edición anterior, la de purebhakti.com; 24 versos de esas páginas solo están en el libro impreso.
+- Las estrofas de un verso se separan con una línea en blanco (`verseHtml`, `markdown.ts`).
+- El formato de los datos no cambia (12); la base de versos se rehace sola (`MADE` 8). 159 pruebas de Rust + 11 «ignored», 209 de la interfaz.
 
 ### 0.31.0 (26-12-2026), los versos de un capítulo en una hoja, y pasar de uno a otro
 - La lista de los versos de un capítulo, los resultados y «Hoy», hechos otra vez; flechas y casilla para ir a otro verso, arriba; «Otras obras», por orden

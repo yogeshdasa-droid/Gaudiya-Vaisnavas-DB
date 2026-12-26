@@ -32,6 +32,11 @@ export function tooMany(list, keep = KEEP) {
 const line = (c) => `  ${new Date(c.at).toISOString().slice(0, 16).replace("T", " ")}  ${(c.size / 1e9).toFixed(2)} GB  ${c.name}`;
 
 const label = process.argv[2];
+// (26-12-2026: «--help» was taken for the reason of a copy, that was made and took the place of another)
+if (!label || (label.startsWith("-") && label !== "--list")) {
+  console.log('node backup.mjs "<reason>"   makes a copy («antes de <reason>») and deletes those over three\nnode backup.mjs --list       only says which would stay');
+  process.exit(1);
+}
 if (label === "--list") {
   const all = copies(), go = tooMany(all);
   console.log(`stay (${all.length - go.length}):\n${all.filter((c) => !go.includes(c)).map(line).join("\n")}`);

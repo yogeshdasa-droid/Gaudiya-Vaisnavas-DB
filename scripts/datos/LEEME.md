@@ -27,6 +27,11 @@ Ver DESARROLLO.md §7 «Método por grupos». Nunca sobre la BD real sin copia p
   autor en «Fuente». `fotos-2026-12-25.json` es solo la lista de lo que se puso (las imágenes ya están en la biblioteca).
   Para fotos libres: una sola petición a Wikipedia con muchos títulos (`prop=pageimages`, luego `imageinfo`); de una en una, corta (error 429).
 - `versos/capitulos.mjs` (25-12-2026): títulos de los capítulos (BG, SB, CC) → `src/data/verse-chapters.json`, desde `O:\Whispers\versos`.
+- `versos/canciones-mp3.mjs` (26-12-2026): qué canción es cada grabación de `_resources` cuando su nombre no lo dice, y cómo se llama cada cantante → `pref:songAudio`.
+- `videos/convertir-rm.mjs` y `videos/titulos-prabhupada.mjs` (26-12-2026): los vídeos RealMedia de Śrīla Prabhupāda a MP4, al lado del original, y su título (el que enseña el propio vídeo al empezar).
+- `versos/slokamrta.mjs` y `versos/giti-guccha.mjs` (26-12-2026): el Ślokāmṛtam y el Gauḍīya-gīti-guccha, de su PDF a secciones con cada verso en `::: verse …`; `versos/lineas-pdf.mjs` es
+  la parte común (líneas de un PDF con su letra). A la app, con `ocr/pdfjs/cargar-uno.mjs` (admite `nuevo`, para un libro que aún no está).
+- `versos/restos-web.mjs` (26-12-2026): quita de los libros de «Versos» los restos de la web («…abode.Text 4Text 6»). Aplicado: 1.771 versos.
 - `unir-parejas.json` (25-12-2026): qué queda y qué se corrige en las cuatro parejas que se unieron.
 
 ## Tīrthas (lugares), desde el 04-11-2026

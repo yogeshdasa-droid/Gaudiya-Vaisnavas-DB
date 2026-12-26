@@ -1,9 +1,10 @@
 // The player of «Audios» and «Vídeos» (Whisper, 18-11-2026; the videos too since 24-12-2026): one for the whole window, so
 // that a lecture goes on while moving around the app; the page and the bar at the bottom show the same controls. It
-// remembers where each recording was left (positions.ts).
+// remembers where each recording was left (positions.ts). The songs of «Versos» are played here too (26-12-2026).
 import { useEffect, useState } from "react";
 import { audioKey, updateAudio } from "./audioData";
 import { keepLeft, leftAt, loadLefts } from "./positions";
+import type { SetAt } from "./verseSets";
 
 export interface Track {
   /** path inside the Audios (or Vídeos) folder */
@@ -14,6 +15,9 @@ export interface Track {
   sub: string;
   /** one of «Vídeos»: it has a picture to show */
   video?: boolean;
+  /** A song, and where its words are; its list is who sings it. It begins at the beginning, at its own speed, and when it ends
+   *  it does not go on to the same song by another singer. */
+  song?: SetAt;
 }
 
 /** turning itself off: after those seconds of listening, or at the end of this recording */
@@ -96,7 +100,7 @@ let lastTick = 0;
 const cur = () => st.list[st.index] as Track | undefined;
 function savePlace() {
   const tr = cur();
-  if (!tr || !el || !el.duration) return;
+  if (!tr || tr.song || !el || !el.duration) return;
   lastSaved = el.currentTime;
   keepLeft(tr.rel, el.currentTime, el.duration);
 }
@@ -138,13 +142,13 @@ function media(video: boolean): HTMLMediaElement {
   });
   on("ended", () => {
     const tr = cur();
-    if (tr) {
+    if (tr && !tr.song) {
       keepLeft(tr.rel, 0, 0);
       // listened to the end: marked «listened» (Whisper, 18-11-2026)
       void updateAudio(audioKey(tr.rel), (e) => ({ ...e, heard: true }));
     }
     if (st.sleep === "end") set({ playing: false, sleep: null });
-    else if (st.index + 1 < st.list.length) load(st.index + 1, true);
+    else if (!tr?.song && st.index + 1 < st.list.length) load(st.index + 1, true);
     else set({ playing: false });
   });
   return a;
@@ -168,10 +172,10 @@ function load(index: number, play: boolean, at?: number) {
   el = a;
   set({ index, time: 0, duration: 0, error: false, picture: true });
   a.src = tr.url;
-  a.playbackRate = st.rate;
+  a.playbackRate = tr.song ? 1 : st.rate;
   a.volume = st.volume;
   a.muted = st.muted;
-  const from = at ?? savedPosition(tr.rel);
+  const from = at ?? (tr.song ? 0 : savedPosition(tr.rel));
   lastSaved = from;
   if (from) a.addEventListener("loadedmetadata", () => cur() === tr && (a.currentTime = from), { once: true });
   arrange();
@@ -285,7 +289,7 @@ export const player = {
   },
   rate(r: number) {
     set({ rate: r });
-    if (el) el.playbackRate = r;
+    if (el && !cur()?.song) el.playbackRate = r;
     keepNumber(RATE_KEY, r);
   },
   volume(v: number) {

@@ -152,6 +152,12 @@ const WORKS: &[(&str, &str)] = &[
     ("srimadbhagavat", "SB"),
     ("shrimadbhagavat", "SB"),
     // (25-12-2026: the works that some book quotes with their number)
+    ("kesavacaryastaka", "Keśavācāryāṣṭaka"),
+    ("sadgosvamyastaka", "Ṣaḍ-gosvāmy-aṣṭaka"),
+    ("sadgosvamiastaka", "Ṣaḍ-gosvāmy-aṣṭaka"),
+    ("sacitanayastaka", "Śacī-tanayāṣṭaka"),
+    ("nandanandanastaka", "Nanda-nandanāṣṭaka"),
+    ("namastaka", "Kṛṣṇa-nāmāṣṭaka"),
     ("krsnahnikakaumudi", "Kṛṣṇāhnika-kaumudī"),
     ("sangitamadhava", "Saṅgīta-mādhava"),
     ("alankarakaustubha", "Alaṅkāra-kaustubha"),
@@ -275,6 +281,11 @@ const NO_WORK: &[&str] = &[
     "edition", "song", "cancion", "number", "no", "phone", "tel", "circa", "born", "age",
 ];
 
+/// «Manaḥ-śikṣā 9 pt», «Manaḥ-śikṣā p. 43»: where the verse is quoted, not which verse it is.
+static OF_THE_PURPORT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^[\s,.()]*(?:pt|purport|comm|commentary|ṭīkā|tika)\b").unwrap());
+static OF_A_PAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)[\s,.(](?:pp?|pages?|pg|página)[\s.]*$").unwrap());
+static OF_A_CHAPTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)[\s,.(](?:ch|chap|chapter|cap|capítulo)[\s.]*$").unwrap());
+
 /// «Śrī Caitanya-candrāmṛta (88), Śrī Prabodhānanda Sarasvatī» → Caitanya-candrāmṛta 88. None: it is no reference.
 pub fn read(raw: &str) -> Option<Cite> {
     let raw = raw.trim();
@@ -282,11 +293,18 @@ pub fn read(raw: &str) -> Option<Cite> {
     let first = raw.split(['/', ';']).next().unwrap_or(raw).trim();
     let digits = first.find(|c: char| c.is_ascii_digit());
     let name = first[..digits.unwrap_or(first.len())].trim_matches(|c: char| !c.is_alphanumeric()).trim();
-    let nums = digits
-        .and_then(|d| NUMS.find(&first[d..]))
+    let number = digits.and_then(|d| NUMS.find(&first[d..]));
+    if let (Some(d), Some(n)) = (digits, number) {
+        if OF_A_PAGE.is_match(&first[..d]) || OF_THE_PURPORT.is_match(&first[d + n.end()..]) {
+            return None;
+        }
+    }
+    let nums = number
         .map(|m| m.as_str().chars().filter(|c| !c.is_whitespace()).map(|c| if c == ':' { '.' } else if c == '–' { '-' } else { c }).collect::<String>())
         // «13.081» → «13.81»
         .map(|n| n.split_inclusive(['.', '-']).map(|p| p.trim_start_matches('0')).collect::<String>())
+        // «Brahma-vaivarta Purāṇa, ch. 59»: the number is not of a verse
+        .filter(|n| n.contains('.') || !OF_A_CHAPTER.is_match(&first[..digits.unwrap_or(0)]))
         .unwrap_or_default();
     if let Some(work) = known(if name.is_empty() { first } else { name }) {
         let parts = nums.split('.').count();
@@ -305,7 +323,8 @@ pub fn read(raw: &str) -> Option<Cite> {
             "BRS" if parts == 2 && vibhaga(first).is_some() => Cite { work: work.to_string(), nums: format!("{}.{nums}", vibhaga(first)?) },
             // (it has four parts, and each one its chapters: «80.57» is a page of some book)
             "BRS" if parts < 3 || chapter > 4 => Cite { work: work.to_string(), nums: String::new() },
-            "Manaḥ-śikṣā" if chapter > 12 => return None,
+            // («9.3»: the third verse that the commentary on the ninth quotes)
+            "Manaḥ-śikṣā" if chapter > 12 || parts > 1 => return None,
             _ => Cite { work: work.to_string(), nums },
         });
     }
@@ -412,6 +431,7 @@ mod tests {
             ("Bhakti-rasāmṛta-sindhu 80.57", "BRS"),
             ("Śrī Bhakti-rasāmṛta-sindhu: Pūrva-vibhāga, 2.234", "BRS 1.2.234"),
             ("Bhakti-rasāmṛta-sindhu, Dakṣiṇa-vibhāga 1.41", "BRS 2.1.41"),
+            ("Brahma-vaivarta Purāṇa, Kṛṣṇa-janma-khaṇḍa, ch. 59", "Brahma-vaivarta Purāṇa"),
         ] {
             assert_eq!(shown(raw).as_deref(), Some(want), "{raw}");
         }
@@ -442,7 +462,7 @@ mod tests {
 
     #[test]
     fn what_is_no_reference() {
-        for raw in ["Chapter 5", "He said 5 times", "Kṛṣṇa", "Lecture 12", "the holy name", "SB 10.14", "Caitanya-caritāmṛta", "Mathurā 23 May 1994"] {
+        for raw in ["Chapter 5", "He said 5 times", "Kṛṣṇa", "Lecture 12", "the holy name", "SB 10.14", "Caitanya-caritāmṛta", "Mathurā 23 May 1994", "Manaḥ-śikṣā 9 pt", "Manaḥ-śikṣā 9.3", "Manaḥ-śikṣā 2, pt", "Manaḥ-śikṣā p. 43", "SB 10.87.1 (purport)"] {
             assert_eq!(shown(raw), None, "{raw}");
         }
     }

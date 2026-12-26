@@ -21,11 +21,11 @@ const esc = (s: string) =>
  */
 export const VERSE_BLOCK = /^:::[ \t]*verse[ \t]*([^\n]*)\n([\s\S]*?)\n:::[ \t]*$/gm;
 export function verseHtml(ref: string, body: string): string {
+  // (a blank line: another stanza, that the book translates together with this one)
   const lines = body
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((l) => `<span class="verse-line">${esc(l)}</span>`)
+    .trim()
+    .split(/\n\s*\n/)
+    .flatMap((stanza, i) => stanza.split("\n").filter((l) => l.trim()).map((l, k) => `<span class="verse-line${i && !k ? " next" : ""}">${esc(l.trim())}</span>`))
     .join("");
   return `<div class="verse">${lines}${ref.trim() ? `<span class="verse-ref">${esc(ref.trim())}</span>` : ""}</div>`;
 }

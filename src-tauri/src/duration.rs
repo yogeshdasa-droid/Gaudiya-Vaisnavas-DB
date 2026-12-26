@@ -2,7 +2,9 @@
 //! it). Read once from the start of each file — MP3 (Xing / Info / VBRI header, or the bitrate of a constant one),
 //! WAV (its «data» size and byte rate), WMA / WMV (the ASF «file properties»), MP4 / M4A (the «mvhd» box; 09-12-2026,
 //! the videos converted from WMV) — and kept in «biodata-duraciones.json»
-//! next to the database: derived, it can be deleted and is made again; a file changed (size or date) is read again.
+//! next to the database: derived, it can be deleted and is made again; a file changed (size or date) is read again. Each
+//! folder has its own file («biodata-duraciones-2.json», the songs), so that the lengths of one do not take the place of
+//! those of another.
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -11,8 +13,9 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-pub fn cache_path(db_path: &Path) -> PathBuf {
-    db_path.with_file_name("biodata-duraciones.json")
+/// `lib`: 0 = Audios, -1 = Vídeos, -2 = the songs, or a record.
+pub fn cache_path(db_path: &Path, lib: i64) -> PathBuf {
+    db_path.with_file_name(if lib == 0 { "biodata-duraciones.json".to_string() } else { format!("biodata-duraciones{lib}.json") })
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -27,8 +30,8 @@ fn mtime(m: &std::fs::Metadata) -> i64 {
 }
 
 /// The seconds of each media file of `folder` (`rels`: its paths with «/»), from the kept list where it is still right.
-pub fn durations(db_path: &Path, folder: &str, rels: &[String]) -> HashMap<String, f64> {
-    let cp = cache_path(db_path);
+pub fn durations(db_path: &Path, lib: i64, folder: &str, rels: &[String]) -> HashMap<String, f64> {
+    let cp = cache_path(db_path, lib);
     let mut cache: Cache = std::fs::read(&cp).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     if cache.folder != folder {
         cache = Cache { folder: folder.to_string(), files: HashMap::new() };

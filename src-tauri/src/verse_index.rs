@@ -68,11 +68,13 @@ struct Entry {
     notes: Vec<Note>,
     /// what the books that name each of their verses call it («BRS 1.2.234», which is CC Madhya 17.136)
     named: Vec<String>,
+    /// one of the Ślokāmṛtam or of the Gīti-guccha, where each verse is by itself: what has it with others is not taken for it
+    apart: bool,
 }
 
 impl Entry {
     fn new(best: String, reference: Option<String>, sure: u8) -> Self {
-        Entry { best, reference, sure, places: HashSet::new(), notes: vec![], named: vec![] }
+        Entry { best, reference, sure, places: HashSet::new(), notes: vec![], named: vec![], apart: false }
     }
     /// (a verse that is everywhere: the notes of a few dozens of texts are enough)
     fn note(&mut self, n: Note) {
@@ -108,7 +110,7 @@ fn pieces(f: &str) -> HashSet<&[u8]> {
     f.as_bytes().windows(8).collect()
 }
 /// How much of `a` is in `b`.
-fn part_in(a: &str, b: &str) -> f64 {
+pub fn part_in(a: &str, b: &str) -> f64 {
     let (a, b) = (pieces(a), pieces(b));
     if a.is_empty() { 0.0 } else { a.intersection(&b).count() as f64 / a.len() as f64 }
 }
@@ -165,7 +167,7 @@ pub fn same_verse(a: &str, b: &str) -> bool {
 }
 
 /// how the index is made: another number when it changes, and the one made before is made again
-const MADE: &str = "7";
+const MADE: &str = "8";
 
 #[derive(Default)]
 struct Out {
@@ -201,13 +203,16 @@ pub struct Gathered {
 struct DocRead {
     doc: i64,
     rank: u8,
+    /// a book made of verses (verse_sets.rs)
+    of_verses: bool,
     found: Vec<(i64, verse_read::Found)>,
     blocks: Vec<Block>,
 }
 
-fn rank_of(title: &str, dir: &str) -> u8 {
+fn rank_of(title: &str, dir: &str, source: &str) -> u8 {
     let l = letters(title);
-    if l.contains("slokamrta") || l.contains("gitiguccha") || l.contains("gitaguccha") {
+    // (of these two, the edition that is well made goes before the others)
+    if crate::verse_sets::is_one(source) || l.contains("slokamrta") {
         0
     } else if dir.starts_with("Libros/Nārāyaṇa Mahārāja") {
         1
@@ -242,11 +247,22 @@ fn hands() -> usize {
 
 /// The verses of every text that is not one of the books of verses, in the order of the texts.
 fn read_all(conn: &Connection, reader: &Reader, seeds: &HashMap<String, String>) -> rusqlite::Result<Vec<DocRead>> {
-    let docs: Vec<(i64, String, String, i64)> = conn
-        .prepare("SELECT id, title, dir, size FROM docs WHERE deleted IS NULL AND dir NOT LIKE 'Versos%' ORDER BY id")?
+    let docs: Vec<(i64, String, String, String)> = conn
+        .prepare("SELECT id, title, dir, COALESCE(source, '') FROM docs WHERE deleted IS NULL AND dir NOT LIKE 'Versos%' ORDER BY id")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
         .collect::<Result<_, _>>()?;
     let mut st = conn.prepare("SELECT ordinal, text FROM sections WHERE doc_id = ?1 ORDER BY ordinal")?;
+    // (the sections of the books made of verses that are a work: a dozen)
+    let mut works: HashMap<(i64, i64), &'static str> = HashMap::new();
+    for d in docs.iter().filter(|d| crate::verse_sets::is_one(&d.3)) {
+        let mut heads = conn.prepare("SELECT ordinal, COALESCE(heading, '') FROM sections WHERE doc_id = ?1")?;
+        let mut rows = heads.query([d.0])?;
+        while let Some(r) = rows.next()? {
+            if let Some(w) = crate::verse_sets::work_of(&r.get::<_, String>(1)?) {
+                works.insert((d.0, r.get(0)?), w);
+            }
+        }
+    }
     let mut out: Vec<DocRead> = Vec::with_capacity(docs.len());
     let mut at = 0;
     while at < docs.len() {
@@ -267,14 +283,14 @@ fn read_all(conn: &Connection, reader: &Reader, seeds: &HashMap<String, String>)
             for _ in 0..hands() {
                 s.spawn(|| {
                     while let Some((i, secs)) = batch.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let (doc, title, dir, _) = &docs[*i];
+                        let (doc, title, dir, source) = &docs[*i];
                         let secs: Vec<(i64, std::borrow::Cow<str>)> = secs.iter().map(|(o, t)| (*o, composed(t))).collect();
                         let blocks = verse_books::read(title, &secs, seeds);
                         let mut found = vec![];
                         for (ord, text) in &secs {
-                            found.extend(reader.read(text).into_iter().map(|f| (*ord, f)));
+                            found.extend(reader.read_of(text, works.get(&(*doc, *ord)).copied()).into_iter().map(|f| (*ord, f)));
                         }
-                        done.lock().unwrap().push((*i, DocRead { doc: *doc, rank: rank_of(title, dir), found, blocks }));
+                        done.lock().unwrap().push((*i, DocRead { doc: *doc, rank: rank_of(title, dir, source), of_verses: crate::verse_sets::is_one(source), found, blocks }));
                     }
                 });
             }
@@ -333,7 +349,12 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
 
     // 2. verses found in the running text of everything else, and those of the books that name them
     let mut purports: Vec<(String, i64, Spot, Spot)> = vec![];
+    // the books made of verses: each one of theirs goes to its page, however many texts have it
+    let mut of_verses: HashSet<i64> = HashSet::new();
     for d in read_all(conn, &Reader::new(plain), &seeds)? {
+        if d.of_verses {
+            of_verses.insert(d.doc);
+        }
         for b in &d.blocks {
             let Some(verse) = &b.verse else {
                 if let Some((a, z)) = b.comment {
@@ -387,9 +408,13 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                 e.best = v.verse;
             }
             e.places.insert((d.doc, ord));
+            e.apart |= d.of_verses;
             if v.cite.is_some() || v.translation.is_some() || v.synonyms.is_some() {
                 let comment = v.comment.filter(|_| d.rank < 3).map(|(a, b)| ((ord, a), (ord, b)));
                 e.note(Note { rank: d.rank, place: (d.doc, ord), cite: v.cite, translation: v.translation, synonyms: v.synonyms, comment });
+            }
+            for c in v.more {
+                e.note(Note { rank: d.rank, place: (d.doc, ord), cite: Some(c), translation: None, synonyms: None, comment: None });
             }
         }
     }
@@ -466,6 +491,13 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                 let (x, y) = (find(&mut parent, i), find(&mut parent, j));
                 parent[x] = y;
             }
+            // (the stanzas of a song, one by one in the Gīti-guccha, and in another book all in a row, or a line of one: it
+            // goes with each of them)
+            _ if one.apart != other.apart => {
+                let (stanza, row) = if one.apart { (i, j) } else { (j, i) };
+                quoted_by.entry(stanza).or_default().push(row);
+                said.entry(row).or_default().extend(common);
+            }
             _ => inside.push(if of_a >= SAME { (i, j) } else { (j, i) }),
         }
     }
@@ -494,13 +526,26 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
     }
     let mut order: Vec<(usize, usize)> = goes_with.iter().map(|(what, (with, _))| (*what, *with)).collect();
     order.sort_by_key(|(what, _)| (texts[what], *what));
+    let mut guests: HashMap<usize, Vec<(usize, Vec<usize>)>> = HashMap::new();
     for (what, with) in order {
         // (what it goes with may have gone with another one already)
         if groups.contains_key(&with) && what != with {
             if let Some(l) = groups.remove(&what) {
-                quoted_by.entry(groups[&with][0]).or_default().extend(l);
+                // (what had gone with it, too, if it has something of the new one; if not, it is a verse by itself again)
+                for (root, g) in guests.remove(&what).unwrap_or_default() {
+                    let here = &items[groups[&with][0]].0;
+                    if g.iter().any(|&m| part_in(&items[m].0, here) >= SAME || part_in(here, &items[m].0) >= SAME) {
+                        guests.entry(with).or_default().push((root, g));
+                    } else {
+                        groups.insert(root, g);
+                    }
+                }
+                guests.entry(with).or_default().push((what, l));
             }
         }
+    }
+    for (with, l) in guests {
+        quoted_by.entry(groups[&with][0]).or_default().extend(l.into_iter().flat_map(|g| g.1));
     }
 
     clock("the groups");
@@ -568,13 +613,17 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         };
         // (what quotes it helps to find it when it is as long: another spelling)
         let own = letters(&best);
-        let others = quotes.iter().filter(|&&m| reference.is_some() && items[m].0.len() * 4 <= own.len() * 5);
+        let others = quotes.iter().filter(|&&m| items[m].0.len() * 4 <= own.len() * 5 && (reference.is_some() || part_in(&items[m].0, &own) >= SAME));
         let keys = members.iter().chain(others).map(|&m| items[m].0.as_str()).collect::<HashSet<_>>();
         let mut keys: Vec<&str> = keys.into_iter().collect();
         keys.sort();
         let mut pl: Vec<(i64, i64)> = places.into_iter().collect();
         pl.sort();
-        pl.truncate(300);
+        if pl.len() > 300 {
+            pl.sort_by_key(|p| !of_verses.contains(&p.0));
+            pl.truncate(300);
+            pl.sort();
+        }
         // what is said beside it, in the texts that have this verse and no other with it
         let mut notes: Vec<&Note> = members.iter().chain(quotes.iter().filter(|&&m| same_verse(&items[m].0, &own))).flat_map(|&m| &items[m].1.notes).collect();
         notes.sort_by(|a, b| a.rank.cmp(&b.rank).then(a.place.cmp(&b.place)));

@@ -30,6 +30,7 @@ mod verse_brs;
 mod verse_cites;
 mod verse_index;
 mod verse_read;
+mod verse_sets;
 mod verse_tidy;
 mod verse_own;
 mod verse_works;
@@ -657,6 +658,18 @@ async fn verse_steps(state: State<'_, AppState>, id: i64, work: Option<String>) 
 #[tauri::command]
 async fn verse_works(state: State<'_, AppState>) -> CmdResult<Vec<verse_index::VerseWork>> {
     state.read(|c| verse_index::works(c).map_err(err))
+}
+
+/// The books made of verses (the Ślokāmṛtam, the Gauḍīya-gīti-guccha), with their chapters or their songs.
+#[tauri::command]
+async fn verse_sets(state: State<'_, AppState>) -> CmdResult<Vec<verse_sets::VerseSet>> {
+    state.read(|c| verse_sets::all(c).map_err(err))
+}
+
+/// One of their sections, with what the book says beside each verse.
+#[tauri::command]
+async fn verse_set_section(state: State<'_, AppState>, doc: i64, ordinal: i64) -> CmdResult<Vec<verse_sets::SetItem>> {
+    state.read(|c| verse_sets::section(c, doc, ordinal).map_err(err))
 }
 
 /// The verses of one of those works, or of a chapter of it, in order.
@@ -1542,7 +1555,7 @@ async fn audio_durations(state: State<'_, AppState>, id: i64) -> CmdResult<std::
             })
             .map(|x| x.rel)
             .collect();
-        Ok(duration::durations(&db, &f, &rels))
+        Ok(duration::durations(&db, id, &f, &rels))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -2119,6 +2132,8 @@ fn main() {
             verse_own_set,
             verse_comment,
             verse_works,
+            verse_sets,
+            verse_set_section,
             work_verses,
             library_open,
             library_attachments,

@@ -287,3 +287,242 @@
   background: color-mix(in srgb, var(--accent) 13%, transparent);
   box-shadow: inset 3px 0 0 var(--accent);
 }
+/* the books made of verses (the Ślokāmṛtam, the Gauḍīya-gīti-guccha), 26-12-2026: their chapters, the songs under the name of
+   their group, and the sheet with the topics of the book between its verses */
+.verse-work .pick .vs-n {
+  margin: 0 2px 0 0;
+}
+.verse-chapters > section {
+  display: contents;
+}
+.verse-chapters h2 {
+  grid-column: 1 / -1;
+  margin: 20px 8px 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.verse-chapters small {
+  display: block;
+  white-space: pre-line;
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.verse-chapters .vs-first {
+  font-family: var(--font-text);
+  font-style: italic;
+  color: var(--text-2);
+}
+/* all the songs by the alphabet: the box and the letters stay in sight */
+.vs-find {
+  position: sticky;
+  top: calc(-1 * var(--page-top));
+  z-index: 3;
+  margin: -6px 0 2px;
+  padding: 6px 0 8px;
+  background: var(--bg);
+}
+.verses-page > .vs-find {
+  max-width: 1320px;
+}
+.vs-find .person-filter {
+  position: static;
+  margin: 0;
+}
+.vs-find .person-filter:has(+ .rec-letters) {
+  border-radius: 9px 9px 0 0;
+}
+.vs-find .rec-letters {
+  box-shadow: none;
+}
+.vs-find + .verse-chapters h2 {
+  margin-top: 14px;
+}
+.verse-chapters.songs > button,
+.verse-chapters.songs > section > button,
+.vs-song > button {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+/* a song that can be listened to: its row, and the button that plays it (or asks who sings it) */
+.vs-song {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.vs-song > button {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+.song-play {
+  position: relative;
+  flex: none;
+}
+.song-play > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 46px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.song-play > button:hover,
+.song-play > button[aria-expanded="true"] {
+  border-color: var(--border-strong);
+  background: var(--hover);
+  color: var(--text);
+}
+.song-play > button.on,
+.song-sounds .pick.on {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.song-play > button small {
+  margin: 0;
+  font-size: 12px;
+  color: inherit;
+}
+.song-play .au-list-menu {
+  width: 300px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+.song-play button.au-list-menu-row {
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+}
+.song-play button.au-list-menu-row:hover {
+  background: var(--hover);
+}
+.song-play button.au-list-menu-row.on {
+  color: var(--accent-text);
+}
+/* who sings it, in its sheet */
+.song-sounds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px 1.2em;
+  font-family: var(--font-ui, inherit);
+  font-size: 14px;
+}
+.song-sounds .pick small {
+  color: var(--muted);
+}
+.song-sounds .pick.on svg {
+  color: inherit;
+}
+.song-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.song-pick:hover {
+  background: var(--hover);
+}
+.song-pick.on .icon-btn {
+  color: var(--accent-text);
+}
+.song-pick label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.song-pick label > span {
+  flex: 1;
+  min-width: 0;
+}
+.song-pick small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.song-pick em {
+  font-size: 12px;
+  font-style: normal;
+  color: var(--muted);
+}
+.song-picker .person-filter {
+  position: sticky;
+  margin: 14px 0 6px;
+}
+.verse-chapters.songs b {
+  display: none;
+}
+.verse-set > h2 {
+  margin: 0;
+  padding: 1.5em 12px 0.6em;
+  border-top: 1px solid var(--border);
+  font-size: 1em;
+  text-align: center;
+}
+.verse-set > h2 + h2 {
+  padding-top: 0;
+  border-top: 0;
+}
+.verse-set > h2 + .vl-verse {
+  border-top: 0;
+  padding-top: 0.3em;
+}
+.verse-set > h2 p {
+  margin: 0;
+}
+.verse-set > header p {
+  white-space: pre-line;
+}
+.vl-verse.whole {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vs-ref {
+  margin: 0 0 0.2em;
+  font-size: 0.9em;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+.verse-set .vl-lines + .vl-lines {
+  margin-top: 0.7em;
+}
+.vs-words :is(p, div) {
+  margin: 0.5em 0 0;
+  font-size: 0.88em;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.vs-note {
+  padding: 0.6em 12px;
+}
+.vs-note p {
+  margin: 0 0 0.5em;
+  font-size: 0.92em;
+}
+.verse-steps.named {
+  max-width: 900px;
+  gap: 12px;
+}
+.verse-steps.named .btn {
+  min-width: 0;
+}
+.verse-steps.named span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

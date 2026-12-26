@@ -317,7 +317,9 @@
 .verses-page > .verse-chapters {
   max-width: 1320px;
 }
-.verse-chapters button {
+.verse-chapters > button,
+.verse-chapters > section > button,
+.vs-song > button {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: baseline;
@@ -332,7 +334,9 @@
   text-align: left;
   cursor: pointer;
 }
-.verse-chapters button:hover {
+.verse-chapters > button:hover,
+.verse-chapters > section > button:hover,
+.vs-song:hover {
   background: var(--hover);
 }
 .verse-chapters b {

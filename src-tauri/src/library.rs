@@ -241,6 +241,14 @@ pub fn scan(folder: &str) -> Res<Vec<Entry>> {
             x.dir = x.dir.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
         }
     }
+    // a RealMedia video (.rm: the window cannot play it) already turned into an MP4 next to it, that may have its title
+    // («ac 20_P03.rm», «ac 20_P03 · Silent footage, 1967–1971.mp4»): only the MP4
+    let mp4: Vec<(String, String)> = out.iter().filter_map(|x| Some((x.dir.clone(), x.name.to_lowercase().strip_suffix(".mp4")?.to_string()))).collect();
+    out.retain(|x| {
+        let name = x.name.to_lowercase();
+        let Some(stem) = name.strip_suffix(".rm") else { return true };
+        !mp4.iter().any(|(d, n)| *d == x.dir && n.strip_prefix(stem).is_some_and(|rest| rest.is_empty() || rest.starts_with(" · ")))
+    });
     // subtitles go with their video
     let subs: Vec<(String, String)> = out
         .iter()
@@ -772,6 +780,20 @@ mod tests {
         let list = scan(&f).unwrap();
         assert!(list.iter().all(|x| !x.rel.contains("_resources")));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_video_turned_into_mp4() {
+        let dir = std::env::temp_dir().join(format!("lib-rm-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("AC 20")).unwrap();
+        for f in ["AC 20/ac 20_P03.rm", "AC 20/AC 20_P03 · Silent footage.mp4", "AC 20/ac 20_P04.rm", "AC 20/ac 20_P04.mp4", "AC 20/ac 20_P05.rm", "AC 20/ac 20_P055.mp4", "ac 20_P03.rm"] {
+            std::fs::write(dir.join(f), b"x").unwrap();
+        }
+        let mut names: Vec<String> = scan(&dir.to_string_lossy()).unwrap().into_iter().map(|e| e.rel).collect();
+        names.sort();
+        // (the one of another folder, and the one that has none, are still there)
+        assert_eq!(names, ["AC 20/AC 20_P03 · Silent footage.mp4", "AC 20/ac 20_P04.mp4", "AC 20/ac 20_P05.rm", "AC 20/ac 20_P055.mp4", "ac 20_P03.rm"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

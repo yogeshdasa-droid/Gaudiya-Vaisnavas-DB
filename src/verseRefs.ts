@@ -4,6 +4,7 @@
 // works without chapters were ever found).
 import titles from "./data/verse-chapters.json";
 import { foldName } from "./fold";
+import type { SetAt } from "./verseSets";
 
 export type WorkId = "SB" | "BG" | "CC" | "BRS" | "HBV" | "PBC" | "ISO" | "NOI" | "SIKS" | "MS" | "PADY" | "VIL";
 
@@ -103,9 +104,9 @@ export function keyOf(v: { id: number; called: string | null; doc_id: number | n
 }
 /** the works that are whole in the books of verses (WHOLE_WORKS in verse_index.rs) */
 export const isWholeWork = (work: WorkId) => ["SB", "BG", "CC", "NOI", "ISO", "SIKS"].includes(work);
-export type VersesAt = ShelfAt | { one: VerseKey } | { of: string; chapter?: string };
+export type VersesAt = ShelfAt | { one: VerseKey } | { of: string; chapter?: string } | SetAt;
 export const sameVerses = (a?: VersesAt, b?: VersesAt): boolean => {
-  const key = (x?: VersesAt) => (!x ? "" : "one" in x ? JSON.stringify(x.one) : "of" in x ? `${x.of}|${x.chapter ?? ""}` : `${x.work}|${x.part}|${x.chapter ?? ""}`);
+  const key = (x?: VersesAt) => (!x ? "" : "one" in x ? JSON.stringify(x.one) : "of" in x ? `${x.of}|${x.chapter ?? ""}` : "set" in x ? JSON.stringify([x.set, x.part, x.section, x.az]) : `${x.work}|${x.part}|${x.chapter ?? ""}`);
   return key(a) === key(b);
 };
 export interface ShelfVerse extends VersePlaceOf {

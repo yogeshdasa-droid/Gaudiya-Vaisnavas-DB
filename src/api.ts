@@ -720,6 +720,9 @@ export const api = {
   /** the works that are not among the books of verses, and are known from the texts (the Caitanya-bhāgavata…) */
   verseWorks: () => invoke<VerseWork[]>("verse_works"),
   workVerses: (work: string, chapter?: string) => invoke<VerseHit[]>("work_verses", { work, chapter }),
+  /** the books made of verses: the Ślokāmṛtam by its chapters, the Gauḍīya-gīti-guccha by its songs */
+  verseSets: () => invoke<VerseSet[]>("verse_sets"),
+  verseSetSection: (doc: number, ordinal: number) => invoke<SetItem[]>("verse_set_section", { doc, ordinal }),
   /** the verse of the day: one of those in the texts of that record or, if there is none, one of the most quoted */
   verseOfDay: (person: number | null, day: number) => invoke<{ verse: VerseHit; theirs: boolean } | null>("verse_of_day", { person, day }),
   audioDurations: (id: number) => invoke<Record<string, number>>("audio_durations", { id }),
@@ -951,6 +954,8 @@ export type AudioMark = { t: number; note?: string };
 export const AUDIOS_LIB = 0;
 /** «Vídeos» (21-11-2026): its folder is the library number -1 (not a record: they are all > 0). */
 export const VIDEOS_LIB = -1;
+/** the recordings of the songs (26-12-2026): their folder, with one for each singer, is the library number -2 */
+export const SONGS_LIB = -2;
 
 /** A file of a record's library (a folder on the PC linked to it). */
 export interface LibEntry {
@@ -1037,6 +1042,47 @@ export interface VerseWork {
   /** its chapters with how many verses each has; none: it is read in one go */
   chapters: [string, number][];
 }
+/** a book made of verses (verse_sets.rs), as its headings say */
+export interface VerseSet {
+  doc: number;
+  title: string;
+  /** each section is a song, with its author */
+  songs: boolean;
+  verses: number;
+  parts: SetPart[];
+}
+export interface SetPart {
+  /** «Chapter 5 – Nityānanda, Advaita…», «Śrī Gaurāṅga» */
+  name: string;
+  verses: number;
+  sections: SetSection[];
+}
+export interface SetSection {
+  ordinal: number;
+  /** what several of them have in common («Prayers for Mercy»), or "" */
+  group: string;
+  /** "" in a chapter that is not divided */
+  name: string;
+  author: string;
+  /** how a song begins; "" in the books that are not of songs */
+  first: string;
+  verses: number;
+}
+export type SetItem =
+  | { kind: "title"; text: string }
+  | { kind: "note"; text: string }
+  | {
+      kind: "verse";
+      /** its reference, or its number in the song */
+      label: string;
+      lines: string;
+      /** its other references */
+      refs: string | null;
+      synonyms: string | null;
+      translation: string | null;
+      /** in the index of verses (null: it is not there) */
+      id: number | null;
+    };
 /** a verse, once: from the book it comes from, with its translation and every text that quotes it (verse_index.rs) */
 export interface VerseHit {
   /** in the index of verses (0 = it is not there) */

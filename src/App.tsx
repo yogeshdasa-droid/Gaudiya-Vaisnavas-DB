@@ -1672,7 +1672,7 @@ export default function App() {
         </ViewGuard>
       </main>
 
-      <AudiosBar t={t} onOpen={(rel, video) => setMain({ kind: video ? "videos" : "audios", focus: { rel, n: Date.now() } })} />
+      <AudiosBar t={t} onOpen={(tr) => setMain(tr.song ? { kind: "verses", at: tr.song } : { kind: tr.video ? "videos" : "audios", focus: { rel: tr.rel, n: Date.now() } })} />
       {player && (
         <AudioBar
           t={t}

@@ -3,9 +3,10 @@ import { ChevronLeft, ChevronRight, Quote, Search } from "lucide-react";
 import type { Term } from "../fold";
 import { PageHead } from "./PageHead";
 import { VerseList } from "./VerseList";
+import { SetRow, useVerseSets, VerseSets } from "./VerseSets";
 import { VersePage } from "./VersePage";
 import { buildIndex, inTheirs, useShelf, VERSES_DIR, verseCards } from "./useVerses";
-import { api, DocListItem, VerseHit, VerseWork } from "../api";
+import { api, DocListItem, VerseHit, VerseSet, VerseWork } from "../api";
 import { T } from "../i18n";
 import { byName, chapterName, chapterOf, indexName, isPlay, PRAYER_BOOKS, prayerName, Shelf, ShelfAt, ShelfChapter, ShelfPart, shortRef, titleOf, VerseKey, VersesAt, workName, workOf } from "../verseRefs";
 
@@ -60,13 +61,14 @@ export function Verses({ t, lang, docs, at, fontSize, onAt, onOpenDoc, onFind, o
   }, []);
   const onVerse = (one: VerseKey) => onAt({ one });
   const box = useRef<HTMLDivElement>(null);
-  const page = !at ? "" : "one" in at ? JSON.stringify(at.one) : "of" in at ? `${at.of}|${at.chapter ?? ""}` : `${at.work}|${at.part}|${at.chapter ?? ""}`;
+  const page = !at ? "" : "one" in at ? JSON.stringify(at.one) : "of" in at ? `${at.of}|${at.chapter ?? ""}` : "set" in at ? JSON.stringify(at) : `${at.work}|${at.part}|${at.chapter ?? ""}`;
   useEffect(() => {
     // (in braces: what a scroll gives back is not for React, which would take it for something to call on leaving)
     box.current?.scrollTo({ top: 0 });
   }, [page]);
 
   const books = docs.filter((d) => d.dir.split("/")[0] === VERSES_DIR);
+  const sets = useVerseSets(docs);
   const here = at && "work" in at ? at : undefined;
   const part = here && shelf?.part(here.work, here.part);
   /** the way to a verse: by its chapter in the books of verses, or by its work */
@@ -88,10 +90,12 @@ export function Verses({ t, lang, docs, at, fontSize, onAt, onOpenDoc, onFind, o
         <VersePage t={t} lang={lang} docs={docs} at={at.one} shelf={shelf} fontSize={fontSize} crumbs={wayTo} onAt={onAt} onVerse={onVerse} onOpenDoc={onOpenDoc} onCopy={onCopy} />
       ) : at && "of" in at ? (
         <OtherWork key={page} t={t} lang={lang} at={at} fontSize={fontSize} onAt={onAt} onVerse={onVerse} />
+      ) : at && "set" in at ? (
+        sets && <VerseSets t={t} sets={sets} at={at} fontSize={fontSize} onAt={onAt} onVerse={onVerse} onOpenDoc={onOpenDoc} />
       ) : !shelf || !here || !part ? (
         <>
           <PageHead t={t} icon={Quote} title={t.verses} sub={shelf ? t.versesCount((indexN || shelf.total).toLocaleString(lang)) : undefined} help={[t.versesHelp, t.versesHelp2]} actions={<FindButton t={t} onFind={onFind} />} />
-          {shelf && <Landing t={t} shelf={shelf} loose={books.filter((b) => shelf.loose.has(b.id))} ready={indexN ?? 0} onAt={onAt} onOpenDoc={onOpenDoc} />}
+          {shelf && <Landing t={t} shelf={shelf} sets={sets ?? []} loose={books.filter((b) => shelf.loose.has(b.id))} ready={indexN ?? 0} onAt={onAt} onOpenDoc={onOpenDoc} />}
         </>
       ) : here.chapter === undefined && !isWhole(part) ? (
         <Chapters t={t} at={here} part={part} onAt={onAt} />
@@ -122,7 +126,7 @@ const FindButton = ({ t, onFind }: { t: T; onFind: () => void }) => (
 );
 
 /** the first page: the works, and what opens each one */
-function Landing({ t, shelf, loose, ready, onAt, onOpenDoc }: { t: T; shelf: Shelf; loose: DocListItem[]; /** how many verses the index has (another number, and its works are read again) */ ready: number; onAt: (at: VersesAt) => void; onOpenDoc: (docId: number) => void }) {
+function Landing({ t, shelf, sets, loose, ready, onAt, onOpenDoc }: { t: T; shelf: Shelf; /** the books made of verses */ sets: VerseSet[]; loose: DocListItem[]; /** how many verses the index has (another number, and its works are read again) */ ready: number; onAt: (at: VersesAt) => void; onOpenDoc: (docId: number) => void }) {
   const [others, setOthers] = useState<VerseWork[]>([]);
   useEffect(() => {
     let alive = true;
@@ -201,6 +205,9 @@ function Landing({ t, shelf, loose, ready, onAt, onOpenDoc }: { t: T; shelf: She
           </span>
         </div>
       )}
+      {sets.map((s) => (
+        <SetRow key={s.doc} t={t} set={s} onAt={onAt} />
+      ))}
       {prayers.map((b) => (
         <div key={b.name} className="verse-work">
           <strong>

@@ -5,8 +5,9 @@
 
 use crate::verse_cites::{self, Cite};
 use crate::verse_index::{is_iast, letters};
+use crate::verse_sets::{self, Said};
 use regex::Regex;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 const ENGLISH: &str = "the of and to in a is that for it as with was his her he she they them this are by on be at or from not have had has but which who whom what when where there their its we you your one all were been so if then than also can will would may shall should do does did no yes my me him us i an any these those into upon unto only more most such very because through about over again said say says like how why while without within between each other another both many much some own same too just now here out up down off after before however therefore thus even still must let make made take taken give given see seen know known come came go went gone get got called named lord sri srila chapter verse text purport translation";
 /// Words without signs that end or begin many verses (when there are no books of verses to learn them from).
@@ -43,6 +44,8 @@ pub struct Found {
     pub start: usize,
     pub end: usize,
     pub cite: Option<Cite>,
+    /// the other references that the book gives it
+    pub more: Vec<Cite>,
     pub synonyms: Option<String>,
     pub translation: Option<String>,
     /// what the book goes on saying, up to the next verse
@@ -398,7 +401,13 @@ impl Reader {
     }
 
     /// The verses of a text, in order.
+    #[cfg(test)]
     pub fn read(&self, text: &str) -> Vec<Found> {
+        self.read_of(text, None)
+    }
+
+    /// The same, of a section that is a work by itself («Dāmodarāṣṭaka»): the number of each stanza is its number in it.
+    pub fn read_of(&self, text: &str, work: Option<&str>) -> Vec<Found> {
         let mut out: Vec<Found> = vec![];
         if !text.chars().any(is_iast_small) {
             return out;
@@ -406,9 +415,16 @@ impl Reader {
         let t = self.tokens(text);
         let mut at: Vec<(usize, usize, String)> = self.runs(&t).into_iter().filter_map(|r| self.trim(&t, r)).map(|(a, b, v)| (t[a].s, t[b - 1].e, v)).collect();
         // those written as a block («::: verse … :::») are verses whatever they look like
+        // (and in the books that give its name to what goes with each one, it is that and nothing else)
+        let named = verse_sets::is_named(text);
+        let mut said: HashMap<usize, Said> = HashMap::new();
         for m in self.block.captures_iter(text) {
             let (s, e) = (m.get(0).unwrap().start(), m.get(0).unwrap().end());
-            at.retain(|(a, _, _)| *a < s || *a >= e);
+            let own = if named { verse_sets::said(&text[e..]) } else { Said::default() };
+            at.retain(|(a, _, _)| *a < s || *a >= e + own.len);
+            if named {
+                said.insert(s, own);
+            }
             // (some have prose in them)
             let words: Vec<&str> = m[2].split_whitespace().collect();
             if words.iter().filter(|w| self.english.contains(w.to_lowercase().as_str())).count() * 6 > words.len() {
@@ -422,6 +438,27 @@ impl Reader {
         at.sort_by_key(|x| x.0);
         for (i, (start, end, verse)) in at.iter().enumerate() {
             let stop = at.get(i + 1).map_or(text.len(), |x| x.0).max(*end);
+            if let Some(own) = said.get(start) {
+                // (its reference is the one it is known by; the others are those of the books that quote it)
+                let label = self.block.captures(&text[*start..*end]).map(|m| m.get(1).unwrap().as_str().to_string()).unwrap_or_default();
+                let mut cites: Vec<Cite> = vec![];
+                if let Some(w) = work.filter(|_| !label.is_empty() && label.bytes().all(|b| b.is_ascii_digit())) {
+                    cites.push(Cite { work: w.to_string(), nums: label.clone() });
+                }
+                for c in std::iter::once(label.as_str()).chain(own.refs.unwrap_or_default().split(" · ")).filter_map(verse_cites::read) {
+                    if !cites.contains(&c) {
+                        cites.push(c);
+                    }
+                }
+                let clean = |s: Option<&str>| s.map(|s| squeeze(&unmarked(s)));
+                let mut cites = cites.into_iter();
+                // what it goes on saying, up to the next topic
+                let from = (*end + own.len).min(stop);
+                let to = text[from..stop].find("\n#").map_or(stop, |i| from + i);
+                let comment = (own.translation.is_some() && text[from..to].trim().chars().count() >= 300).then_some((from, to));
+                out.push(Found { verse: verse.clone(), start: *start, end: *end, cite: cites.next(), more: cites.collect(), synonyms: clean(own.synonyms), translation: clean(own.translation), comment });
+                continue;
+            }
             let mut pos = *end;
             let (cite, used) = self.cite_after(&text[pos..stop]);
             pos += used;
@@ -434,7 +471,7 @@ impl Reader {
             let (translation, used) = if mantra { self.what_for(&text[*end..stop]) } else { self.meaning(&text[pos..stop], verse.chars().count()) };
             let from = pos + used;
             let comment = (translation.is_some() && !mantra && text[from..stop].trim().chars().count() >= 300).then_some((from, stop));
-            out.push(Found { verse: verse.clone(), start: *start, end: *end, cite, synonyms, translation, comment });
+            out.push(Found { verse: verse.clone(), start: *start, end: *end, cite, more: vec![], synonyms, translation, comment });
         }
         out
     }
@@ -669,6 +706,18 @@ mod tests {
     }
 
     /// As it is in the Ślokāmṛtam: reference, word for word and translation, all in one paragraph.
+    /// The books made of verses give its name to what goes with each one: nothing else is taken.
+    #[test]
+    fn a_verse_with_everything_named() {
+        let text = "### Śrī Nityānanda Prabhu (1)\n\n::: verse BRS 1.2.101\nśruti-smṛti-purāṇādi-\npañcarātra-vidhiṁ vinā\n:::\n\n<small>Brahma-yāmala 4 · SGG p. 9</small>\n\n*Synonyms.* śruti — the Vedas; smṛti — the corollaries; vinā — without.\n\n**Translation.** Devotion that is not as the *Vedas* say is only a disturbance.\n\n### Śrī Nityānanda Prabhu (2)\n\n::: verse 2\nnityānanda namas tubhyaṁ premānanda-pradāyine\n:::\n\nWhat the book says of both, and it is no translation of this one.";
+        let l = reader().read(text);
+        assert_eq!(l.len(), 2, "{l:#?}");
+        assert_eq!((l[0].cite.as_ref().unwrap().shown(), l[0].more.iter().map(Cite::shown).collect::<Vec<_>>()), ("BRS 1.2.101".to_string(), vec!["Brahma-yāmala 4".to_string()]));
+        assert_eq!(l[0].synonyms.as_deref(), Some("śruti — the Vedas; smṛti — the corollaries; vinā — without."));
+        assert_eq!(l[0].translation.as_deref(), Some("Devotion that is not as the Vedas say is only a disturbance."));
+        assert_eq!((&l[1].cite, &l[1].translation), (&None, &None));
+    }
+
     #[test]
     fn a_verse_with_all_its_parts() {
         let v = one("GAURA-TATTVA O my merciful Lord\n\nvande śrī-kṛṣṇa-caitanyaṁ kṛṣṇa-bhāvāmṛtaṁ hi yaḥ āsvādyāsvādayan bhaktān prema-dīkṣām aśikṣayat CC Antya 16.1 vande--I offer my respectful obeisances; śrī-kṛṣṇa-caitanyam--unto Lord Śrī Caitanya Mahāprabhu; kṛṣṇa-bhāva-amṛtam--the nectar of ecstatic love of Kṛṣṇa; aśikṣayat--instructed.\n\nLet me offer my respectful obeisances unto Śrī Caitanya Mahāprabhu, who personally tasted the nectar of ecstatic love for Kṛṣṇa.\n\nŚRĪ ŚLOKĀMṚTAM - SAMBANDHA");

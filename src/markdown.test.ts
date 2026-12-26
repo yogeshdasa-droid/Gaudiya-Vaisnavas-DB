@@ -12,3 +12,11 @@ describe("the bold that markdown does not see", () => {
     for (const x of ["**John:** Don't know.", "a **word** and **another**.", "***kṛta*** – created; ***hṛdi***– in", "2 ** 3 ** 4", "**One.** **Two.**"]) expect(closeBold(x)).toBe(x);
   });
 });
+
+describe("a verse", () => {
+  it("in its lines, with its reference, and each stanza apart", () => {
+    expect(renderMarkdown("::: verse 1-2\nvaraja-vipine\nyamunā-kūle\n\nvana-kusume\n:::")).toBe(
+      '<div class="verse"><span class="verse-line">varaja-vipine</span><span class="verse-line">yamunā-kūle</span><span class="verse-line next">vana-kusume</span><span class="verse-ref">1-2</span></div>\n\n',
+    );
+  });
+});

@@ -239,6 +239,9 @@
 .verse .verse-line {
   display: block;
 }
+.verse .verse-line.next {
+  margin-top: 0.8em;
+}
 .verse .verse-ref {
   display: block;
   margin-top: 0.45em;

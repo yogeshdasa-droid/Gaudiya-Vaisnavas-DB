@@ -1,17 +1,20 @@
 // node cargar-uno.mjs <puerto> <docId> <secciones.json>        (25-12-2026) Puts the new sections [{ heading, text }] of ONE book, or
 // node cargar-uno.mjs <puerto> <id,id,…> <carpeta>             of several (<carpeta>/<id>.json: { sections }, as the workshop leaves them),
 // already in the library: put_book with the book's own source, so it stays the same book (number, folder, title, cover).
+// node cargar-uno.mjs <puerto> nuevo <secciones.json> <carpeta en la app> <título> <origen> [portada.jpg]    a book that is not in it yet
 // The app must be open with CDP on <puerto>: 9333 the test copy ($env:BIO_DB), 9336 the installed one (a backup first).
 import fs from "node:fs";
 import { inApp } from "../../taller/indice.mjs";
 
-const [port, ids, from] = process.argv.slice(2);
+const [port, ids, from, dir, title, source, cover] = process.argv.slice(2);
+const isNew = ids === "nuevo";
+if (isNew && !source) throw new Error("faltan la carpeta, el título y el origen");
 const read = (id) => {
   const r = JSON.parse(fs.readFileSync(fs.statSync(from).isDirectory() ? `${from}/${id}.json` : from, "utf8")), sections = (r.sections ?? r).map((s) => ({ heading: s.heading, text: s.text }));
   if (!sections.length || sections.some((s) => typeof s.text !== "string" || !s.text.trim())) throw new Error(`${id}: secciones vacías`);
   return sections;
 };
-const books = ids.split(",").map((id) => [Number(id), read(id)]); // (all of them are looked at before the first one goes in)
+const books = isNew ? [] : ids.split(",").map((id) => [Number(id), read(id)]); // (all of them are looked at before the first one goes in)
 const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === "page");
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((res) => (ws.onopen = res));
@@ -24,6 +27,13 @@ const call = (expr) => new Promise((res) => {
 });
 const inv = (cmd, a) => call(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(a)}).catch((e) => ({ __err: String(e) }))`);
 let bad = 0;
+if (isNew) {
+  const sections = read("nuevo");
+  const r = await inv("put_book", { collection: dir.split("/")[0], dir, title, date: null, source, sections, cover: cover ?? null });
+  console.log(Number.isInteger(r) ? `#${r} «${title}»: ${sections.length} secciones puestas` : `✗ ${JSON.stringify(r)}`);
+  if (Number.isInteger(r) && port === "9336") inApp(source);
+  process.exit(Number.isInteger(r) ? 0 : 1);
+}
 let docs; // (the app may be still starting)
 for (let i = 0; i < 40 && !Array.isArray(docs); i++) { docs = await inv("list_docs", {}); if (!Array.isArray(docs)) await new Promise((r) => setTimeout(r, 1000)); }
 if (!Array.isArray(docs)) throw new Error(`la app no contesta: ${JSON.stringify(docs)}`);
