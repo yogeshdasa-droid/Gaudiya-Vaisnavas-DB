@@ -113,9 +113,6 @@ button.logo {
 .parampara {
   overflow: hidden;
 }
-.parampara .tree-row.person .name {
-  min-width: 7em;
-}
 /* lines from each guru down to his disciples */
 .tree-lines {
   position: absolute;
@@ -178,28 +175,6 @@ button.logo {
 .tl-across {
   top: 50%;
   border-top-width: 1px;
-}
-/* Todo / Dīkṣā / Śikṣā above the Guru Paramparā of the side bar */
-.seg.side-tree-line {
-  display: flex;
-  margin: 2px 8px 6px;
-}
-.seg.side-tree-line button {
-  flex: 1;
-  padding: 3px 6px;
-  font-size: 12px;
-}
-.side-tree-fold {
-  display: flex;
-  gap: 4px;
-  margin: 0 8px 6px;
-}
-.side-tree-fold .btn {
-  flex: 1;
-  justify-content: center;
-  gap: 4px;
-  padding: 3px 6px;
-  font-size: 12px;
 }
 /* the folder of the pārṣadas / śikṣā disciples of a guru (closed at first) */
 .parampara .tree-row.tree-folder {
@@ -1219,12 +1194,6 @@ h2 .h2-action {
 }
 .tag.clickable:hover {
   text-decoration: underline;
-}
-.tag-filter {
-  padding: 2px 4px 6px;
-}
-.tag-filter select {
-  width: 100%;
 }
 .name-link.from-tree {
   border-style: dashed;

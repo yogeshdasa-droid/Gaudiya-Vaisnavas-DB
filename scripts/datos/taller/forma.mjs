@@ -30,7 +30,10 @@ const key = (s) => fold(words(s).join("")).slice(0, 9);
 const dust = (s) => s.replace(/(^|\s)[ʻʼ˚ˈ`´¨\u0300-\u036f]+(?=\s|$)/g, "$1").replace(/[˚\u02c8]/g, " ").replace(/ʻ/g, "‘").replace(/ʼ/g, "’").replace(/\s+/g, " ").trim();
 
 // exact: the letters are the ones that were typed (descifra.mjs), so nothing is put right
-export function shape(pages, has, { exact = false } = {}) {
+// chapters: [{ page, title, at? }], the ones of the contents of the book, when its titles cannot be read (capitulos.mjs): the sections are they, and
+// what looked like a title inside them is a line like any other. at: how its first line begins, if the page has the end of the one before
+// heads: the running titles of the book, that are read each time in a different way
+export function shape(pages, has, { exact = false, chapters, heads } = {}) {
   const P = pages.map((p) => ({ ...p, lines: lines(p) }));
   const body = mid(P.flatMap((p) => p.lines.filter((l) => l.text.length > 30).map((l) => l.h))) || 10;
   // what is repeated at the top and at the foot of the pages
@@ -43,6 +46,7 @@ export function shape(pages, has, { exact = false } = {}) {
     const wide = mid(p.lines.filter((l) => l.text.length > 40).map((l) => l.x1 - l.x0)) || p.size[0] * 0.7;
     const keep = p.lines.filter((l) => {
       if (l.text === OTHER) return true;
+      if (heads && edge(p, l) && l.text.length < 90 && heads.test(l.text)) return false;
       const ws = words(l.text);
       if (edge(p, l) && (!ws.length || (LABEL.test(l.text) ? 0 : seen.get(key(l.text)) ?? 0) >= Math.min(4, Math.max(2, P.length / 8)) || /^\W*(?:p\.?|page|página)?\s*[\divxlc]{1,5}\W*$/i.test(l.text))) return false;
       if (!ws.some((w) => w.length > 1) && !/\d/.test(l.text)) return false;
@@ -93,9 +97,10 @@ export function shape(pages, has, { exact = false } = {}) {
     const l = whole[i].kind === "verse" ? whole[i].text.split("\n") : [], n = l.length > 2 && /^\([^()]*\p{L}{3}[^()]*\d[^()]*\)\W*$/u.test(l.at(-1)) ? 1 : l.length > 3 && /^\([^()]*\p{L}{3}/u.test(l.at(-2)) && /^[^()]*\d[^()]*\)\W*$/.test(l.at(-1)) ? 2 : 0;
     if (n) { whole[i].text = l.slice(0, -n).join("\n"); whole.splice(i + 1, 0, { kind: "text", text: l.slice(-n).join(" "), page: whole[i].page, last: whole[i].page }); }
   }
+  if (chapters) byChapter(whole, chapters);
   // sections: by their titles; a book with nearly none, by pages, like the others of the app
   const md = (b) => (b.kind === "verse" ? `::: verse\n${b.text}\n:::` : b.kind === "title" ? `## ${b.text}` : b.kind === "label" ? `### ${b.text}` : b.text.replace(/^([#>*+-])/, "\\$1"));
-  const titles = whole.filter((b) => b.kind === "title").length, byTitle = titles >= 3 && titles >= P.length / 60 && titles <= P.length / 1.5, out = [];
+  const titles = whole.filter((b) => b.kind === "title").length, byTitle = !!chapters || (titles >= 3 && titles >= P.length / 60 && titles <= P.length / 1.5), out = [];
   for (const b of whole) {
     const s = out.at(-1), from = Math.floor((b.page - 1) / 6) * 6 + 1;
     const fresh = !s || (byTitle ? b.kind === "title" || (s.size > 20000 && b.kind !== "verse") : s.from !== from);
@@ -103,4 +108,31 @@ export function shape(pages, has, { exact = false } = {}) {
     out.at(-1).parts.push(md(b)); out.at(-1).size += b.text.length;
   }
   return { sections: out.map((s) => ({ heading: s.heading, text: s.parts.join("\n\n") })), quality: total ? good / total : 0, words: total, dropped, verses: whole.filter((b) => b.kind === "verse").length, titles };
+}
+
+/** The blocks with the chapters of the book for only titles: nothing is lost but the page that says the name of the chapter, which is its title. */
+function byChapter(whole, chapters) {
+  const start = chapters.map((c) => whole.findIndex((b) => (b.page === c.page && (!c.at || c.at.test(b.text))) || (!c.at && b.page > c.page)));
+  start.forEach((n, i) => { if (n < 0 || (i && n <= start[i - 1])) throw new Error(`no se encuentra «${chapters[i].title}» (página ${chapters[i].page})`); });
+  const marks = new Set(start.map((n) => whole[n]));
+  for (let i = whole.length - 1; i >= 0; i--) {
+    const b = whole[i], next = whole[i + 1];
+    if (b.kind !== "title" || marks.has(b)) continue;
+    // (the name of a chapter, alone in the page before it)
+    if (chapters.some((c) => c.drop?.test(b.text))) { whole.splice(i, 1); continue; }
+    b.kind = "text";
+    // the first line of a verse, that was taken for a title
+    if (next?.kind === "verse" && next.page === b.page && SIGN.test(b.text) && !words(b.text).some((w) => ENGLISH.has(w.toLowerCase()))) { next.text = b.text + "\n" + next.text; whole.splice(i, 1); }
+  }
+  for (const [i, c] of chapters.entries()) {
+    const n = whole.findIndex((b) => marks.has(b) && b.page >= c.page && !b.named), first = whole[n];
+    const name = { kind: "title", text: c.title, page: first.page, last: first.page, named: true };
+    // its own page: «CHAPTER 4», and the name in big letters
+    let gone = 0;
+    while (gone < 6 && whole[n + gone]?.page === first.page && whole[n + gone].kind !== "verse" && c.drop?.test(whole[n + gone].text)) gone++;
+    marks.delete(first);
+    whole.splice(n, gone, name);
+    if (!gone && first.kind === "title") first.kind = "text";
+    void i;
+  }
 }

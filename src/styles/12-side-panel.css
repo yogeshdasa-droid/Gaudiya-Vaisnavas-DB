@@ -62,22 +62,6 @@
 .tree-children.open {
   position: relative;
 }
-/* the colour marks of the tree as a whole rounded pill with a thin edge (the left bar looked like a «[») */
-.tree-row.mark-yellow .name,
-.tree-row.mark-green .name,
-.tree-row.mark-blue .name {
-  padding: 1px 9px;
-  border-radius: 999px;
-}
-.tree-row.mark-yellow .name {
-  box-shadow: inset 0 0 0 1px var(--mark-yellow-edge, rgba(217, 168, 69, 0.7));
-}
-.tree-row.mark-green .name {
-  box-shadow: inset 0 0 0 1px var(--mark-green-edge, rgba(74, 190, 110, 0.7));
-}
-.tree-row.mark-blue .name {
-  box-shadow: inset 0 0 0 1px var(--mark-blue-edge, rgba(80, 150, 255, 0.7));
-}
 /* the panel's section titles (Guru Paramparā, Pārṣadas…) in the petal's rose, like the bar */
 .group-head {
   color: var(--petal-line);

@@ -553,16 +553,6 @@
   color: var(--text-2);
 }
 
-/* ---- Fichas: in a narrow list the names need the room of the years */
-.parampara {
-  container-type: inline-size;
-}
-@container (max-width: 340px) {
-  .parampara .row-years {
-    display: none;
-  }
-}
-
 /* ---- Linaje with nobody chosen, and Versos with nothing looked for: something to begin with */
 .lin-start,
 .verses-help {

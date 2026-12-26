@@ -1,0 +1,284 @@
+/* ================================================================ Fichas: the list of the records (26-12-2026)
+   Whisper: «haz los cambios en Records, todos». «My paramparā» goes straight down, numbered, with the golden line through its
+   pictures; above the first name only what is used; and in each row, one thing for each fact: a dot (his mark), the years, the
+   texts with their icon, and the number of the record. The rows themselves: Sidebar.tsx and recordRows.ts. */
+:root {
+  --line-gold: #d9a441;
+  --mark-dot-green: #86b57c;
+}
+
+/* ---- on top: the search box (and the letters) stay in sight; the filters of one click below */
+.rec-head {
+  position: sticky;
+  top: -4px;
+  z-index: 3;
+  margin-bottom: 6px;
+}
+.rec-head .person-filter {
+  position: static;
+  margin: 0;
+}
+.rec-letters {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: -1px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 0 0 9px 9px;
+  background: var(--panel-solid);
+  box-shadow: 0 6px 8px -2px var(--panel-solid);
+}
+.rec-head .person-filter:has(+ .rec-letters) {
+  border-radius: 9px 9px 0 0;
+  box-shadow: none;
+}
+.rec-letters button {
+  flex: 1 0 16px;
+  max-width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.rec-letters button:hover {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.rec-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 2px 4px;
+}
+.chip-pick,
+:root[data-skin] select.chip-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  max-width: 100%;
+  height: 26px;
+  min-height: 0;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 99px;
+  background-color: transparent;
+  box-shadow: none;
+  font: inherit;
+  font-size: 12px;
+  line-height: 24px;
+  color: var(--text-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+:root[data-skin] select.chip-pick {
+  /* as wide as what is chosen, not as the longest one */
+  field-sizing: content;
+  padding: 0 4px 0 7px;
+}
+.chip-pick:hover,
+:root[data-skin] select.chip-pick:hover {
+  background-color: var(--hover);
+  color: var(--text);
+}
+.chip-pick.on,
+:root[data-skin] select.chip-pick.on {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background-color: var(--accent-soft);
+  color: var(--text);
+}
+.chip-pick.gold.on {
+  border-color: var(--line-gold);
+  background-color: transparent;
+  color: var(--accent-text);
+}
+/* what the filters leave */
+.rec-found {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* ---- the whole tree, or a line of it; my paramparā; everything open or closed */
+.rec-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 2px 6px;
+}
+:root[data-skin] .rec-tools .seg {
+  flex: 1;
+  height: 28px;
+}
+:root[data-skin] .rec-tools .seg button {
+  flex: 1;
+  padding: 0 6px;
+  font-size: 12.5px;
+}
+.rec-fold {
+  display: inline-flex;
+}
+.rec-fold .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+/* ---- the rows */
+.rec-list .tree-row {
+  /* (with the arrows, the row above is not left behind the search box) */
+  scroll-margin: 74px 0 10px;
+}
+.row-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+/* even in a very deep tree the name is not squeezed away (05-record.css: .parampara) */
+.parampara .row-name {
+  min-width: 7em;
+}
+.row-name .name {
+  flex: 0 1 auto;
+}
+/* (the red of «may be repeated», 07-fluent.css, is not for his own line nor for those he has marked in green) */
+.tree-row.repeated:is(.on-line, .my-line:not(.my-end), .mark-green) .name {
+  color: inherit;
+}
+.mark-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: var(--mark-dot-green);
+}
+.tree-row.mark-yellow .mark-dot {
+  background: #e3b53a;
+}
+.tree-row.mark-blue .mark-dot {
+  background: #6a9fe8;
+}
+.row-end {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-left: 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.row-docs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  min-width: 27px;
+}
+.tree-row.person .row-end .row-docs svg:not(.caret) {
+  width: 11px;
+  height: 11px;
+  padding: 0;
+  fill: none;
+  color: var(--muted);
+  background: none;
+  box-shadow: none;
+}
+.row-id {
+  min-width: 34px;
+  text-align: right;
+  opacity: 0.62;
+}
+.fold-count {
+  padding: 0 6px;
+  border-radius: 9px;
+  line-height: 16px;
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+/* ---- my paramparā: the line in gold, straight or inside the tree; of the names, only the last one */
+.tree-row.my-end .name {
+  color: var(--accent-text);
+}
+.tree-row.on-line .name,
+.tree-row.my-line .name {
+  font-weight: 600;
+}
+.tree-row.my-line :is(.tl-half, .tl-across) {
+  border-color: var(--line-gold);
+  opacity: 1;
+}
+.tree-row.my-line .tl-half {
+  border-left-width: 2px;
+}
+.tree-row.my-line .tl-across {
+  border-top-width: 2px;
+}
+.row-step {
+  flex: none;
+  width: 17px;
+  margin-right: 3px;
+  text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+/* (x: the middle of the pictures, that begin after 4 px, the triangle and the number — BESIDE in Sidebar.tsx) */
+.spine {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 53px;
+  width: 2px;
+  background: var(--line-gold);
+  pointer-events: none;
+}
+.spine.up {
+  bottom: calc(50% + 11px);
+}
+.spine.down {
+  top: calc(50% + 11px);
+}
+
+/* ---- a narrow panel: the names need the room */
+.rec-rows,
+.rec-tools,
+.parampara {
+  container-type: inline-size;
+}
+@container (max-width: 400px) {
+  .row-id {
+    display: none;
+  }
+}
+@container (max-width: 340px) {
+  .row-years,
+  .rec-tools .chip-pick span {
+    display: none;
+  }
+  .parampara .row-name {
+    min-width: 5em;
+  }
+  .row-end {
+    gap: 5px;
+  }
+  .row-docs {
+    min-width: 0;
+  }
+}
+.pcard-id {
+  font-weight: 400;
+  font-size: 0.85em;
+  color: var(--muted);
+}

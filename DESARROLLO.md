@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **26-12-2026** (versión **0.29.1**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **26-12-2026** (versión **0.30.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -212,6 +212,7 @@ src/                                 (React: la interfaz)
   styles.css        la lista de los estilos, en su orden (el orden manda): están en styles/, uno por zona
   components/
     Sidebar.tsx     pestañas Fichas / Tīrthas / Deidades / Charlas / Biblioteca / Marcadores
+    recordRows.ts   la lista de Fichas sin la ventana, con pruebas: qué filas tiene el árbol y dónde va cada una, nombres por letra, filtros
     PersonView.tsx  la ficha: imagen, datos, textos (uno → se muestra dentro), parecidas
     Reader.tsx      lector de un texto (barra, capítulos, pie, F11) y visor del PDF original
     reader/         ReaderText (el texto por páginas o deslizando), SectionView (una parte dibujada), SelectBar (subrayar),
@@ -349,6 +350,20 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   «Fichas con este nombre» distingue los acentos (Kṛṣṇā es Draupadī). Ver una ficha en Vaṁśa: `vamsa-records.json`.
 - Al guardar el Árbol como .svg se quitan las fotos y los «+» (`data-app`).
 
+### La lista de las fichas (26-12-2026; `Sidebar.tsx` `PersonList`, `recordRows.ts`, `styles/23-records.css`)
+- **«Mi paramparā» en línea recta**: `treeRows` recibe `straight` (del primer guru al elegido, `wayDown`) y los pone uno debajo de otro, sin
+  sangría y con su número; debajo de cada uno, primero sus otros discípulos y luego el siguiente. Nadie de la línea va dentro de una
+  carpeta de su guru. Plegar a uno pliega solo a los otros (`beside`, no `closed`): la línea siempre está entera. De entrada se ven los que
+  son pocos (`fewBeside`, hasta 5) y las ramas grandes van plegadas con su «+807». El botón ★ la quita: entonces va dentro del árbol, con
+  sus líneas en dorado. Con «Plegar hacia atrás» no hay línea recta.
+- **La línea dorada** pasa por el centro de las fotos: `BESIDE` (Sidebar.tsx) y `.spine` (23-records.css) van juntos; si cambia el ancho del
+  triángulo, del número o de la foto, cambiar los dos.
+- **Abrir el camino hasta alguien**: `openWayTo` (gurus y carpetas, también «Dīkṣā»); abrir o plegar a uno: `fold`, nunca `toggleNode` a secas.
+- **Filtros de un clic** (`Quick`): sin foto, pocos datos (`fewDetails`: como mucho una de fechas, lugar, guru y obras), siglo y etiqueta. Se
+  suman entre ellos y con lo escrito; siguen puestos si la lista se cierra al abrir una ficha, no al cerrar la app. En una lista filtrada no
+  se arrastra. «Pocos datos» lee `overview` solo cuando se pulsa.
+- La marca de doble clic es un punto (`.mark-dot`); en el Árbol dibujado sigue siendo el color de la caja.
+
 ### Un solo diseño (25-12-2026)
 - **Cabecera de una pantalla**: `<PageHead t icon title sub help actions>pestañas y filtros</PageHead>` (`components/PageHead.tsx`). Una pantalla
   nueva la usa y no inventa la suya; la explicación larga va en `help` (la «?»). Los dibujos (Linaje, Árbol, Vaṁśa) usan `.lin-head`, igual.
@@ -466,6 +481,11 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.30.0 (26-12-2026), la lista de las fichas
+- «Mi paramparā» recta y numerada, filtros de un clic, letras, número en cada fila: §5, «La lista de las fichas».
+- **Arreglado**: «mostrar en el árbol» no veía a quien estaba en una carpeta «Dīkṣā» cerrada (`openWayTo`); arrastrar en una lista filtrada por etiqueta sacaba del árbol.
+- Solo cambia la interfaz: ni el formato de los datos (12) ni el código de Rust. 153 pruebas de Rust + 11 «ignored», 184 de la interfaz.
 
 ### 0.29.1 (26-12-2026), el Lalita-mādhava entero y tu propia traducción de un verso
 - **Lalita-mādhava** (#6947): `How::Acts` en `verse_works.rs`. El libro numera todo lo que se dice («Text n»), en prosa y en verso, y vuelve a empezar en cada acto y

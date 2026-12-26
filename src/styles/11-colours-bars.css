@@ -62,11 +62,6 @@
   background: var(--infobox-bg);
   border-color: var(--lotus-line);
 }
-.tree-row.mark-green .name {
-  background: var(--mark-green-bg);
-  color: var(--mark-green-text);
-  box-shadow: inset 2px 0 0 var(--mark-green-edge);
-}
 .tree-node.mark-green rect,
 .tree-list .tree-node.mark-green rect.tree-list-row {
   fill: var(--mark-green-bg);

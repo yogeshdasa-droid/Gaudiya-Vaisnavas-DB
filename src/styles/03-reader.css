@@ -226,65 +226,6 @@
 .tree-row .row-av .no-photo svg {
   width: 70%;
 }
-/* 2: the years after the name; 3: how many are folded below (15-11-2026) */
-.tree-row .row-years {
-  flex: none;
-  margin-left: 6px;
-  font-size: 10.5px;
-  color: var(--muted);
-  opacity: 0.8;
-  font-variant-numeric: tabular-nums;
-}
-.tree-row .fold-count {
-  flex: none;
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: 9px;
-  font-size: 10.5px;
-  line-height: 16px;
-  color: var(--accent-text);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-/* 5: my paramparā in gold */
-.tree-row.my-line {
-  box-shadow: inset 3px 0 0 #d9a845;
-  background: linear-gradient(90deg, rgba(217, 168, 69, 0.16), transparent 75%);
-}
-.tree-row.my-line .name {
-  color: #e2b552;
-  font-weight: 600;
-}
-.tree-row.my-line .row-av {
-  box-shadow: 0 0 0 2px #d9a845;
-}
-.my-line-chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 4px 8px 6px;
-  font-size: 12px;
-}
-.my-line-chip .mlc-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #d9a845;
-}
-.my-line-chip .mlc-label {
-  color: var(--muted);
-  white-space: nowrap;
-  flex: none;
-}
-.my-line-chip .mlc-dot {
-  flex: none;
-}
-.my-line-chip .link-btn {
-  color: #e2b552;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* 6: where am I */
 .where-am-i {
   display: flex;
@@ -402,6 +343,7 @@
   opacity: 1;
 }
 .person-filter .side-pin.on {
+  background: none;
   color: #e0323c;
   opacity: 1;
   transform: rotate(35deg);

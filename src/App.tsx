@@ -81,7 +81,7 @@ import { buildNameIndex } from "./personLinks";
 import { toMark } from "./find";
 import type { Term } from "./fold";
 import { checkUpdate, Update } from "./update";
-import { setPref, setPrefsError } from "./prefs";
+import { prefNow, setPref, setPrefsError } from "./prefs";
 import { stored, usePersisted } from "./persisted";
 import { showsResults, useSidePanel } from "./sidePanel";
 import { enterGoes } from "./enter";
@@ -1109,11 +1109,9 @@ export default function App() {
           // «my paramparā» (15-11-2026): the line down to this one in gold in the side tree (Sidebar.tsx)
           ...(p?.tree
             ? [
-                {
-                  label: t.myLineSet,
-                  icon: Crown,
-                  onClick: () => setPref("myLine", id),
-                },
+                prefNow<number | null>("myLine", null) === id
+                  ? { label: t.myLineClear, icon: Crown, onClick: () => setPref("myLine", null) }
+                  : { label: t.myLineSet, icon: Crown, onClick: () => setPref("myLine", id) },
               ]
             : []),
           { label: t.editPerson, icon: Pencil, onClick: withPerson(id, (person) => setDialog({ kind: "person", person })) },

@@ -1,14 +1,16 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { usePref } from "../prefs";
+import { usePersisted } from "../persisted";
 import { BookMarked, ChevronRight, ChevronsDownUp, ChevronsUpDown, Flower2, MapPin, Mic, Pin, PinOff, Plus, FileText, Folder, FolderOpen, History, Library as LibIcon, Search, Star, Trash2, Upload, UserPlus, Users, X } from "lucide-react";
 import { GAUDA_AREAS, placeZone, VRAJA_AREAS, ZONES } from "../places";
-import { api, Bookmark, DocListItem, fileUrl, hueOf, isBhagavatam, isDeity, isPoet, Marks, Person, PersonListItem, Place, sortDisciples, TreeKind, TreePlace } from "../api";
+import { api, Bookmark, DocListItem, fileUrl, hueOf, isBhagavatam, isDeity, isPoet, Marks, OverviewPerson, Person, PersonListItem, Place, sortDisciples, TreeKind, TreePlace } from "../api";
 import { NoPhoto } from "./Logo";
 import { splitNotes } from "../notesLinks";
 import { foldName, foldWord } from "../fold";
 
 export { foldName };
 import { arrange, TreeLine } from "./treeBranches";
+import { byLetter, centuriesOf, fewBeside, fewDetails, FolderKind, folderKey, folderOf, letterOf, namesakeKey, namesakeLabel, TreeRow, treeRows, wayDown, Years } from "./recordRows";
 import { possibleRepeats } from "./Review";
 import { Lang, T } from "../i18n";
 
@@ -24,6 +26,16 @@ export type Reveal = { kind: "doc" | "person"; id: number; n: number };
 let revealed = 0;
 // "Other Vaiṣṇavas" starts folded each time the app opens: the Guru Paramparā is the focus
 let otherFolded = false;
+/** The filters of one click over the records. They stay when the list closes itself on opening a record (to go through
+ *  those with no photo, one by one), and are gone when the app closes. */
+interface Quick {
+  noPhoto: boolean;
+  few: boolean;
+  /** the century; -1: those with no dates */
+  century: number | null;
+}
+const NO_QUICK: Quick = { noPhoto: false, few: false, century: null };
+let quickKept = NO_QUICK;
 
 /** Scrolls the sidebar to a row and makes it blink, once it is drawn. */
 function scrollToRow(selector: string) {
@@ -35,28 +47,6 @@ function scrollToRow(selector: string) {
     void row.offsetWidth;
     row.classList.add("flash");
   }, 60);
-}
-
-/** Titles that do not tell namesakes apart ("Kṛṣṇadāsa Kavirāja" goes with the other Kṛṣṇadāsas). */
-const NAMESAKE_TITLES = new Set(
-  ["sri", "srila", "srimati", "gosvami", "goswami", "thakura", "thakur", "prabhu", "babaji", "maharaja", "pandita", "pandit", "acarya", "kaviraja", "mahasaya", "bhattacarya", "misra", "brahmacari", "adhikari", "devi", "mata", "swami", "svami"].map(foldWord),
-);
-
-/** Key that puts namesakes together: the first name without titles, with its
- *  "dāsa" ("Kṛṣṇa dāsa" = "Kṛṣṇadāsa"; all the Jagannāthas but the Jagannātha
- *  dāsas together), without "a"s. */
-function namesakeKey(name: string): string {
-  const words = foldName(name).split(" ").filter((w) => w && !NAMESAKE_TITLES.has(w));
-  if (!words.length) return foldName(name);
-  const key = /^dasa?$/.test(words[1] ?? "") ? words[0] + words[1] : words[0];
-  return key.replace(/a/g, "");
-}
-
-/** The words of `namesakeKey` as they are written: "Kṛṣṇa dāsa", "Jagannātha". */
-function namesakeLabel(name: string): string {
-  const words = name.split(/[\s,.;:()\-–—]+/).filter((w) => w && !NAMESAKE_TITLES.has(foldWord(w)));
-  if (!words.length) return name;
-  return /^dasa?$/.test(foldWord(words[1] ?? "")) ? `${words[0]} ${words[1]}` : words[0];
 }
 
 // ---------------------------------------------------------------- library tree
@@ -158,17 +148,7 @@ const Tree = memo(function Tree(p: TreeProps) {
 
 type Drop = { kind: "inside" | "before" | "after"; target: number } | { kind: "folder"; target: number; fk: FolderKind } | { kind: "root" } | { kind: "out" };
 
-/** Under each guru of the tree, the pārṣadas and the śikṣā disciples go in a
- *  folder of their own, closed at first (Whisper, 05-11-2026). Only a way of
- *  showing the list: nothing is stored but which folders are open. */
-type FolderKind = "siksa" | "associate" | "disciples" | "diksa";
-const FOLDERS: FolderKind[] = ["associate", "siksa"];
-/** A guru with more disciples than this: those without disciples of their own
- *  go in a folder «Disciples»; those with disciples stay under him (Whisper, 06-11-2026). */
-const MANY_DISCIPLES = 4;
 const LINES: TreeLine[] = ["all", "diksa", "siksa"];
-const folderOf = (k: TreeKind | undefined): FolderKind | null => (k === "associate" ? "associate" : k === "siksa" || k === "vani" ? "siksa" : null);
-const folderKey = (parent: number, fk: FolderKind) => `${parent}:${fk}`;
 
 interface Drag {
   id: number;
@@ -233,6 +213,12 @@ function PersonList({
   reveal: Reveal | null;
 }) {
   const [filter, setFilter] = useState("");
+  const [quick, setQuickState] = useState(quickKept);
+  const setQuick = (q: Quick) => setQuickState((quickKept = q));
+  const [az, setAz] = usePersisted("sideAZ", false);
+  const quickOn = quick.noPhoto || quick.few || quick.century !== null;
+  // one list, without the tree: what a filter leaves
+  const flat = !!filter || !!tag || quickOn;
   const [fieldHits, setFieldHits] = useState<number[]>([]);
   const [closedGroups, toggleGroup] = useStoredSet<string>("personGroups");
   const [closed, toggleNode, setClosed] = useStoredSet<number>("treeClosed");
@@ -306,7 +292,40 @@ function PersonList({
     let el = listRoot.current?.parentElement ?? null;
     while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
     el?.scrollTo({ top: 0 });
-  }, [filter]);
+  }, [filter, tag, quick]);
+
+  // ---- 2: the years of each one (from the same reading as the timeline), and what each record has, only if it is asked for
+  const [lifeOf, setLifeOf] = useState<Map<number, Years> | null>(null);
+  useEffect(() => {
+    let off = false;
+    api.timeline().then((l) => !off && setLifeOf(new Map(l.map((s) => [s.id, s]))), () => {});
+    return () => {
+      off = true;
+    };
+  }, [persons]);
+  const yearsOf = (id: number) => {
+    const y = lifeOf?.get(id);
+    return y && (y.born !== null || y.died !== null) ? `${y.born ?? "?"}–${y.died ?? "?"}` : "";
+  };
+  const [details, setDetails] = useState<Map<number, OverviewPerson> | null>(null);
+  useEffect(() => {
+    if (!quick.few) return;
+    let off = false;
+    api.overview().then((l) => !off && setDetails(new Map(l.map((o) => [o.id, o]))), () => {});
+    return () => {
+      off = true;
+    };
+  }, [quick.few, persons]);
+  const centuries = useMemo(() => {
+    const n = new Map<number, number>();
+    for (const p of lifeOf ? persons : []) {
+      const cs = centuriesOf(lifeOf!.get(p.id));
+      for (const c of cs.length ? cs : [-1]) n.set(c, (n.get(c) ?? 0) + 1);
+    }
+    return [...n].sort((a, b) => (a[0] < 0 ? 1 : b[0] < 0 ? -1 : a[0] - b[0]));
+  }, [persons, lifeOf]);
+  // (what a filter needs has not been read yet)
+  const waiting = (quick.few && !details) || (quick.century !== null && !lifeOf);
 
   // the records with that name first; below, those that only name it in their
   // fields or notes (else the one looked for is lost among them)
@@ -315,15 +334,25 @@ function PersonList({
     const num = /^\s*#?\s*(\d+)\s*$/.exec(filter);
     if (num) return { shown: persons.filter((p) => p.id === Number(num[1])), mentions: [] };
     const words = foldName(filter).split(" ").filter(Boolean);
-    const tagged = tag ? persons.filter((p) => tagsOf(p).includes(tag)) : persons;
-    if (!words.length) return { shown: tagged, mentions: [] };
+    const inCentury = (id: number) => {
+      const cs = centuriesOf(lifeOf?.get(id));
+      return quick.century === -1 ? !cs.length : cs.includes(quick.century!);
+    };
+    const tagged = persons.filter(
+      (p) =>
+        (!tag || tagsOf(p).includes(tag)) &&
+        (!quick.noPhoto || !p.hasPhoto) &&
+        (!quick.few || (details?.has(p.id) && fewDetails(details.get(p.id)!, p))) &&
+        (quick.century === null || inCentury(p.id)),
+    );
+    if (!words.length) return { shown: tag || quickOn ? byLetter(tagged) : tagged, mentions: [] };
     // and in each, those of the Guru Paramparā first
     const treeFirst = (ps: PersonListItem[]) => [...ps].sort((a, b) => Number(!a.tree) - Number(!b.tree));
     const named = tagged.filter((p) => words.every((w) => ` ${foldName(`${p.name} ${p.aka}`)}`.includes(` ${w}`)));
     const ids = new Set(named.map((p) => p.id));
     const extra = new Set(fieldHits);
     return { shown: treeFirst(named), mentions: treeFirst(tagged.filter((p) => extra.has(p.id) && !ids.has(p.id))) };
-  }, [filter, tag, persons, fieldHits]);
+  }, [filter, tag, quick, quickOn, persons, fieldHits, lifeOf, details]);
 
   // the Guru Paramparā: the disciples of each record, in their order
   // (in a line view each one goes under its guru of that line, as in the drawn tree)
@@ -387,23 +416,6 @@ function PersonList({
     setCard(null);
   };
   useEffect(() => () => window.clearTimeout(cardTimer.current), []);
-  // ---- 2: the years of each one, faint after the name (from the same reading as the timeline)
-  const [years, setYears] = useState<Map<number, string>>(new Map());
-  useEffect(() => {
-    let off = false;
-    api
-      .timeline()
-      .then((l) => {
-        if (off) return;
-        const m = new Map<number, string>();
-        for (const s of l) if (s.born !== null || s.died !== null) m.set(s.id, `${s.born ?? "?"}–${s.died ?? "?"}`);
-        setYears(m);
-      })
-      .catch(() => {});
-    return () => {
-      off = true;
-    };
-  }, [persons]);
   // ---- 3: how many are under a folded branch
   const under = useMemo(() => {
     const n = new Map<number, number>();
@@ -418,19 +430,13 @@ function PersonList({
     for (const id of parentOf.keys()) count(id);
     return n;
   }, [kids, parentOf]);
-  // ---- 5: «my paramparā»: the line from the first guru down to the one chosen (right-click › «Mi paramparā»),
-  // in gold and always open
-  const [myLine, setMyLine] = usePref<number | null>("myLine", null);
+  // ---- 5: «my paramparā»: the line from the first guru down to the one chosen (right-click › «Mi paramparā»), always open
+  const [myLine] = usePref<number | null>("myLine", null);
   const lineIds = useMemo(() => {
     const s = new Set<number>();
     for (let x: number | null | undefined = myLine; x != null && !s.has(x); x = parentOf.get(x)) s.add(x);
     return s;
   }, [myLine, parentOf]);
-  useEffect(() => {
-    if (myLine == null) return;
-    for (let x = parentOf.get(myLine); x != null; x = parentOf.get(x)) toggleNode(x, false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [myLine]);
   // ---- 6: «where am I»: the way from the first guru down to the open record
   const trail = useMemo(() => {
     const out: PersonListItem[] = [];
@@ -451,8 +457,9 @@ function PersonList({
   // ---- the arrows (15-11-2026): ↑ ↓ the record above / below (and open it), → unfold, ← fold or go to its guru.
   // Only after a click in the list, and never while typing.
   const keysHere = useRef(false);
-  const keyState = useRef({ activeId, kids, parentOf, closed, onPerson, toggleNode });
-  keyState.current = { activeId, kids, parentOf, closed, onPerson, toggleNode };
+  // (the ones with something to unfold: of «my paramparā» in a straight line, those with other disciples than the next one)
+  const folds = useRef(new Map<number, boolean>());
+  const keyState = useRef({ activeId, parentOf, onPerson, fold: (_id: number, _open: boolean) => {} });
   useEffect(() => {
     const down = (e: MouseEvent) => {
       keysHere.current = !!listRoot.current?.closest(".side-scroll")?.contains(e.target as globalThis.Node | null);
@@ -477,9 +484,9 @@ function PersonList({
       const id = s.activeId;
       if (id == null) return;
       if (e.key === "ArrowRight") {
-        if (s.kids.has(id)) s.toggleNode(id, false);
+        if (folds.current.has(id)) s.fold(id, true);
       } else if (e.key === "ArrowLeft") {
-        if (s.kids.has(id) && !s.closed.has(id)) s.toggleNode(id, true);
+        if (folds.current.get(id)) s.fold(id, false);
         else {
           const up = s.parentOf.get(id);
           if (up != null) s.onPerson(up);
@@ -510,67 +517,59 @@ function PersonList({
       .sort((a, b) => foldName(a.label).localeCompare(foldName(b.label)));
   }, [others]);
 
-  const rows = useMemo(() => {
-    // guides: for each guru above, whether more of his disciples come below (a line goes on down)
-    type Row =
-      | { type: "person"; p: PersonListItem; depth: number; hasKids: boolean; guides: boolean[]; last: boolean }
-      | { type: "folder"; parent: number; fk: FolderKind; n: number; depth: number; guides: boolean[]; last: boolean; open: boolean }
-      | { type: "skip"; n: number; names: string; depth: number };
-    const out: Row[] = [];
-    const person = (p: PersonListItem, depth: number, guides: boolean[], last: boolean) => {
-      const hasKids = (kids.get(p.id)?.length ?? 0) > 0;
-      out.push({ type: "person", p, depth, hasKids, guides, last });
-      if (hasKids && !closed.has(p.id)) walk(p.id, depth + 1, depth ? [...guides, !last] : guides);
-    };
-    const walk = (parent: number | null, depth: number, guides: boolean[]) => {
-      const list = kids.get(parent) ?? [];
-      // the first level has no guru: no folders there; and one with disciples of his own
-      // stays in sight (Mahāprabhu is Kṛṣṇa's śikṣā disciple: the whole tree would be hidden)
-      // (only in the whole tree: a line view is already one kind)
-      const fold = (p: PersonListItem) => (line !== "all" || parent === null || kids.has(p.id) ? null : folderOf(kindOf.get(p.id) ?? undefined));
-      let main = list.filter((p) => !fold(p));
-      const folders: (readonly [FolderKind, PersonListItem[]])[] = FOLDERS.map((fk) => [fk, list.filter((p) => fold(p) === fk)] as const).filter(([, ps]) => ps.length);
-      // many disciples: those without disciples in a folder of their own, the others in sight
-      if (parent !== null && main.length > MANY_DISCIPLES) {
-        const leaves = main.filter((p) => !kids.has(p.id));
-        if (leaves.length > 1) {
-          main = main.filter((p) => kids.has(p.id));
-          folders.push(["disciples", leaves]);
-        }
-        // and many dīkṣā disciples who have disciples of their own: in a folder «Dīkṣā»
-        // (Bhaktisiddhānta Sarasvatī: Prabhupāda, Keśava, Bon…; Whisper, 07-11-2026)
-        const lines = main.filter((p) => kids.has(p.id) && (kindOf.get(p.id) ?? "diksa") === "diksa");
-        if (lines.length > MANY_DISCIPLES) {
-          main = main.filter((p) => !lines.includes(p));
-          folders.push(["diksa", lines]);
-        }
-      }
-      // the folders first, just under their guru (at the end it is not clear whose they are)
-      const count = main.length + folders.length;
-      folders.forEach(([fk, ps], j) => {
-        const last = j === count - 1;
-        const open = openFolders.has(folderKey(parent!, fk));
-        out.push({ type: "folder", parent: parent!, fk, n: ps.length, depth, guides, last, open });
-        const inner = depth ? [...guides, !last] : guides;
-        if (open) ps.forEach((p, i) => person(p, depth + 1, inner, i === ps.length - 1));
-      });
-      main.forEach((p, i) => person(p, depth, guides, folders.length + i === count - 1));
-    };
-    // collapsed back: the first of his line, «⋯ n more above ⋯», and he with his disciples
-    const up: number[] = [];
-    if (back !== null && parentOf.has(back)) for (let x: number | null | undefined = back; x != null; x = parentOf.get(x)) up.push(x);
-    const byId = (id: number) => persons.find((p) => p.id === id);
-    const top = up.length > 2 ? byId(up[up.length - 1]) : undefined;
-    const focus = up.length > 2 ? byId(back!) : undefined;
-    if (top && focus) {
-      out.push({ type: "person", p: top, depth: 0, hasKids: true, guides: [], last: true });
-      const hidden = up.slice(1, -1).reverse();
-      out.push({ type: "skip", n: hidden.length, names: hidden.map((id) => byId(id)?.name ?? "?").join(" → "), depth: 1 });
-      person(focus, 1, [], true);
-    } else walk(null, 0, []);
-    return out;
-  }, [kids, kindOf, closed, openFolders, line, back, parentOf, persons]);
+  // the letters of the list, to jump in it: of what the filter leaves, or of the Vaiṣṇava-maṇḍala
+  const headRef = useRef<HTMLDivElement>(null);
+  const letters = useMemo(() => (az && !filter ? [...new Set((flat ? shown : mandala.map((g) => g.people[0])).map((p) => letterOf(p.name)))] : []), [az, filter, flat, shown, mandala]);
+  const goLetter = (l: string) => {
+    if (!flat) toggleGroup("other", false);
+    window.setTimeout(() => {
+      const box = listRoot.current?.closest(".side-scroll"), el = listRoot.current?.querySelector(`[data-letter="${CSS.escape(l)}"]`), head = headRef.current;
+      if (box && el && head) box.scrollTop += el.getBoundingClientRect().top - head.getBoundingClientRect().bottom;
+    }, 40);
+  };
+
+  // ---- 5: «my paramparā» as a straight line (26-12-2026): one under another, with their number, and the other disciples
+  // under each of them; without it, the line goes inside the tree as any other, its names in gold
+  const [straightOn, setStraightOn] = usePersisted("sideStraight", true);
+  const straight = useMemo(() => (straightOn ? wayDown(parentOf, myLine) : []), [straightOn, parentOf, myLine]);
+  // (whose other disciples are seen beside the line: the few, until one is opened or folded)
+  const [besideKept, setBeside] = usePersisted<number[] | null>("sideBeside", null);
+  const beside = useMemo(() => (besideKept ? new Set(besideKept) : fewBeside(straight, under)), [besideKept, straight, under]);
+  const rows = useMemo(
+    () => treeRows({ kids, parentOf, kindOf, under, closed, openFolders, line, back, straight, beside }),
+    [kids, parentOf, kindOf, under, closed, openFolders, line, back, straight, beside],
+  );
   const backOn = rows[1]?.type === "skip";
+  folds.current = useMemo(() => new Map(rows.flatMap((r) => (r.type === "person" && r.hasKids ? [[r.p.id, r.open] as const] : []))), [rows]);
+  /** Opens or folds what is under one, wherever he is seen: in the tree, or in the straight line. */
+  const fold = (id: number, open: boolean) => {
+    if (straight.includes(id) && id !== myLine)
+      setBeside((old) => {
+        const now = new Set(old ?? fewBeside(straight, under));
+        if (open) now.add(id);
+        else now.delete(id);
+        return [...now];
+      });
+    if (backOn || open || !straight.includes(id) || id === myLine) toggleNode(id, !open);
+  };
+  keyState.current = { activeId, parentOf, onPerson, fold };
+  // everything open from the first guru down to this one: the gurus, and the folders on the way. (Of those of the straight
+  // line only the one he hangs from: the line is always in sight.)
+  const openWayTo = (id: number, always = straight) => {
+    for (let x = id; !always.includes(x); ) {
+      const up = parentOf.get(x);
+      if (up == null) return;
+      fold(up, true);
+      const fk = folderOf(kindOf.get(x) ?? undefined);
+      if (fk) toggleFolder(folderKey(up, fk), true);
+      // (he may be in the folder «Disciples» of his guru, or in «Dīkṣā» if he has disciples of his own)
+      toggleFolder(folderKey(up, kids.has(x) ? "diksa" : "disciples"), true);
+      x = up;
+    }
+  };
+  useEffect(() => {
+    if (myLine != null && !straightOn) openWayTo(myLine);
+  }, [myLine, straightOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the menu's «collapse back» (App.tsx) comes as an event: the row is ours
   useEffect(() => {
@@ -589,7 +588,7 @@ function PersonList({
     const id = back;
     setBack(null);
     if (id === null) return;
-    for (let x = parentOf.get(id); x != null; x = parentOf.get(x)) toggleNode(x, false);
+    openWayTo(id);
     scrollToRow(`[data-ctx="person"][data-id="${id}"]`);
   };
 
@@ -597,6 +596,7 @@ function PersonList({
   const expandAll = () => {
     setBack(null);
     setClosed(new Set());
+    setBeside(straight);
     const keys = new Set<string>();
     for (const [parent, list] of kids)
       if (parent !== null) {
@@ -613,6 +613,7 @@ function PersonList({
   const collapseAll = () => {
     setBack(null);
     setClosed(new Set([...kids.keys()].filter((k): k is number => k !== null)));
+    setBeside([]);
     setOpenFolders(new Set());
   };
 
@@ -626,23 +627,30 @@ function PersonList({
     const ro = new ResizeObserver(() => setTreeW(el.clientWidth));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [closedGroups, filter, tag]);
+  }, [closedGroups, flat]);
   const deepest = rows.reduce((m, r) => Math.max(m, r.depth), 0);
-  const indent = treeW && deepest ? Math.max(MIN_INDENT, Math.min(INDENT, Math.floor((treeW - NAME_ROOM) / deepest))) : INDENT;
+  // where the tree begins: with a straight line, after its numbers and pictures
+  const steps = backOn ? 0 : straight.length;
+  const base = steps ? BESIDE : 4;
+  const indent = treeW && deepest ? Math.max(MIN_INDENT, Math.min(INDENT, Math.floor((treeW - base - NAME_ROOM) / deepest))) : INDENT;
   // and if even so it does not fit, the tree slides sideways to the row clicked
   const [pan, setPan] = useState(0);
-  const shift = treeW && 4 + deepest * indent + NAME_ROOM > treeW ? pan : 0;
+  const shift = treeW && base + deepest * indent + NAME_ROOM > treeW ? pan : 0;
   const follow = (depth: number) => {
-    const start = 4 + depth * indent;
+    const start = base + depth * indent;
     setPan(Math.max(0, start + NAME_ROOM - treeW, Math.min(shift, start - 2 * indent)));
   };
 
+  const noFilters = () => {
+    setFilter("");
+    if (tag) onTag(null);
+    if (quickOn) setQuick(NO_QUICK);
+  };
   // "show in the tree": no filter, its group and its gurus open
   useEffect(() => {
     if (!reveal || reveal.kind !== "person" || reveal.n === revealed) return;
     revealed = reveal.n;
-    setFilter("");
-    if (tag) onTag(null);
+    noFilters();
     // not in this line view: the whole tree (it comes back here with the new list)
     if (line !== "all" && !parentOf.has(reveal.id) && persons.find((q) => q.id === reveal.id)?.tree) {
       revealed = -1;
@@ -650,17 +658,10 @@ function PersonList({
     }
     if (parentOf.has(reveal.id)) {
       // collapsed back and he is not under that one: the whole line again
-      if (back !== null && !isWithin(reveal.id, back)) setBack(null);
+      const under = back !== null && isWithin(reveal.id, back);
+      if (!under) setBack(null);
       toggleGroup("tree", false);
-      for (let x = parentOf.get(reveal.id); x != null; x = parentOf.get(x)) toggleNode(x, false);
-      // and the folders on the way (pārṣadas / śikṣā)
-      for (let x: number | null | undefined = reveal.id; x != null; x = parentOf.get(x)) {
-        const up = parentOf.get(x);
-        const fk = folderOf(persons.find((q) => q.id === x)?.tree?.kind);
-        if (up != null && fk) toggleFolder(folderKey(up, fk), true);
-        // (one without disciples may be in the folder «Disciples» of his guru)
-        if (up != null && !kids.has(x)) toggleFolder(folderKey(up, "disciples"), true);
-      }
+      openWayTo(reveal.id, under ? [] : straight);
     } else {
       const q = persons.find((x) => x.id === reveal.id);
       // (the records of the Bhāgavatam have their own group — the same choice as the lists above)
@@ -691,8 +692,8 @@ function PersonList({
   };
 
   const startDrag = (e: React.MouseEvent, p: PersonListItem) => {
-    // (in a line view the places are not the real ones: no dragging there)
-    if (e.button !== 0 || filter || line !== "all") return;
+    // (in a line view the places are not the real ones, and what a filter leaves has none: no dragging there)
+    if (e.button !== 0 || flat || line !== "all") return;
     const x0 = e.clientX;
     const y0 = e.clientY;
     const scroller = (e.currentTarget as HTMLElement).closest(".side-scroll");
@@ -728,7 +729,7 @@ function PersonList({
       if (d.kind === "out") return onMove(p.id, null);
       if (d.kind === "root") return onMove(p.id, { parent: null, before: null });
       if (d.kind === "inside") {
-        toggleNode(d.target, false);
+        fold(d.target, true);
         return onMove(p.id, { parent: d.target, before: null });
       }
       // into a folder: that relation (a vāṇī disciple stays vāṇī in the śikṣā one)
@@ -740,7 +741,7 @@ function PersonList({
           ? folderOf(p.tree?.kind) ? "diksa" : undefined
           : folderOf(p.tree?.kind) === fk ? undefined : fk === "associate" ? "associate" : "siksa";
       if (d.kind === "folder") {
-        toggleNode(d.target, false);
+        fold(d.target, true);
         toggleFolder(folderKey(d.target, d.fk), true);
         return onMove(p.id, { parent: d.target, before: null }, asFolder(d.fk));
       }
@@ -771,43 +772,78 @@ function PersonList({
     drag?.drop && "target" in drag.drop && drag.drop.kind !== "folder" && drag.drop.target === id ? ` drop-${drag.drop.kind}` : "";
   const folderHot = (parent: number, fk: FolderKind) => drag?.drop?.kind === "folder" && drag.drop.target === parent && drag.drop.fk === fk;
 
-  const personRow = (p: PersonListItem, inTree = false, caret?: React.ReactNode, depth = 0, lines?: React.ReactNode, folded = 0) => (
-    <div
-      data-ctx="person"
-      data-id={p.id}
-      data-drop={inTree ? "node" : "out"}
-      data-like={repeats.get(p.id)?.map((x) => x.id).join(",")}
-      data-back={inTree && back !== p.id && parentOf.get(parentOf.get(p.id) ?? -1) != null ? "1" : undefined}
-      className={`tree-row person${activeId === p.id ? " active" : ""}${drag?.id === p.id ? " dragged" : ""}${inTree ? dropClass(p.id) : ""}${marks[p.id] ? ` mark-${marks[p.id]}` : ""}${repeats.has(p.id) ? " repeated" : ""}${inTree && lineIds.has(p.id) ? " my-line" : ""}`}
-      style={inTree ? { paddingLeft: 4 + depth * indent, marginLeft: -shift } : undefined}
-      onMouseDown={(e) => startDrag(e, p)}
-      onClick={() => {
-        if (dragged.current) return;
-        if (inTree) follow(depth);
-        onPerson(p.id);
-      }}
-      onDoubleClick={() => onMark(p.id)}
-      onMouseEnter={(e) => hoverIn(e, p)}
-      onMouseLeave={hoverOut}
-      title={repeats.has(p.id) ? t.maybeRepeated(repeats.get(p.id)!.map((x) => x.name).join(", ")) : undefined}
-    >
-      {lines}
-      {caret}
-      <span className="row-av">
-        {/* only a real photo: a text's cover (a printed page) is a white blob at this size */}
-        {p.hasPhoto ? <img src={fileUrl("photo", p.id)} alt="" loading="lazy" /> : <NoPhoto name="" small />}
-      </span>
-      <span className="name">{p.name}</span>
-      {inTree && years.get(p.id) && <span className="row-years">{years.get(p.id)}</span>}
-      {folded > 0 && (
-        <span className="fold-count" title={t.foldedUnder(folded)}>
-          +{folded.toLocaleString(lang)}
+  // the lines of a row of the tree: those of its own guru, and the golden one of «my paramparā» beside it or through it
+  const linesOf = (r: Exclude<TreeRow, { type: "skip" }>, kind: string) => {
+    const step = r.type === "person" ? r.step : 0;
+    return (
+      <>
+        {r.depth > 0 && treeLines(r.guides, r.last, kind, indent, base)}
+        {r.beside && <span className="spine" />}
+        {step > 1 && <span className="spine up" />}
+        {step > 0 && step < steps && <span className="spine down" />}
+      </>
+    );
+  };
+  const personRow = (p: PersonListItem, r?: TreeRow & { type: "person" }, caret?: React.ReactNode) => {
+    const inTree = !!r, depth = r?.depth ?? 0, step = r?.step ?? 0;
+    return (
+      <div
+        data-ctx="person"
+        data-id={p.id}
+        data-drop={inTree ? "node" : "out"}
+        data-like={repeats.get(p.id)?.map((x) => x.id).join(",")}
+        data-back={inTree && back !== p.id && parentOf.get(parentOf.get(p.id) ?? -1) != null ? "1" : undefined}
+        className={`tree-row person${activeId === p.id ? " active" : ""}${drag?.id === p.id ? " dragged" : ""}${inTree ? dropClass(p.id) : ""}${marks[p.id] ? ` mark-${marks[p.id]}` : ""}${repeats.has(p.id) ? " repeated" : ""}${step ? " on-line" : inTree && lineIds.has(p.id) ? " my-line" : ""}${inTree && p.id === myLine ? " my-end" : ""}`}
+        style={inTree ? { paddingLeft: step ? 4 : base + depth * indent, marginLeft: -shift } : undefined}
+        onMouseDown={(e) => startDrag(e, p)}
+        onClick={() => {
+          if (dragged.current) return;
+          if (inTree) follow(depth);
+          onPerson(p.id);
+        }}
+        onDoubleClick={() => onMark(p.id)}
+        onMouseEnter={(e) => hoverIn(e, p)}
+        onMouseLeave={hoverOut}
+        title={repeats.has(p.id) ? t.maybeRepeated(repeats.get(p.id)!.map((x) => x.name).join(", ")) : undefined}
+      >
+        {r && linesOf(r, kindOf.get(p.id) ?? "diksa")}
+        {caret}
+        {step > 0 && (
+          <span className="row-step" title={t.myLineStep(step)}>
+            {step}
+          </span>
+        )}
+        <span className="row-av">
+          {/* only a real photo: a text's cover (a printed page) is a white blob at this size */}
+          {p.hasPhoto ? <img src={fileUrl("photo", p.id)} alt="" loading="lazy" /> : <NoPhoto name="" small />}
         </span>
-      )}
-      {/* (the relation — dīkṣā, śikṣā, pārṣada… — and the other gurus are in the card now: 15-11-2026, Whisper) */}
-      {p.docs > 1 && <span className="count">{p.docs.toLocaleString(lang)}</span>}
-    </div>
-  );
+        <span className="row-name">
+          <span className="name">{p.name}</span>
+          {marks[p.id] && <span className="mark-dot" />}
+        </span>
+        {/* (the relation — dīkṣā, śikṣā, pārṣada… — and the other gurus are in the card now: 15-11-2026, Whisper) */}
+        <span className="row-end">
+          {!!r?.folded && (
+            <span className="fold-count" title={t.foldedUnder(r.folded)}>
+              +{r.folded.toLocaleString(lang)}
+            </span>
+          )}
+          <span className="row-years">{yearsOf(p.id)}</span>
+          <span className="row-docs" title={p.docs > 1 ? t.recordTexts(p.docs) : undefined}>
+            {p.docs > 1 && (
+              <>
+                <FileText size={11} />
+                {p.docs.toLocaleString(lang)}
+              </>
+            )}
+          </span>
+          <span className="row-id" title={t.recordNumberHint}>
+            #{p.id}
+          </span>
+        </span>
+      </div>
+    );
+  };
 
   const groupHead = (key: string, label: string, n: number, drop?: "root" | "out", hint?: string, open = !closedGroups.has(key)) => (
     <div data-drop={drop} className={`group-head${drop && drag?.drop?.kind === drop ? " drop-hot" : ""}`} title={hint} onClick={() => toggleGroup(key)}>
@@ -817,77 +853,142 @@ function PersonList({
     </div>
   );
 
+  const mine = myLine != null && parentOf.has(myLine) ? persons.find((x) => x.id === myLine) : undefined;
   let letter = "";
-  return (
-    <div className="fade-in" ref={listRoot}>
-      <div className="person-filter">
-        <Search size={14} />
-        <input value={filter} placeholder={t.filterPersons} title={t.filterPersonsHint} spellCheck={false} onChange={(e) => setFilter(e.target.value)} />
-        {filter && (
-          <button className="icon-btn" onClick={() => setFilter("")}>
-            <X size={13} />
-          </button>
-        )}
-        <button className={`icon-btn side-pin${pinned ? " on" : ""}`} title={pinned ? t.sidePinnedHint : t.sidePinHint} onClick={onPin}>
-          {pinned ? <Pin size={15} fill="currentColor" /> : <PinOff size={14} />}
-        </button>
+  /** The letter above the first one of each. */
+  const letterHead = (l: string) =>
+    l !== letter && (
+      <div className="letter" data-letter={(letter = l)}>
+        {l}
       </div>
-      {allTags.length > 0 && (
-        <div className="tag-filter">
-          <select value={tag ?? ""} onChange={(e) => onTag(e.target.value || null)} title={t.tags}>
-            <option value="">
-              {t.tags}: {t.allTags}
+    );
+  return (
+    <div className="fade-in rec-list" ref={listRoot}>
+      <div className="rec-head" ref={headRef}>
+        <div className="person-filter">
+          <Search size={14} />
+          <input value={filter} placeholder={t.filterPersons} title={t.filterPersonsHint} spellCheck={false} onChange={(e) => setFilter(e.target.value)} />
+          {filter && (
+            <button className="icon-btn" onClick={() => setFilter("")}>
+              <X size={13} />
+            </button>
+          )}
+          <button className={`icon-btn side-pin${pinned ? " on" : ""}`} title={pinned ? t.sidePinnedHint : t.sidePinHint} onClick={onPin}>
+            {pinned ? <Pin size={15} fill="currentColor" /> : <PinOff size={14} />}
+          </button>
+        </div>
+        {letters.length > 1 && (
+          <div className="rec-letters">
+            {letters.map((l) => (
+              <button key={l} onClick={() => goLetter(l)}>
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {/* the filters of one click (26-12-2026); they add up, also with what is typed */}
+      <div className="rec-chips">
+        <button className={`chip-pick${quick.noPhoto ? " on" : ""}`} aria-pressed={quick.noPhoto} title={t.quickNoPhotoHint} onClick={() => setQuick({ ...quick, noPhoto: !quick.noPhoto })}>
+          {t.quickNoPhoto}
+        </button>
+        <button className={`chip-pick${quick.few ? " on" : ""}`} aria-pressed={quick.few} title={t.quickFewHint} onClick={() => setQuick({ ...quick, few: !quick.few })}>
+          {t.quickFew}
+        </button>
+        <select
+          className={`chip-pick${quick.century !== null ? " on" : ""}`}
+          value={quick.century ?? ""}
+          title={t.quickCenturyHint}
+          onChange={(e) => setQuick({ ...quick, century: e.target.value ? Number(e.target.value) : null })}
+        >
+          <option value="">{t.quickCentury}</option>
+          {centuries.map(([c, n]) => (
+            <option key={c} value={c}>
+              {c < 0 ? t.quickNoDates : c ? t.century(c) : t.quickBeforeChrist} ({n.toLocaleString(lang)})
             </option>
+          ))}
+        </select>
+        {allTags.length > 0 && (
+          <select className={`chip-pick${tag ? " on" : ""}`} value={tag ?? ""} title={t.quickTagsHint} onChange={(e) => onTag(e.target.value || null)}>
+            <option value="">{t.tags}</option>
             {allTags.map(([tg, n]) => (
               <option key={tg} value={tg}>
                 #{tg} ({n})
               </option>
             ))}
           </select>
-        </div>
-      )}
-      {filter || tag ? (
+        )}
+        <button className={`chip-pick${az ? " on" : ""}`} aria-pressed={az} title={t.quickAZHint} onClick={() => setAz(!az)}>
+          A–Z
+        </button>
+      </div>
+      {flat ? (
         <>
-          {shown.length === 0 && mentions.length === 0 && <div className="side-empty">{t.noPersons}</div>}
-          {shown.map((p) => (
-            <div key={p.id}>{personRow(p)}</div>
-          ))}
+          {waiting ? (
+            <div className="side-empty">{t.working}</div>
+          ) : shown.length === 0 && mentions.length === 0 ? (
+            <div className="side-empty">{t.noPersons}</div>
+          ) : null}
+          {(tag || quickOn) && (
+            <div className="rec-found">
+              {!waiting && <span>{t.recordsFound(shown.length + mentions.length)}</span>}
+              <button className="link-btn" onClick={noFilters}>
+                {t.clearFilters}
+              </button>
+            </div>
+          )}
+          <div className="rec-rows">
+            {shown.map((p) => (
+              <div key={p.id}>
+                {!filter && letterHead(letterOf(p.name))}
+                {personRow(p)}
+              </div>
+            ))}
+          </div>
           {mentions.length > 0 && (
             <>
               <div className="letter mentions-head" title={t.filterMentionsHint}>
                 {t.filterMentions} <span className="count">{mentions.length}</span>
               </div>
-              {mentions.map((p) => (
-                <div key={p.id}>{personRow(p)}</div>
-              ))}
+              <div className="rec-rows">
+                {mentions.map((p) => (
+                  <div key={p.id}>{personRow(p)}</div>
+                ))}
+              </div>
             </>
           )}
-
         </>
       ) : (
         <>
           {groupHead("tree", t.parampara, parentOf.size, "root", t.paramparaHint)}
           {!closedGroups.has("tree") && (
-            <div className="seg side-tree-line">
-              {LINES.map((l) => (
-                <button key={l} className={line === l ? "on" : ""} title={t.treeLineHint[l]} onClick={() => setLine(l)}>
-                  {t.sideTreeLine[l]}
+            <div className="rec-tools">
+              <div className="seg">
+                {LINES.map((l) => (
+                  <button key={l} className={line === l ? "on" : ""} title={t.treeLineHint[l]} onClick={() => setLine(l)}>
+                    {t.sideTreeLine[l]}
+                  </button>
+                ))}
+              </div>
+              {/* 5: my paramparā, chosen with the right click: in a straight line, or inside the tree */}
+              {mine && (
+                <button className={`chip-pick gold${straightOn ? " on" : ""}`} aria-pressed={straightOn} title={t.myLineHint(shortName(mine.name))} onClick={() => setStraightOn(!straightOn)}>
+                  <Star size={12} fill={straightOn ? "currentColor" : "none"} />
+                  <span>{t.myLine}</span>
                 </button>
-              ))}
+              )}
+              <span className="rec-fold">
+                <button className="icon-btn" title={`${t.expandAll}. ${t.expandAllHint}`} aria-label={t.expandAll} onClick={expandAll}>
+                  <ChevronsUpDown size={15} />
+                </button>
+                <button className="icon-btn" title={`${t.collapseAll}. ${t.collapseAllHint}`} aria-label={t.collapseAll} onClick={collapseAll}>
+                  <ChevronsDownUp size={15} />
+                </button>
+              </span>
             </div>
           )}
-          {!closedGroups.has("tree") && (
-            <div className="side-tree-fold">
-              <button className="btn ghost small" title={t.expandAllHint} onClick={expandAll}>
-                <ChevronsUpDown size={13} /> {t.expandAll}
-              </button>
-              <button className="btn ghost small" title={t.collapseAllHint} onClick={collapseAll}>
-                <ChevronsDownUp size={13} /> {t.collapseAll}
-              </button>
-            </div>
-          )}
-          {/* 6: where am I — the way down to the open record */}
-          {!closedGroups.has("tree") && trail.length > 1 && (
+          {/* 6: where am I — the way down to the open record (one of the straight line is seen in it) */}
+          {!closedGroups.has("tree") && trail.length > 1 && !(steps && straight.includes(activeId!)) && (
             <div className="where-am-i" title={t.whereAmIHint}>
               {(trail.length > 5 ? [trail[0], null, ...trail.slice(-3)] : trail).map((x, i) => (
                 <span key={x ? x.id : `gap${i}`} className="wai-step">
@@ -903,28 +1004,12 @@ function PersonList({
               ))}
             </div>
           )}
-          {/* 5: my paramparā, chosen with the right click */}
-          {!closedGroups.has("tree") && myLine != null && persons.some((x) => x.id === myLine) && (
-            <div className="my-line-chip" title={t.myLineHint}>
-              <span className="mlc-dot" />
-              <span className="mlc-label">{t.myLine}:</span>
-              <button className="link-btn" onClick={() => onPerson(myLine)}>
-                {shortName(persons.find((x) => x.id === myLine)!.name)}
-              </button>
-              <button
-                className="icon-btn"
-                title={t.myLineClear}
-                onClick={() => setMyLine(null)}
-              >
-                <X size={12} />
-              </button>
-            </div>
-          )}
+
           {!closedGroups.has("tree") && (
             <div className="parampara" ref={treeBox}>
               {rows.map((r) => {
                 if (r.type === "folder") {
-                  const { parent, fk, n, depth, guides, last, open } = r;
+                  const { parent, fk, n, depth, open } = r;
                   return (
                     <div key={`f${parent}:${fk}`}>
                       <div
@@ -932,14 +1017,14 @@ function PersonList({
                         data-id={parent}
                         data-fk={fk}
                         className={`tree-row tree-folder ${fk}${folderHot(parent, fk) ? " drop-inside" : ""}`}
-                        style={{ paddingLeft: 4 + depth * indent, marginLeft: -shift }}
+                        style={{ paddingLeft: base + depth * indent, marginLeft: -shift }}
                         title={t.treeFolderHint[fk]}
                         onClick={() => {
                           follow(depth + (open ? 0 : 1));
                           toggleFolder(folderKey(parent, fk));
                         }}
                       >
-                        {depth > 0 && treeLines(guides, last, fk, indent)}
+                        {linesOf(r, fk)}
                         <ChevronRight size={13} className={`caret ${open ? "open" : ""}`} />
                         {open ? <FolderOpen size={14} className="folder-icon" /> : <Folder size={14} className="folder-icon" />}
                         <span className="name">{t.treeFolder[fk]}</span>
@@ -953,44 +1038,40 @@ function PersonList({
                     <div key="skip">
                       <div
                         className="tree-row tree-skip"
-                        style={{ paddingLeft: 4 + r.depth * indent, marginLeft: -shift }}
+                        style={{ paddingLeft: base + r.depth * indent, marginLeft: -shift }}
                         title={t.treeSkippedHint(r.names)}
                         onClick={unBack}
                       >
-                        {treeLines([], false, "diksa", indent)}
+                        {treeLines([], false, "diksa", indent, base)}
                         <span className="caret-space" />
                         <span className="name">{t.treeSkipped(r.n)}</span>
                       </div>
                     </div>
                   );
                 }
-                const { p, depth, hasKids, guides, last } = r;
+                const { p, depth, hasKids } = r;
                 // collapsed back, the first of the line is open: its caret shows the whole line again
                 const backTop = backOn && depth === 0;
-                const isClosed = !backTop && closed.has(p.id);
                 return (
                 <div key={p.id}>
                   {personRow(
                     p,
-                    true,
+                    r,
                     hasKids ? (
                       <ChevronRight
                         size={13}
-                        className={`caret ${isClosed ? "" : "open"}`}
+                        className={`caret ${r.open ? "open" : ""}`}
                         onMouseDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (backTop) return unBack();
-                          follow(depth + (isClosed ? 1 : 0));
-                          toggleNode(p.id);
+                          follow(depth + (r.open ? 0 : 1));
+                          fold(p.id, !r.open);
                         }}
                       />
                     ) : (
                       <span className="caret-space" />
                     ),
-                    depth,
-                    depth > 0 && treeLines(guides, last, kindOf.get(p.id) ?? "diksa", indent),
-                    hasKids && isClosed ? under.get(p.id) ?? 0 : 0,
                   )}
                 </div>
                 );
@@ -1004,33 +1085,29 @@ function PersonList({
           )}
           {groupHead("other", t.otherVaisnavas, others.length, "out", t.otherVaisnavasHint)}
           {!closedGroups.has("other") && (
-            <div data-drop="out" className={drag?.drop?.kind === "out" ? "drop-zone-hot" : ""}>
-              {mandala.map((g) => {
-                const first = foldWord(g.label.trim()[0] ?? "#").toUpperCase() || "#";
-                const header = first !== letter ? (letter = first) : null;
-                return (
-                  <div key={g.label + g.people[0].id}>
-                    {header && <div className="letter">{header}</div>}
-                    {g.people.length > 1 ? (
-                      <div className="namesake-group">
-                        <div className="namesake-head">
-                          {g.label} <span className="count">{g.people.length}</span>
-                        </div>
-                        {g.people.map((p) => (
-                          <div key={p.id}>{personRow(p)}</div>
-                        ))}
+            <div data-drop="out" className={`rec-rows${drag?.drop?.kind === "out" ? " drop-zone-hot" : ""}`}>
+              {mandala.map((g) => (
+                <div key={g.label + g.people[0].id}>
+                  {letterHead(letterOf(g.people[0].name))}
+                  {g.people.length > 1 ? (
+                    <div className="namesake-group">
+                      <div className="namesake-head">
+                        {g.label} <span className="count">{g.people.length}</span>
                       </div>
-                    ) : (
-                      personRow(g.people[0])
-                    )}
-                  </div>
-                );
-              })}
+                      {g.people.map((p) => (
+                        <div key={p.id}>{personRow(p)}</div>
+                      ))}
+                    </div>
+                  ) : (
+                    personRow(g.people[0])
+                  )}
+                </div>
+              ))}
             </div>
           )}
           {sb.length > 0 && groupHead("sb", t.sbGroup, sb.length, undefined, t.sbGroupHint)}
           {sb.length > 0 && !closedGroups.has("sb") && (
-            <div>
+            <div className="rec-rows">
               {sb.map((p) => (
                 <div key={p.id}>{personRow(p)}</div>
               ))}
@@ -1039,7 +1116,7 @@ function PersonList({
           {/* the poets at the very bottom (Whisper, 16-11-2026) */}
           {poets.length > 0 && groupHead("poets", t.poets, poets.length, undefined, t.poetsHint)}
           {poets.length > 0 && !closedGroups.has("poets") && (
-            <div>
+            <div className="rec-rows">
               {poets.map((p) => (
                 <div key={p.id}>{personRow(p)}</div>
               ))}
@@ -1111,7 +1188,9 @@ function PersonCard({
         {p.hasPhoto ? <img src={`${fileUrl("photo", p.id)}?v=${encodeURIComponent(p.modified)}`} alt="" /> : <NoPhoto name={p.name} />}
       </div>
       <div className="pcard-body">
-        <strong>{p.name}</strong>
+        <strong>
+          {p.name} <span className="pcard-id">#{p.id}</span>
+        </strong>
         {p.aka && <span className="pcard-aka">{short(p.aka, 80)}</span>}
         {(dates[0] || dates[1]) && (
           <span className="pcard-row">
@@ -1385,12 +1464,15 @@ const INDENT = 16;
 const MIN_INDENT = 6;
 /** Room kept for the caret, the name and its relation at the deepest level, in px. */
 const NAME_ROOM = 210;
+/** With «my paramparā» in a straight line, where the other rows begin: the line passes under the middle of its pictures
+ *  (23-records.css, `.spine`), and the rows beside it hang from there, as from a guru's triangle. */
+const BESIDE = 48;
 
 /** The lines from a guru down to his disciples: │ for each guru above whose
  *  disciples go on below, and ├ or └ joining the row to its own guru. */
-function treeLines(guides: boolean[], last: boolean, kind: string, indent: number) {
+function treeLines(guides: boolean[], last: boolean, kind: string, indent: number, base: number) {
   // the middle of the caret of a guru at level i
-  const x = (i: number) => 4 + i * indent + 6;
+  const x = (i: number) => base + i * indent + 6;
   return (
     <span className="tree-lines" aria-hidden>
       {guides.map((on, i) => (on ? <span key={i} className="tl-down" style={{ left: x(i) }} /> : null))}

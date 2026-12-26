@@ -13,6 +13,7 @@ leer fuera; los PDF no se tocan, los usa el Calibre de Whisper (decidido el 25-1
 | `forma.mjs` | Palabras → párrafos, versos, títulos; quita cabeceras y números de página. |
 | `descifra.mjs` | Los PDF con una letra propia («K®ß√a» por «Kṛṣṇa»): lee unas páginas dibujadas y vota qué es cada letra del PDF. Sale el texto que se tecleó, sin errores de lectura. |
 | `uno.mjs` | **El conversor de la app** («Ajustes › Convertor PDF»): un PDF cualquiera → mira de qué está hecho, lo lee como convenga y hace su EPUB. |
+| `capitulos.mjs` | Un libro bien leído cuyos títulos no se entienden (letra de adorno, devanāgarī): sus secciones otra vez, por los capítulos de su índice. No lee las páginas de nuevo. Con una carpeta, para ensayar; con `--dejar`, deja el texto y el EPUB del taller. |
 | `signos.mjs` | Un libro impreso sin signos («Vrndavana»): le pone los que ya tenía el texto de la app, palabra por palabra, sin cambiar ninguna letra. Antes de `libro.mjs`. |
 | `libro.mjs` | Los libros de la app y sus archivos, y lo que se deja de cada uno: `textos\<ficha>.json`, su EPUB y su línea en la lista. `node libro.mjs <carpeta>` lo hace con lo descifrado. |
 | `indice.mjs` | La lista `EPUB\indice.jsonl`: qué EPUB es de cada libro, y si la app tiene ya ese mismo texto (`app:true`: el libro se abre en su texto). |
