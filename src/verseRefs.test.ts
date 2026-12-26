@@ -1,10 +1,47 @@
 import { describe, expect, it } from "vitest";
-import { chapterName, chapterOf, indexName, isPlay, isWholeWork, keyOf, maybeRef, pageRef, PRAYER_BOOKS, prayerName, readRef, Shelf, shortRef } from "./verseRefs";
+import { byName, chapterName, chapterOf, indexName, isPlay, isWholeWork, keyOf, lastNumbers, maybeRef, pageRef, PRAYER_BOOKS, prayerName, readRef, refFrom, refNumbers, Shelf, shortRef } from "./verseRefs";
 
 const ref = (q: string) => {
   const r = readRef(q);
   return r && [r.work, r.part, r.chapter, r.verse, r.to].map((x) => x ?? "").join("|");
 };
+
+describe("from the page of a verse to another", () => {
+  it.each([
+    // the numbers that are missing are those of the verse that is being read
+    ["14", "SB 5.13.1", "SB 5.13.14"],
+    ["3.14", "SB 5.13.1", "SB 5.3.14"],
+    ["5.3.14", "SB 5.13.1", "SB 5.3.14"],
+    [" 7 3 14 ", "SB 5.13.1", "SB 7.3.14"],
+    ["3.14-15", "SB 5.13.1", "SB 5.3.14-15"],
+    ["9", "SB 1.2.28-29", "SB 1.2.9"],
+    ["2.13", "BG 18.66", "BG 2.13"],
+    ["57", "CC Madhya 20.8", "CC Madhya 20.57"],
+    ["2", "Īśo 1", "Īśo 2"],
+    ["2.4", "Lalita-mādhava 3.1.44", "Lalita-mādhava 3.2.4"],
+    // with its name, as it is typed; and of a verse with no reference, too
+    ["bg 2.13", "SB 5.13.1", "bg 2.13"],
+    ["14", "", "14"],
+  ])("«%s» from %s", (typed, now, to) => expect(refFrom(typed, now)).toBe(to));
+  it("the numbers of a list: only the last one, if all are of one chapter", () => {
+    expect(lastNumbers(["5.3.1", "5.3.2-3", "5.3.14"])).toEqual(["1", "2-3", "14"]);
+    expect(lastNumbers(["2.13", "18.66"])).toEqual(["2.13", "18.66"]);
+    expect(lastNumbers(["1", "2"])).toEqual(["1", "2"]);
+    expect(lastNumbers([""])).toEqual([""]);
+  });
+  it("the numbers on the arrows", () => {
+    expect(["SB 5.13.2", "SB 1.2.28-29", "CC Madhya 8.128", "Īśo 1", "Stava-mālā"].map(refNumbers)).toEqual(["5.13.2", "1.2.28-29", "8.128", "1", ""]);
+    const s = new Shelf(["SB 5.12.16", "SB 5.13.1", "SB 5.13.2-3", "CC Ādi 17.336", "CC Madhya 1.1", "Īśo 1"].map((heading, ordinal) => ({ docId: 1, ordinal, heading })));
+    const to = (ordinal: number, by: 1 | -1) => s.next({ docId: 1, ordinal }, by);
+    expect([to(1, -1), to(1, 1), to(3, 1)].map((v) => v && s.numbers(v))).toEqual(["5.12.16", "5.13.2-3", "1.1"]);
+    expect(to(5, 1)).toBeNull();
+  });
+});
+
+it("the works by the alphabet, with no accents and no «Śrī»", () => {
+  const works = ["Śrī Īśopaniṣad", "Śrī Upadeśāmṛta", "Śikṣāṣṭaka", "Govinda-līlāmṛta", "Saṅkalpa-kalpavṛkṣa", "Ānanda-vṛndāvana-campū", "Kṛṣṇāhnika-kaumudī", "Kṛṣṇa-karṇāmṛta", "Bhakti-sandarbha", "Vṛndāvana-mahimāmṛta", "Ujjvala-nīlamaṇi"];
+  expect([...works].sort(byName)).toEqual(["Ānanda-vṛndāvana-campū", "Bhakti-sandarbha", "Govinda-līlāmṛta", "Śrī Īśopaniṣad", "Kṛṣṇa-karṇāmṛta", "Kṛṣṇāhnika-kaumudī", "Saṅkalpa-kalpavṛkṣa", "Śikṣāṣṭaka", "Ujjvala-nīlamaṇi", "Śrī Upadeśāmṛta", "Vṛndāvana-mahimāmṛta"]);
+});
 
 describe("a reference typed in any way", () => {
   it.each([

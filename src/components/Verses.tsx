@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Quote, Search } from "lucide-react";
 import type { Term } from "../fold";
 import { PageHead } from "./PageHead";
-import { VerseCard } from "./VerseCard";
+import { VerseList } from "./VerseList";
 import { VersePage } from "./VersePage";
 import { buildIndex, inTheirs, useShelf, VERSES_DIR, verseCards } from "./useVerses";
 import { api, DocListItem, VerseHit, VerseWork } from "../api";
 import { T } from "../i18n";
-import { chapterName, chapterOf, indexName, isPlay, PRAYER_BOOKS, prayerName, Shelf, ShelfAt, ShelfChapter, ShelfPart, shortRef, titleOf, VerseKey, VersesAt, workName, workOf } from "../verseRefs";
+import { byName, chapterName, chapterOf, indexName, isPlay, PRAYER_BOOKS, prayerName, Shelf, ShelfAt, ShelfChapter, ShelfPart, shortRef, titleOf, VerseKey, VersesAt, workName, workOf } from "../verseRefs";
 
 /** the chapter of the verses that are said to be of a work, and not where in it */
 const NO_NUMBER = "–";
@@ -85,9 +85,9 @@ export function Verses({ t, lang, docs, at, fontSize, onAt, onOpenDoc, onFind, o
           <p className="muted">{t.versesNone}</p>
         </>
       ) : at && "one" in at ? (
-        <VersePage t={t} lang={lang} at={at.one} shelf={shelf} fontSize={fontSize} crumbs={wayTo} onVerse={onVerse} onOpenDoc={onOpenDoc} onCopy={onCopy} />
+        <VersePage t={t} lang={lang} docs={docs} at={at.one} shelf={shelf} fontSize={fontSize} crumbs={wayTo} onAt={onAt} onVerse={onVerse} onOpenDoc={onOpenDoc} onCopy={onCopy} />
       ) : at && "of" in at ? (
-        <OtherWork key={page} t={t} lang={lang} at={at} onAt={onAt} onVerse={onVerse} onOpenDoc={onOpenDoc} />
+        <OtherWork key={page} t={t} lang={lang} at={at} fontSize={fontSize} onAt={onAt} onVerse={onVerse} />
       ) : !shelf || !here || !part ? (
         <>
           <PageHead t={t} icon={Quote} title={t.verses} sub={shelf ? t.versesCount((indexN || shelf.total).toLocaleString(lang)) : undefined} help={[t.versesHelp, t.versesHelp2]} actions={<FindButton t={t} onFind={onFind} />} />
@@ -96,7 +96,7 @@ export function Verses({ t, lang, docs, at, fontSize, onAt, onOpenDoc, onFind, o
       ) : here.chapter === undefined && !isWhole(part) ? (
         <Chapters t={t} at={here} part={part} onAt={onAt} />
       ) : (
-        <Chapter key={page} t={t} lang={lang} shelf={shelf} at={here} part={part} onAt={onAt} onVerse={onVerse} onOpenDoc={onOpenDoc} />
+        <Chapter key={page} t={t} lang={lang} shelf={shelf} at={here} part={part} fontSize={fontSize} onAt={onAt} onVerse={onVerse} />
       )}
       {indexing ? (
         <p className="muted small verses-reindex">{t.versesIndexing}</p>
@@ -138,6 +138,12 @@ function Landing({ t, shelf, loose, ready, onAt, onOpenDoc }: { t: T; shelf: She
   const quoted = others.filter((o) => !o.work.startsWith("CB ") && o !== brs && !prayers.some((b) => b.has.includes(o)));
   const onShelf = shelf.works.filter((w) => !others.some((o) => o.work === indexName(w.name)));
   const small = onShelf.filter((w) => w.parts.length === 1 && isWhole(w.parts[0]));
+  // all the others in one list, by the alphabet (26-12-2026, Whisper; before, those with more verses first)
+  const rest: { key: string | number; name: string; verses?: number; open: () => void }[] = [
+    ...small.map((w) => ({ key: w.id, name: w.name, verses: w.verses, open: () => onAt({ work: w.id, part: w.parts[0].part }) })),
+    ...quoted.map((w) => ({ key: w.work, name: workName(w.work), verses: w.verses, open: () => onAt({ of: w.work }) })),
+    ...loose.map((d) => ({ key: d.id, name: d.title, open: () => onOpenDoc(d.id) })),
+  ].sort((a, b) => byName(a.name, b.name));
   return (
     <div className="verses-help">
       {onShelf
@@ -216,19 +222,9 @@ function Landing({ t, shelf, loose, ready, onAt, onOpenDoc }: { t: T; shelf: She
           {quoted.length > 0 && <em>{t.versesQuotedSub}</em>}
         </strong>
         <span>
-          {small.map((w) => (
-            <button key={w.id} className="pick" title={t.versesN(w.verses)} onClick={() => onAt({ work: w.id, part: w.parts[0].part })}>
-              {w.name} <small>{w.verses}</small>
-            </button>
-          ))}
-          {quoted.map((w) => (
-            <button key={w.work} className="pick" title={t.versesN(w.verses)} onClick={() => onAt({ of: w.work })}>
-              {workName(w.work)} <small>{w.verses}</small>
-            </button>
-          ))}
-          {loose.map((d) => (
-            <button key={d.id} className="pick" onClick={() => onOpenDoc(d.id)}>
-              {d.title}
+          {rest.map((w) => (
+            <button key={w.key} className="pick" title={w.verses ? t.versesN(w.verses) : undefined} onClick={w.open}>
+              {w.name} {!!w.verses && <small>{w.verses}</small>}
             </button>
           ))}
         </span>
@@ -259,7 +255,7 @@ function OtherCrumbs({ t, of, chapter, link, onAt }: { t: T; of: string; chapter
 }
 
 /** a work known by the books that quote it, or by itself: its chapters if it has many, and its verses */
-function OtherWork({ t, lang, at, onAt, onVerse, onOpenDoc }: { t: T; lang: string; at: { of: string; chapter?: string }; onAt: (at?: VersesAt) => void; onVerse: (v: VerseKey) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void }) {
+function OtherWork({ t, lang, at, fontSize, onAt, onVerse }: { t: T; lang: string; at: { of: string; chapter?: string }; fontSize: number; onAt: (at?: VersesAt) => void; onVerse: (v: VerseKey) => void }) {
   const [work, setWork] = useState<VerseWork | null>(null);
   const [cards, setCards] = useState<VerseHit[] | null>(null);
   useEffect(() => {
@@ -291,24 +287,36 @@ function OtherWork({ t, lang, at, onAt, onVerse, onOpenDoc }: { t: T; lang: stri
     </>
   );
   const n = byChapter ? (work?.verses ?? 0) : (cards?.length ?? 0);
+  const nameOf = (c: string) => (c === NO_NUMBER ? t.versesNoNumber : chapterName(at.of, c, isPlay(at.of) ? t.versesAct : t.versesChapter));
   return (
     <>
-      <PageHead t={t} icon={Quote} title={<OtherCrumbs t={t} of={at.of} chapter={at.chapter} onAt={onAt} />} sub={n ? [byChapter && t.versesChapters(chapters.filter((c) => c[0] !== NO_NUMBER).length), t.versesN(n)].filter(Boolean).join(" · ") : undefined} actions={steps || undefined} />
+      <div className={steps ? "verse-head" : undefined}>
+        <PageHead t={t} icon={Quote} title={<OtherCrumbs t={t} of={at.of} chapter={at.chapter} onAt={onAt} />} sub={n ? [byChapter && t.versesChapters(chapters.filter((c) => c[0] !== NO_NUMBER).length), t.versesN(n)].filter(Boolean).join(" · ") : undefined} actions={steps || undefined} />
+      </div>
       {byChapter ? (
         <div className="verse-chapters">
           {chapters.map(([c, many]) => (
             <button key={c} onClick={() => onAt({ of: at.of, chapter: c })}>
               <b>{c}</b>
-              <span>{c === NO_NUMBER ? t.versesNoNumber : chapterName(at.of, c, isPlay(at.of) ? t.versesAct : t.versesChapter)}</span>
+              <span>{nameOf(c)}</span>
               <em>{t.versesN(many)}</em>
             </button>
           ))}
         </div>
       ) : (
-        <div className="verse-list">
+        <>
           {!cards && <p className="muted">…</p>}
-          {cards?.map((v) => <VerseCard key={v.id} t={t} v={inTheirs(v, lang)} short onVerse={onVerse} onOpenDoc={onOpenDoc} />)}
-        </div>
+          {cards && (
+            <VerseList
+              t={t}
+              of={at.chapter ? `${workName(at.of)}${at.chapter === NO_NUMBER ? "" : ` ${at.chapter}`}` : undefined}
+              title={at.chapter ? nameOf(at.chapter) : workName(at.of)}
+              verses={cards.map((v) => inTheirs(v, lang))}
+              fontSize={fontSize}
+              onVerse={onVerse}
+            />
+          )}
+        </>
       )}
       {steps && cards && <div className="verse-steps">{steps}</div>}
     </>
@@ -356,7 +364,7 @@ function Chapters({ t, at, part, onAt }: { t: T; at: ShelfAt; part: ShelfPart; o
   );
 }
 
-function Chapter({ t, lang, shelf, at, part, onAt, onVerse, onOpenDoc }: { t: T; lang: string; shelf: Shelf; at: ShelfAt; part: ShelfPart; onAt: (at?: ShelfAt) => void; onVerse: (v: VerseKey) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void }) {
+function Chapter({ t, lang, shelf, at, part, fontSize, onAt, onVerse }: { t: T; lang: string; shelf: Shelf; at: ShelfAt; part: ShelfPart; fontSize: number; onAt: (at?: ShelfAt) => void; onVerse: (v: VerseKey) => void }) {
   const chapters: ShelfChapter[] = useMemo(() => (at.chapter === undefined ? part.chapters : part.chapters.filter((c) => c.n === at.chapter)), [part, at.chapter]);
   const verses = useMemo(() => chapters.flatMap((c) => c.verses), [chapters]);
   const [cards, setCards] = useState<VerseHit[] | null>(null);
@@ -369,7 +377,7 @@ function Chapter({ t, lang, shelf, at, part, onAt, onVerse, onOpenDoc }: { t: T;
   const list = useRef<HTMLDivElement>(null);
   const wanted = at.verse === undefined ? undefined : verses.find((v) => v.verse === at.verse);
   useEffect(() => {
-    if (cards && at.verse !== undefined) list.current?.querySelector(".verse-card.on")?.scrollIntoView({ block: "center" });
+    if (cards && at.verse !== undefined) list.current?.querySelector(".vl-verse.on")?.scrollIntoView({ block: "center" });
   }, [cards, at.verse]);
   const before = shelf.step(at, -1);
   const after = shelf.step(at, 1);
@@ -386,14 +394,23 @@ function Chapter({ t, lang, shelf, at, part, onAt, onVerse, onOpenDoc }: { t: T;
   const title = at.chapter === undefined ? "" : titleOf(at.work, at.part, at.chapter);
   return (
     <>
-      <PageHead t={t} icon={Quote} title={<Crumbs t={t} at={at} onAt={onAt} />} sub={t.versesN(verses.length)} actions={steps || undefined} />
-      {title && <h2 className="verse-chapter-title">{title}</h2>}
-      <div className="verse-list" ref={list}>
-        {!cards && <p className="muted">…</p>}
-        {cards?.map((v) => (
-          <VerseCard key={`${v.doc_id}:${v.ordinal}`} t={t} v={inTheirs(v, lang)} short on={!!wanted && wanted.docId === v.doc_id && wanted.ordinal === v.ordinal} onVerse={onVerse} onOpenDoc={onOpenDoc} />
-        ))}
+      <div className={steps ? "verse-head" : undefined}>
+        <PageHead t={t} icon={Quote} title={<Crumbs t={t} at={at} onAt={onAt} />} sub={t.versesN(verses.length)} actions={steps || undefined} />
       </div>
+      {!cards && <p className="muted">…</p>}
+      {cards && (
+        <div ref={list}>
+          <VerseList
+            t={t}
+            of={at.chapter === undefined ? undefined : shortRef(at).replace(workOf(at.work).short, workOf(at.work).name)}
+            title={at.chapter === undefined ? workOf(at.work).name : title || t.versesChapter(at.chapter)}
+            verses={cards.map((v) => inTheirs(v, lang))}
+            on={(v) => !!wanted && wanted.docId === v.doc_id && wanted.ordinal === v.ordinal}
+            fontSize={fontSize}
+            onVerse={onVerse}
+          />
+        </div>
+      )}
       {steps && cards && <div className="verse-steps">{steps}</div>}
     </>
   );

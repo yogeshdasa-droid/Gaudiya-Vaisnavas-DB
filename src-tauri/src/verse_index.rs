@@ -15,7 +15,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
 pub fn is_iast(c: char) -> bool {
@@ -1054,6 +1054,16 @@ struct Seed {
     synonyms: Option<String>,
 }
 
+/// «…Your supreme abode.Text 4Text 6»: the way to the verse before and to the next one, that came with the page of the web it is
+/// from (1700 verses, nearly all of ŚB 10 and CC Ādi)
+fn without_steps(s: &str) -> &str {
+    static STEPS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:(?:Text|TEXT)[sS]? \d+(?:[-–]\d+)?|CHAPTER [A-Z]+(?:-[A-Z]+)?){1,2}$").unwrap());
+    match STEPS.find(s) {
+        Some(m) if !s[..m.start()].is_empty() && !s[..m.start()].ends_with(char::is_whitespace) => &s[..m.start()],
+        _ => s,
+    }
+}
+
 impl Seed {
     fn read(doc_id: i64, ordinal: i64, text: &str) -> Option<Seed> {
         let text = text.replace("\r\n", "\n");
@@ -1069,7 +1079,7 @@ impl Seed {
             ordinal,
             reference: reference.trim().to_string(),
             lines: lines.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n"),
-            translation: part("**Translation.**"),
+            translation: part("**Translation.**").map(|s| without_steps(&s).to_string()),
             synonyms: part("*Synonyms.*"),
         })
     }
@@ -1669,6 +1679,16 @@ pub fn of_work(conn: &Connection, work: &str, chapter: Option<&str>) -> rusqlite
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_translation_ends_where_it_ends() {
+        let of = |end: &str| Seed::read(1, 1, &format!("::: verse SB 10.14.5\npureha bhūman\n:::\n\n**Translation.** {end}\n\n*Synonyms.* purā — previously")).unwrap().translation.unwrap();
+        assert_eq!(of("Your supreme abode.Text 4Text 6"), "Your supreme abode.");
+        assert_eq!(of("He is the winner!”Texts 13-14Text 17"), "He is the winner!”");
+        assert_eq!(of("The last of the chapter.Text 60"), "The last of the chapter.");
+        assert_eq!(of("The first of the chapter.CHAPTER TWENTY-EIGHTText 2"), "The first of the chapter.");
+        assert_eq!(of("To Arjuna.TEXT 8TEXTS 10-11"), "To Arjuna.");
+        assert_eq!(of("As was said in Text 4"), "As was said in Text 4");
+    }
     #[test]
     fn folds_to_letters() {
         assert_eq!(letters("Kṛṣṇa, bhaktyā-vihīnā!"), "krsnabhaktyavihina");

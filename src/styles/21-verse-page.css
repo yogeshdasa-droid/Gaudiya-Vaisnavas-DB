@@ -169,3 +169,121 @@
   align-items: center;
   gap: 8px 14px;
 }
+/* over the sheet, as wide as it: the way to the verse, the one before, the box to go to another one, and the next. It stays in
+   sight, and the arrows never move from under the mouse */
+.verse-head {
+  position: sticky;
+  top: calc(-1 * var(--page-top));
+  z-index: 3;
+  margin-top: calc(-1 * var(--page-top));
+  padding: var(--page-top) 0 10px;
+  background: var(--bg);
+}
+.verses-page > .verse-head {
+  max-width: 900px;
+}
+.verse-head .page-head {
+  margin: 0;
+}
+.verse-head + .verse-sheet,
+.verse-head + div > .verse-sheet {
+  margin-top: 0;
+}
+.verse-step {
+  min-width: 96px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.verse-goto {
+  position: relative;
+}
+.verse-goto input {
+  width: 104px;
+  height: var(--ctl);
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.verse-goto input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.verse-goto input.none {
+  border-color: #e5484d;
+}
+.verse-goto span {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 50%;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-solid);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  font-size: 13px;
+  white-space: nowrap;
+  transform: translateX(50%);
+}
+/* the verses of a chapter, on one sheet like that of a verse (26-12-2026): the number, the verse and its translation; the whole
+   row opens its page */
+.verse-list {
+  max-width: 900px;
+  padding-inline: clamp(8px, 2.4vw, 34px);
+}
+.verse-list > header {
+  margin-bottom: 14px;
+  text-align: center;
+}
+.verse-list > header p {
+  margin: 0 0 2px;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+.verse-list > header h1 {
+  margin: 0;
+  font-size: 1.35em;
+}
+.vl-verse {
+  display: grid;
+  grid-template-columns: minmax(2.2em, max-content) minmax(0, 1fr);
+  gap: 0 1.1em;
+  padding: 0.85em 12px 0.95em;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+  scroll-margin-top: 110px;
+}
+.vl-verse:hover,
+.vl-verse:focus-visible {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  outline: none;
+}
+.vl-verse > b {
+  font-size: 1.1em;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+}
+.verse-list .vl-tr :is(p, div) {
+  margin: 0.4em 0 0;
+  line-height: 1.6;
+  text-align: left;
+}
+.vl-more {
+  margin: 0.4em 0 0;
+  font-size: 0.8em;
+  color: var(--muted);
+}
+/* (the one that was asked for) */
+.vl-verse.on {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}

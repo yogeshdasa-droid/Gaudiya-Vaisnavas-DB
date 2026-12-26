@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Copy, Pencil, Quote } from "lucide-react";
-import { api, VerseComment, VerseHit, VerseSource } from "../api";
+import { api, DocListItem, VerseComment, VerseHit, VerseSource } from "../api";
 import { devanagari, isSanskrit, lacksSigns, withVisarga } from "../devanagari";
 import { phraseTerm, Term } from "../fold";
 import type { T } from "../i18n";
 import { renderMarkdown } from "../markdown";
 import { letterSize } from "../reading";
 import { glosses } from "../synonyms";
-import { chapterOf, pageRef, Shelf, VerseKey, VersePlaceOf } from "../verseRefs";
+import { chapterOf, keyOf, pageRef, refFrom, refNumbers, Shelf, VerseKey, VersePlaceOf, VersesAt } from "../verseRefs";
 import { PageHead } from "./PageHead";
 import { ask } from "./ui";
-import { verseCards, verseWritten } from "./useVerses";
+import { findRef, verseCards, verseWritten } from "./useVerses";
 import { WordForWord } from "./VerseCard";
 
 /** works that are all in Sanskrit (in the others it is seen by the words of each verse) */
@@ -22,14 +22,16 @@ const PURPORT = 9000;
 
 /** The page of a verse, as the Vedabase has it (Whisper, 25-12-2026: «algo así quiero»): its letters, the transliteration, the
  *  word for word, the translation and the purport; and then what the other books of the library say about it. */
-export function VersePage({ t, lang, at, shelf, fontSize, crumbs, onVerse, onOpenDoc, onCopy }: {
+export function VersePage({ t, lang, docs, at, shelf, fontSize, crumbs, onAt, onVerse, onOpenDoc, onCopy }: {
   t: T;
   lang: string;
+  docs: DocListItem[];
   at: VerseKey;
   shelf: Shelf | null;
   fontSize: number;
   /** the way to it: its work and its chapter */
   crumbs: (v: VerseHit | null) => React.ReactNode;
+  onAt: (at?: VersesAt) => void;
   onVerse: (v: VerseKey) => void;
   onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void;
   onCopy: (text: string) => void;
@@ -46,28 +48,31 @@ export function VersePage({ t, lang, at, shelf, fontSize, crumbs, onVerse, onOpe
 
   // the verse before and the one after
   const place: VersePlaceOf | null = v && v.doc_id !== null && v.ordinal !== null ? { docId: v.doc_id, ordinal: v.ordinal } : null;
-  const [steps, setSteps] = useState<[VerseKey | null, VerseKey | null]>([null, null]);
+  const [steps, setSteps] = useState<(Step | null)[]>([null, null]);
   useEffect(() => {
     let alive = true;
     const of = v?.called ? chapterOf(v.called).work : (v?.work ?? undefined);
-    if (place && !of) setSteps([shelf?.next(place, -1) ?? null, shelf?.next(place, 1) ?? null]);
-    else if (v) api.verseSteps(v.id, of).then(([a, b]) => alive && setSteps([a && { id: a.id, of }, b && { id: b.id, of }]), () => {});
+    if (place && !of)
+      setSteps(
+        ([-1, 1] as const).map((by) => {
+          const to = shelf?.next(place, by);
+          return to ? { to: { docId: to.docId, ordinal: to.ordinal }, name: shelf!.numbers(to) } : null;
+        }),
+      );
+    else if (v) api.verseSteps(v.id, of).then((l) => alive && setSteps(l.map((s) => s && { to: { id: s.id, of }, name: refNumbers(s.reference) })), () => {});
     return () => void (alive = false);
   }, [v, shelf]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const go = (i: 0 | 1) => {
-    const to = steps[i];
-    if (to) onVerse("id" in to ? to : { docId: to.docId, ordinal: to.ordinal });
-  };
-  const stepBtns = (
-    <>
-      <button className="btn ghost" disabled={!steps[0]} title={t.vp.prev} onClick={() => go(0)}>
-        <ChevronLeft size={15} />
-      </button>
-      <button className="btn ghost" disabled={!steps[1]} title={t.vp.next} onClick={() => go(1)}>
-        <ChevronRight size={15} />
-      </button>
-    </>
+  const go = (i: 0 | 1) => steps[i] && onVerse(steps[i].to);
+  const before = (
+    <button className="btn ghost verse-step" disabled={!steps[0]} title={t.vp.prev} onClick={() => go(0)}>
+      <ChevronLeft size={16} /> {steps[0]?.name}
+    </button>
+  );
+  const after = (
+    <button className="btn ghost verse-step" disabled={!steps[1]} title={t.vp.next} onClick={() => go(1)}>
+      {steps[1]?.name} <ChevronRight size={16} />
+    </button>
   );
   // the arrows of the keyboard, as in the reader
   useEffect(() => {
@@ -82,25 +87,77 @@ export function VersePage({ t, lang, at, shelf, fontSize, crumbs, onVerse, onOpe
 
   return (
     <>
-      <PageHead
-        t={t}
-        icon={Quote}
-        title={crumbs(v ?? null)}
-        actions={
-          <>
-            {v && (
-              <button className="btn ghost" title={t.vp.copy} onClick={() => onCopy([v.best, v.own?.text ?? (v.translation && plain(v.translation)), (v.called ?? v.reference) && `(${pageRef((v.called ?? v.reference)!)})`].filter(Boolean).join("\n\n"))}>
-                <Copy size={15} />
-              </button>
-            )}
-            {stepBtns}
-          </>
-        }
-      />
+      {/* over the sheet, as wide as it and always in sight (26-12-2026, Whisper: «tengo que tirar abajo para poder ver las flechas») */}
+      <div className="verse-head">
+        <PageHead
+          t={t}
+          icon={Quote}
+          title={crumbs(v ?? null)}
+          actions={
+            <>
+              {v && (
+                <button className="btn ghost" title={t.vp.copy} onClick={() => onCopy([v.best, v.own?.text ?? (v.translation && plain(v.translation)), (v.called ?? v.reference) && `(${pageRef((v.called ?? v.reference)!)})`].filter(Boolean).join("\n\n"))}>
+                  <Copy size={15} />
+                </button>
+              )}
+              {before}
+              <GoTo key={key} t={t} now={v?.called ?? v?.reference ?? ""} docs={docs} onAt={onAt} onVerse={onVerse} />
+              {after}
+            </>
+          }
+        />
+      </div>
       {v === null && <p className="muted">{t.vp.gone}</p>}
       {v && <Sheet key={key} t={t} lang={lang} v={v} fontSize={fontSize} onVerse={onVerse} onOpenDoc={onOpenDoc} onSaved={() => read().then(setV)} />}
-      {v && (steps[0] || steps[1]) && <div className="verse-steps">{stepBtns}</div>}
+      {v && (steps[0] || steps[1]) && (
+        <div className="verse-steps">
+          {before}
+          {after}
+        </div>
+      )}
     </>
+  );
+}
+
+/** the verse before or after: where it is, and its numbers */
+interface Step {
+  to: VerseKey;
+  name: string;
+}
+
+/** Between the arrows, the number of the verse: another one is typed over it, and Enter goes there */
+function GoTo({ t, now, docs, onAt, onVerse }: { t: T; /** the reference of the verse that is being read */ now: string; docs: DocListItem[]; onAt: (at?: VersesAt) => void; onVerse: (v: VerseKey) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  // what was asked for, and no book has
+  const [none, setNone] = useState<string | null>(null);
+  const go = async () => {
+    const q = refFrom(text ?? "", now);
+    if (!text?.trim() || q === now) return setText(null);
+    const found = await findRef(q, docs).catch(() => null);
+    const verse = found?.list[0] && keyOf(found.list[0]);
+    if (verse) return onVerse(verse);
+    // (a chapter typed with its name: «sb 5.3»)
+    if (found?.page && /[^\d\s.,:–—-]/.test(text)) return onAt(found.page);
+    setNone(q);
+  };
+  return (
+    <form className="verse-goto" onSubmit={(e) => (e.preventDefault(), void go())}>
+      <input
+        type="text"
+        spellCheck={false}
+        autoComplete="off"
+        className={none ? "none" : undefined}
+        aria-label={t.vp.goTo}
+        title={t.vp.goToHint}
+        placeholder={t.vp.goTo}
+        value={text ?? refNumbers(now)}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => (setText(e.target.value), setNone(null))}
+        onBlur={() => (setText(null), setNone(null))}
+        onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), e.currentTarget.blur())}
+      />
+      {none && <span role="alert">{t.vp.notThere(pageRef(none))}</span>}
+    </form>
   );
 }
 

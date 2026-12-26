@@ -173,6 +173,11 @@ export function workName(work: string): string {
   const part = rest.join(" ");
   return part ? `${name} · ${(first === "CB" && LILA_NAME[part]) || part}` : name;
 }
+/** by the alphabet, with the accents and the «Śrī» of its name not counting: «Śrī Īśopaniṣad» in the I */
+export const byName = (a: string, b: string): number => {
+  const bare = (s: string) => foldName(s).replace(/^(sri|srila|srimad) /, "");
+  return bare(a).localeCompare(bare(b));
+};
 /** how the index of verses calls a work of «Versos»: «BRS», «Hari-bhakti-vilāsa» → «HBV» */
 export const indexName = (name: string): string => Object.keys(NAMES).find((k) => NAMES[k] === name) ?? name;
 /** the waves (laharī) of the four parts of the Bhakti-rasāmṛta-sindhu */
@@ -200,6 +205,22 @@ export function chapterOf(reference: string): { work: string; chapter?: string }
   const work = m?.[1] ?? "";
   const nums = m?.[2]?.split(".") ?? [];
   return { work, chapter: nums.length < 2 ? undefined : work === "BRS" && nums.length > 2 ? nums.slice(0, 2).join(".") : nums[0] };
+}
+/** the numbers of a reference, as they are on the arrows of the page of a verse: «SB 5.13.2-3» → «5.13.2-3» */
+export const refNumbers = (reference: string): string => /\d[\d.]*(?:-\d+)?$/.exec(reference)?.[0] ?? "";
+/** The numbers of the verses of a chapter, only the last one («5.3.1», «5.3.2-3» → «1», «2-3»); whole if they are of several chapters */
+export const lastNumbers = (all: string[]): string[] => (new Set(all.map((n) => n.replace(/\d+(-\d+)?$/, ""))).size === 1 ? all.map((n) => /\d+(-\d+)?$/.exec(n)?.[0] ?? "") : all);
+/** What is typed on the page of a verse to go to another one (26-12-2026, Whisper: «desde esa pantalla quiero ir a…»). With only
+ *  numbers, those that are missing are the ones of the verse that is being read: from SB 5.13.1, «14» is SB 5.13.14, «3.14» is
+ *  SB 5.3.14 and «7.3.14», SB 7.3.14. With its name («bg 2.13»), as it is. */
+export function refFrom(typed: string, now: string): string {
+  const q = typed.trim();
+  const m = /^(\d+(?:[\s.,:]+\d+)*)(?:\s*[-–—]\s*(\d+))?[\s.]*$/.exec(q);
+  const here = /^(.*?)\s*(\d[\d.]*)(?:-\d+)?$/.exec(now);
+  if (!m || !here) return q;
+  const nums = m[1].split(/[\s.,:]+/);
+  const mine = here[2].split(".");
+  return `${here[1]} ${[...mine.slice(0, Math.max(0, mine.length - nums.length)), ...nums].join(".")}${m[2] ? `-${m[2]}` : ""}`;
 }
 /** the title of the page of a verse: «ŚB 3.3.1», «Caitanya-bhāgavata Madhya 28.200» */
 export function pageRef(reference: string): string {
@@ -271,6 +292,11 @@ export class Shelf {
   /** the page where a verse of the collection is */
   at(p: VersePlaceOf): ShelfAt | undefined {
     return this.of.get(`${p.docId}:${p.ordinal}`);
+  }
+  /** the numbers of a verse: «5.13.2», «1.2.28-29» */
+  numbers(v: ShelfVerse): string {
+    const at = this.at(v);
+    return [/^\d+$/.test(at?.part ?? "") && at?.part, at?.chapter, v.to > v.verse ? `${v.verse}-${v.to}` : v.verse].filter(Boolean).join(".");
   }
   /** the verse before or after one, also in the next chapter */
   next(p: VersePlaceOf, by: 1 | -1): ShelfVerse | null {

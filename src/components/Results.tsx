@@ -249,7 +249,7 @@ export function Results(p: Props) {
         {(allRecs[kind] ? list : list.slice(0, FEW_RECS)).map((r) => recRow(r, open))}
       </Kind>
     );
-  const verseCard = (v: FoundVerses["list"][number], brief: boolean) => <VerseCard key={`${v.id}:${v.doc_id}:${v.ordinal}`} t={t} v={inTheirs(v, lang)} compact brief={brief} onVerse={p.onVerse} onOpenDoc={p.onOpenDoc} />;
+  const verseCard = (v: FoundVerses["list"][number], brief: boolean) => <VerseCard key={`${v.id}:${v.doc_id}:${v.ordinal}`} t={t} v={inTheirs(v, lang)} brief={brief} onVerse={p.onVerse} onOpenDoc={p.onOpenDoc} />;
   const versePage = verses.page && (
     <button className="res-page" onClick={() => p.onVersePage(verses.page!)}>
       <BookOpen size={15} />

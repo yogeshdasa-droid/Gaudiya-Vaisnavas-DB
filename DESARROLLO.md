@@ -2,7 +2,7 @@
 
 Documento para retomar el trabajo en el futuro (una persona o una sesión nueva de Claude).
 Resume qué es la app, cómo está hecha, qué reglas no hay que romper y qué queda pendiente.
-Última actualización: **26-12-2026** (versión **0.30.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
+Última actualización: **26-12-2026** (versión **0.31.0**). Desde la 0.17.7 la app se llama **Vaiṣṇava-kośa** en
 pantalla (logo: libro abierto con tilaka); el nombre interno (`productName`), el identifier y las carpetas siguen igual.
 
 > **Para retomar con Claude**, basta con abrir esta carpeta y decir algo como:
@@ -231,7 +231,7 @@ src/                                 (React: la interfaz)
                     foto, «+12», mover y acercar, «?» y buscador
     audios/   names.ts (qué dice el nombre de un archivo), Transport (controles, barra de abajo, teclas), VideoScreen, Continue, PlayButton (la foto que se pulsa)
     Rail.tsx, Lineage.tsx, Vamsa.tsx, Panorama.tsx, PlaceView.tsx, HariKatha.tsx, Anthology.tsx, Audios.tsx,
-    Verses.tsx (+ VersePage.tsx, la página de un verso), PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
+    Verses.tsx (+ VerseList.tsx, los versos de un capítulo; VersePage.tsx, la página de un verso), PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
     Home.tsx (+ Today.tsx, TodayYears.tsx: «Hoy»), Results.tsx (+ Talks.tsx, VerseCard.tsx, useVerses.ts), ContextMenu.tsx, ui.tsx
     ScreenTabs.tsx  las pestañas de las pantallas que comparten botón en la barra; recordings.ts, título y sitio de una grabación
   phrase.ts, find.ts, pdfFind.ts   encontrar una frase por sus letras (sin signos, con una errata) en un texto o en un PDF
@@ -300,7 +300,14 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   - **Una referencia tecleada** (`findRef`) va a la estantería de «Versos» si la obra está entera allí (`isWholeWork`); si no, a la base. Los nombres de las obras
     con una o dos letras mal se reconocen (`misspelt` en `verse_cites.rs`), y un nombre de persona con un número ya no es una obra (`OF_A_WORK`).
   - **Página de un verso** (`VersePage.tsx`): devanāgarī, transliteración, palabra por palabra, traducción, significado, qué dicen otros libros
-    y dónde está; ‹ › van al anterior y al siguiente. Pulsar un verso en cualquier sitio abre su página; pulsar un libro lo abre **en el verso**.
+    y dónde está. Pulsar un verso en cualquier sitio abre su página; pulsar un libro lo abre **en el verso**. Arriba, siempre a la vista (`.verse-head`), el
+    anterior y el siguiente con su número, y entre los dos una casilla para ir a otro (`refFrom`): lo que no se escribe se toma del verso abierto («14» → mismo
+    capítulo, «3.14» → mismo canto, «5.3.14», «bg 2.13»). También con las teclas ← →.
+  - **Los versos de un capítulo** (`VerseList.tsx`; Whisper, de los recuadros que había: «no me termina de gustar»): una sola hoja, con el papel y la letra de la
+    página de un verso; el número delante, el verso, su traducción, y la fila entera abre su página. En los resultados y en «Hoy» (`VerseCard.tsx`), lo mismo en
+    pequeño: la referencia primero, sin recuadros. «Otras obras», por orden alfabético (`byName`: sin contar acentos ni «Śrī»).
+  - `without_steps` quita del final de la traducción los restos de la web de donde vino («…abode.Text 4Text 6»: 1.700 versos, casi todo el canto X y CC Ādi). En el
+    texto del libro siguen.
   - El devanāgarī lo escribe `devanagari.ts` a partir de la transliteración (en bengalí no: `isSanskrit`). Todo lo demás es de los libros, con
     el nombre del suyo debajo; nada inventado.
   - **Obras** (`works`): cada obra, una vez, con los versos de «Versos» y los de los demás libros juntos. Las que están enteras en «Versos»
@@ -481,6 +488,11 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.31.0 (26-12-2026), los versos de un capítulo en una hoja, y pasar de uno a otro
+- La lista de los versos de un capítulo, los resultados y «Hoy», hechos otra vez; flechas y casilla para ir a otro verso, arriba; «Otras obras», por orden
+  alfabético; fuera los restos «Text 4Text 6»: §5, Versos.
+- El formato de los datos no cambia (12) ni la base de versos (`MADE` 7). 154 pruebas de Rust + 11 «ignored», 199 de la interfaz.
 
 ### 0.30.0 (26-12-2026), la lista de las fichas
 - «Mi paramparā» recta y numerada, filtros de un clic, letras, número en cada fila: §5, «La lista de las fichas».

@@ -182,7 +182,7 @@ export function Today({ t, lang, persons, places, docs, reload, onPerson, onPlac
       <div className="today-side">
         {verse && (
           <Part icon={<Quote size={14} />} name={verse.theirs ? D.theirVerse : D.verse}>
-            <VerseCard t={t} v={inTheirs(verse.verse, lang)} compact brief onVerse={onVerse} onOpenDoc={onOpenDoc} />
+            <VerseCard t={t} v={inTheirs(verse.verse, lang)} brief onVerse={onVerse} onOpenDoc={onOpenDoc} />
           </Part>
         )}
         {place && (
