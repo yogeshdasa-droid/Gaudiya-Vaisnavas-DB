@@ -83,7 +83,8 @@ const es = {
     inBooks: "En los cancioneros",
     notInBooks: "Ningún cancionero lo dice así. Prueba con menos palabras.",
     findWords: "Buscar su letra en los cancioneros",
-    loose: "Grabaciones que no son de una canción del libro",
+    loose: "Grabaciones que no son de una canción de los libros",
+    alsoIn: "También en",
     noFolder: "Elige la carpeta donde están las canciones (una carpeta para cada cantante).",
   },
   au: {
@@ -1848,7 +1849,8 @@ const en: Dict = {
     inBooks: "In the song books",
     notInBooks: "No song book says it so. Try with fewer words.",
     findWords: "Look for its words in the song books",
-    loose: "Recordings of no song of the book",
+    loose: "Recordings of no song of the books",
+    alsoIn: "Also in",
     noFolder: "Choose the folder where the songs are (a folder for each singer).",
   },
   au: {

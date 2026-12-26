@@ -152,7 +152,7 @@ src-tauri/src/                       (Rust: datos y lógica)
   verse_brs.rs    las tres ediciones del Bhakti-rasāmṛta-sindhu que numeran sus versos (cada una a su manera)
   verse_works.rs  las demás obras que numeran sus versos (Stavāvalī, Saṅkalpa-kalpavṛkṣa…): una tabla (`BOOKS`) y una manera de leer por cada clase de libro
   verse_cites.rs  las referencias, escritas o tecleadas de cualquier manera («Bhag. 10.14.8», «cb madhya 28.200») → una sola
-  verse_sets.rs   los libros de versos que se leen por sus capítulos o canciones en «Versos»: Ślokāmṛtam y Gauḍīya-gīti-guccha
+  verse_sets.rs   los libros de versos que se leen por sus capítulos o canciones en «Versos»: Ślokāmṛtam y los 23 cancioneros
   verse_tidy.rs   lo que parece un verso y no lo es (índices, palabra por palabra suelta, frases en español) y las traducciones, limpias
   readers.rs  conexiones que solo leen, varias a la vez (`state.read`); la que escribe es `state.db()`
   library.rs  la Library de una ficha (carpeta del PC), los PDF de Calibre, el EPUB de cada libro y los archivos por trozos
@@ -310,10 +310,23 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
     - **Una estrofa es un verso** (`Entry.apart`): otros libros traen la canción entera de un tirón, y sin esto se la tragaban.
     - **Canciones, A–Z** (`SongsAZ`, `songsAZ` y `findSongs`; `at.az`): las 259 por orden alfabético, sin contar «Śrī», con letras para saltar y una casilla que busca
       por nombre, primera línea, autor o tema, escrito de cualquier manera («kôri» = «kari», «ĵadi» = «yadi»). Al volver de una canción, la lista está como estaba (`azWas`).
+    - **Cinco cancioneros, canción a canción** (Whisper: «sí, pon las canciones de esos cancioneros una a una»): además del Gīti-guccha, «Songs of the Vaiṣṇava
+      Ācāryas» (#6108, 60 canciones), Śaraṇāgati con su comentario (#6905, 51), Prārthanā (#6294, 53) y los Hindī Bhajanas (#6840, 23). Su texto lo hace
+      `versos/cancioneros.mjs` desde los PDF, por la letra de cada cosa. El texto del Prārthanā no lleva signos («hari hari! bifale janama gonainu»): así está impreso, y así se
+      deja; solo los nombres de las canciones los llevan. Para poner otro: su tabla en ese script, `cargar-uno.mjs`, una línea en `SETS` y subir `MADE`.
+    - **Los otros 18 cancioneros** (0.36.0; Whisper: «haz lo mismo con el Kalyāṇa-kalpataru, el Gītāvalī y los demás cancioneros»): `versos/mas-cancioneros.mjs` tiene una entrada por
+      libro en `BOOKS` (cada PDF se lee a su manera) y `versos/cancion.mjs` lo que es común. `node versos/mas-cancioneros.mjs <ficha> <pdf> <salida>` dice cuántas canciones y estrofas, y
+      lo que le parece raro. Con estos son 23 cancioneros. Los de `PLAIN` (en `verse_sets.rs`) van sin diacríticos: su letra no se pone delante de la de otro libro (`is_good`).
+      **Fuera a propósito**: #6740 y #6274 (escaneos con muchas erratas), #6913 y #6890 (solo fotos de las páginas), #6683 y #6856 (no son cancioneros), y los repetidos (#6445, #6951, #6439, #6014,
+      los Kirtan Guide viejos y las ediciones viejas del Gīti-guccha).
+    - **La misma canción en varios libros** (`songs.ts`, `allSongs`): se reconoce por cómo empieza (`begins`, sus primeras líneas, comparadas por su sonido: `apart` ≤ 1/5), no por su
+      nombre, que cambia de un libro a otro. Es de la del primero de `SETS`, y su hoja dice «También en …». Entre todos, 934 canciones distintas. Lo que va entre paréntesis en el
+      título de un libro posterior es solo otro nombre, y un nombre casi igual (una letra) es del libro que va antes. Sus grabaciones son las mismas en
+      cualquier libro (`keyAt`). En la base de versos, los dos primeros de `SETS` van delante (`is_first`); los demás, detrás de ellos.
     - **Escuchar una canción** (`songAudio.ts`, `SongAudio.tsx`; Whisper: «sometimes the same song is sang by different artist, would be nice to choose which one»):
       las grabaciones son archivos de una carpeta del PC (biblioteca nº -2, `SONGS_LIB`; por defecto `O:\Gaudiya Vaisnavas DB\_resources`), con una carpeta por
       cantante. De qué canción es cada una lo dice su nombre, escrito de cualquier manera (`sounds`: «Gourangera duti pada» = «Gaurāṅgera du’ṭī pada»); si dos
-      canciones empiezan igual («Hari hari kabe mora»), no se dice de ninguna. Lo que se elige a mano va en la base (`pref:songAudio`: `of`, las canciones de un
+      canciones empiezan igual («Hari hari kabe mora»), no se dice de ninguna, y tampoco si el archivo solo se llama «Kirtan 2» o «Bhajan» (`ANY`). Lo que se elige a mano va en la base (`pref:songAudio`: `of`, las canciones de un
       archivo; `singers`, cómo se llama cada carpeta) y manda sobre el nombre. Un MP3 nuevo en la carpeta sale solo al abrir la app otra vez.
       Suenan en el reproductor de «Audios» con `Track.song` (`at`, dónde está su letra): empiezan por el principio, a su velocidad, no se marcan como escuchadas, y al acabar no
       siguen con la misma canción de otro cantante; «anterior» y «siguiente» cambian de cantante.
@@ -325,7 +338,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
       veces no se repite; `folderOf` encuentra la carpeta por el nombre con que se enseña) y queda dicho en `of`. Un **enlace** va en `songAudio.links` (`withLink`, `pageOf`);
       sale como uno más de los que la cantan (`Recording.url`), se abre dentro de la ventana (`setSongPage`, que pone App) y no entra en el reproductor ni en «Por cantante».
     - **Los demás cancioneros** (`songBooks.ts`, `SongBooks.tsx`; «all those are»): los de la carpeta «Vaiṣṇava Song Book» y los que lo dicen en su título (`CALLED`): sus portadas, y
-      buscar unas palabras dentro de todos. Su texto está cortado por páginas, no por canciones: solo el Gīti-guccha tiene las suyas una a una en «Versos». Una grabación que no es de
+      buscar unas palabras dentro de todos. Su texto está cortado por páginas, no por canciones, menos el de los 23 que están una a una en «Versos», que salen los primeros. Una grabación que no es de
       ninguna canción del libro lleva un botón que busca su letra ahí (`wordsOf`).
     - **Los stotras** (`STOTRAS`): «Dāmodarāṣṭaka 3» y no «3», para once oraciones conocidas; salen enteras en «Otras obras».
   - **«Manaḥ-śikṣā 9 pt», «… p. 43»**: dice dónde se cita el verso, no cuál es; `verse_cites::read` no lo toma por su número. «ch. 59» deja la obra sin número.
@@ -352,6 +365,9 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   - **La traducción escrita por el usuario** (`verse_own.rs`, tabla `verse_own`, formato 12): en la página de un verso, «Escribir la traducción» o «Añadir la
     tuya». Va antes que las de los libros, que se quedan. El índice se rehace y sus números cambian: un verso encuentra la suya por sus letras, en
     cualquiera de las formas en que lo escriben los libros (`keys`), o por su referencia. Sale también en las tarjetas (`inTheirs`).
+  - **Al juntar los versos parecidos** (`verse_index.rs`, `MADE` 11): se enseña la forma que más textos escriben igual (`ways`, `choose`), entre las que tienen casi todos los signos. Un grupo
+    no se va con otro si sus versos principales no se parecen (`related`): así se perdía «oṁ ajñāna-timirāndhasya…». Una estrofa, y la misma con media de otra detrás, son dos (`with_another`).
+    Los textos de un cancionero se leen aunque no lleven ni un signo, y sus estrofas nunca se toman por inglés (`is_named` en `verse_read.rs`).
   - Si cambia la forma de hacerlo: subir `MADE`. El índice viejo se da por caducado y se rehace solo al buscar un verso (también a las 24 h
     si cambió la biblioteca). No es `DATA_VERSION`: es una tabla derivada.
   - Los títulos de los capítulos: `src/data/verse-chapters.json` (`scripts/datos/versos/capitulos.mjs`). SB 11.3–31 y 12 no los tienen.
@@ -519,6 +535,20 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.36.0 (26-12-2026), los demás cancioneros, una a una
+- Otros 18: Kalyāṇa-kalpataru, los dos Gītāvalī, Gīta-mālā, Kirtan Guide, Daily Kīrtana Handbook, Śrī Nāmāṣṭaka, las canciones de Narottama, Govinda dāsa, Rūpa Gosvāmī y Bhaktisiddhānta Sarasvatī…
+  y el Gīti-guccha en español (§5, «Los otros 18 cancioneros»). 934 canciones distintas (antes 331), en 23 libros; 203 con grabación, y 581 de las 910 grabaciones saben su canción (antes 543).
+- La página de una canción dice en qué otros libros está, y cada uno se abre con un clic («También en»).
+- **Versos que no salían**: «oṁ ajñāna-timirāndhasya…» y otros se quedaban dentro de un verso parecido; y «vāñchā-kalpa-taru…» salía con las erratas de un libro (§5, «Al juntar los versos parecidos»).
+- El formato de los datos no cambia (12); la base de versos se rehace sola (`MADE` 11): 83.670 versos. 164 pruebas de Rust + 11 «ignored», 226 de la interfaz.
+- **Idea**: el #6740 (Aṣṭakāla-līlā-padāvalī) y el #6274, cuando el taller los lea bien.
+
+### 0.35.0 (26-12-2026), las canciones de otros cuatro cancioneros, una a una
+- «Songs of the Vaiṣṇava Ācāryas», Śaraṇāgati, Prārthanā y los Hindī Bhajanas, en «Versos» y en «Canciones»: con su letra, palabra por palabra, traducción, autor y
+  comentario (§5, «Cinco cancioneros»). 331 canciones distintas (antes 259), 185 con grabación; 47 grabaciones más encuentran su canción (543 de 910).
+- Mismo número de ficha, carpeta y portada: solo cambia el texto de esos cuatro libros. De sus PDF no falta nada (comparado línea a línea); la página 15 del #6108 no tiene texto.
+- El formato de los datos no cambia (12); la base de versos se rehace sola (`MADE` 9). 162 pruebas de Rust + 11 «ignored», 226 de la interfaz.
 
 ### 0.34.0 (26-12-2026), «Canciones», y la Library con el buscador arriba
 - «Audios y Vídeos» tiene una tercera pestaña, **Canciones**: §5, Versos («Escuchar una canción»), con los demás cancioneros de la biblioteca (57 libros).

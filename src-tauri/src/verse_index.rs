@@ -70,11 +70,35 @@ struct Entry {
     named: Vec<String>,
     /// one of the Ślokāmṛtam or of the Gīti-guccha, where each verse is by itself: what has it with others is not taken for it
     apart: bool,
+    /// how the texts write it, each way with its signs («namaḥ», «nāmaḥ»), and how many times
+    ways: Vec<(String, u32, String)>,
 }
 
 impl Entry {
     fn new(best: String, reference: Option<String>, sure: u8) -> Self {
-        Entry { best, reference, sure, places: HashSet::new(), notes: vec![], named: vec![], apart: false }
+        Entry { best, reference, sure, places: HashSet::new(), notes: vec![], named: vec![], apart: false, ways: vec![] }
+    }
+    /// A text writes it so. (Of a way of writing it, the one that is in lines.)
+    fn way(&mut self, verse: &str) {
+        let signs: String = verse.chars().filter(|c| c.is_alphabetic()).flat_map(char::to_lowercase).collect();
+        if let Some(w) = self.ways.iter_mut().find(|w| w.0 == signs) {
+            w.1 += 1;
+            if !w.2.contains('\n') && verse.contains('\n') {
+                w.2 = verse.to_string();
+            }
+        } else if self.ways.len() < 24 {
+            self.ways.push((signs, 1, verse.to_string()));
+        }
+    }
+    /// The way that more texts have, of those with all or nearly all their signs (one more is a slip: «namo nāmaḥ»); in
+    /// lines, if some text has it so.
+    fn choose(&mut self) {
+        let lines = self.best.contains('\n');
+        let l: Vec<_> = self.ways.iter().filter(|w| w.2.contains('\n') == lines).map(|w| (dia_count(&w.0), w)).collect();
+        let most = l.iter().map(|w| w.0).max().unwrap_or(0);
+        if let Some((_, w)) = l.into_iter().filter(|w| w.0 * 100 >= most * 85).max_by_key(|(n, w)| (w.1, *n, std::cmp::Reverse(w.0.clone()))) {
+            self.best = w.2.clone();
+        }
     }
     /// (a verse that is everywhere: the notes of a few dozens of texts are enough)
     fn note(&mut self, n: Note) {
@@ -167,7 +191,7 @@ pub fn same_verse(a: &str, b: &str) -> bool {
 }
 
 /// how the index is made: another number when it changes, and the one made before is made again
-const MADE: &str = "8";
+const MADE: &str = "11";
 
 #[derive(Default)]
 struct Out {
@@ -212,9 +236,9 @@ struct DocRead {
 fn rank_of(title: &str, dir: &str, source: &str) -> u8 {
     let l = letters(title);
     // (of these two, the edition that is well made goes before the others)
-    if crate::verse_sets::is_one(source) || l.contains("slokamrta") {
+    if crate::verse_sets::is_first(source) || l.contains("slokamrta") {
         0
-    } else if dir.starts_with("Libros/Nārāyaṇa Mahārāja") {
+    } else if dir.starts_with("Libros/Nārāyaṇa Mahārāja") || crate::verse_sets::is_good(source) {
         1
     } else if dir.starts_with("Libros") {
         2
@@ -404,6 +428,9 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                 1 => more,
                 _ => false,
             };
+            if e.sure == 0 {
+                e.way(&v.verse);
+            }
             if better {
                 e.best = v.verse;
             }
@@ -419,6 +446,9 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         }
     }
 
+    for e in by_f.values_mut().filter(|e| e.sure == 0 && e.reference.is_none() && e.ways.len() > 1) {
+        e.choose();
+    }
     // (the contents pages, the word for word of a verse of the page before, the first lines of an index…)
     by_f.retain(|_, e| e.reference.is_some() || !e.notes.is_empty() || !verse_tidy::is_none(&e.best, e.places.iter().map(|p| p.0).collect::<HashSet<_>>().len()));
     clock("the texts");
@@ -473,6 +503,12 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         if one.sure == 1 && other.sure == 1 && one.reference.as_deref().zip(other.reference.as_deref()).is_some_and(|(a, b)| another_number(a, b)) {
             continue;
         }
+        // (a stanza and the same one with half of another before it are not two spellings of one: the last of the
+        // Guru-paramparā, that a book has with the end of the one before). Of those that a text says where they are from,
+        // the piece and the whole go together, as always.
+        let cited = |e: &Entry| e.notes.iter().any(|n| n.cite.is_some());
+        let (la, lb) = (items[i].0.len(), items[j].0.len());
+        let with_another = (one.apart || other.apart || !cited(one) && !cited(other)) && ((of_a >= 0.9 && lb * 100 >= la * 135) || (of_b >= 0.9 && la * 100 >= lb * 135));
         match (one.reference.is_some(), other.reference.is_some()) {
             (true, true) if of_a >= SAME && of_b >= SAME => {
                 let (x, y) = (find(&mut parent, i), find(&mut parent, j));
@@ -487,7 +523,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                 quoted_by.entry(of_book).or_default().push(other);
                 said.entry(other).or_default().extend(common);
             }
-            _ if of_a >= SAME && of_b >= SAME => {
+            _ if of_a >= SAME && of_b >= SAME && !with_another => {
                 let (x, y) = (find(&mut parent, i), find(&mut parent, j));
                 parent[x] = y;
             }
@@ -498,7 +534,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                 quoted_by.entry(stanza).or_default().push(row);
                 said.entry(row).or_default().extend(common);
             }
-            _ => inside.push(if of_a >= SAME { (i, j) } else { (j, i) }),
+            _ => inside.push(if of_a >= of_b { (i, j) } else { (j, i) }),
         }
     }
     // what is of no book, or has something else besides
@@ -511,11 +547,24 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
     // a piece of a verse, or several verses in a row: with the one that more texts have
     let texts: HashMap<usize, usize> =
         groups.iter().map(|(r, l)| (*r, l.iter().flat_map(|m| items[*m].1.places.iter().map(|p| p.0)).collect::<HashSet<_>>().len())).collect();
+    // (the spelling that more texts have: what a group is. That some odd one of its spellings has a piece of another verse says
+    // nothing: «ajñāna-timirāndhasya…» went away with «vāñchā-kalpa-tarubhyaś ca…», for a text that has the end of one
+    // and the other, and could not be found)
+    let main: HashMap<usize, usize> =
+        groups.iter().filter_map(|(r, l)| Some((*r, *l.iter().max_by_key(|&&m| (items[m].1.places.len(), std::cmp::Reverse(m)))?))).collect();
+    let mut related: HashMap<(usize, usize), bool> = HashMap::new();
     let mut goes_with: HashMap<usize, (usize, usize)> = HashMap::new();
     for (small, big) in inside {
         let (s, b) = (find(&mut parent, small), find(&mut parent, big));
         let (Some(&ns), Some(&nb)) = (texts.get(&s), texts.get(&b)) else { continue };
         if s == b || items[s].1.reference.is_some() || items[b].1.reference.is_some() {
+            continue;
+        }
+        let is_piece = *related.entry((s.min(b), s.max(b))).or_insert_with(|| {
+            let (x, y) = (items[main[&s]].0.as_str(), items[main[&b]].0.as_str());
+            part_in(x, y) >= SAME || part_in(y, x) >= SAME
+        });
+        if !is_piece {
             continue;
         }
         let (what, with, n) = if ns > nb { (b, s, ns) } else { (s, b, nb) };
@@ -533,7 +582,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             if let Some(l) = groups.remove(&what) {
                 // (what had gone with it, too, if it has something of the new one; if not, it is a verse by itself again)
                 for (root, g) in guests.remove(&what).unwrap_or_default() {
-                    let here = &items[groups[&with][0]].0;
+                    let here = &items[main[&with]].0;
                     if g.iter().any(|&m| part_in(&items[m].0, here) >= SAME || part_in(here, &items[m].0) >= SAME) {
                         guests.entry(with).or_default().push((root, g));
                     } else {
@@ -604,11 +653,15 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             if cands.is_empty() {
                 cands = members.clone();
             }
-            // the spelling most texts have; among those, the one with all its signs
             let texts = |m: usize| items[m].1.places.iter().map(|p| p.0).collect::<HashSet<_>>().len();
             let ratio = |m: usize| dia_count(&items[m].1.best) * 1000 / items[m].1.best.chars().count().max(1);
-            // (and before that, one with all its syllables: with no word lost)
-            cands.sort_by_cached_key(|&m| (!in_metre(&items[m].1.best), std::cmp::Reverse(texts(m).min(3)), std::cmp::Reverse(ratio(m)), items[m].1.best.clone()));
+            // one with all its syllables (with no word lost), that several texts have, with its signs; and of those that
+            // have nearly all of them, the one that more texts have («namo namaḥ», and not «namo nāmaḥ», which has one more)
+            let first = |m: usize| (!in_metre(&items[m].1.best), std::cmp::Reverse(texts(m).min(3)));
+            let top = cands.iter().map(|&m| first(m)).min();
+            cands.retain(|&m| Some(first(m)) == top);
+            let most = cands.iter().map(|&m| ratio(m)).max().unwrap_or(0);
+            cands.sort_by_cached_key(|&m| (ratio(m) * 100 < most * 85, std::cmp::Reverse(texts(m)), std::cmp::Reverse(ratio(m)), items[m].1.best.clone()));
             (items[cands[0]].1.best.trim_end_matches(NOTE_SIGNS).to_string(), None, 0)
         };
         // (what quotes it helps to find it when it is as long: another spelling)
@@ -2002,6 +2055,26 @@ mod tests {
         assert_eq!(v.translation_from.unwrap().title, "Slokamrtam");
         assert_eq!(v.best.lines().count(), 4);
         assert!(one(&conn, 99_999).unwrap().is_none());
+    }
+
+    /// A verse that many texts have is not lost because one of them has the half of another one after it: they are two, and each
+    /// one is written as more texts write it.
+    #[test]
+    fn two_verses_that_a_text_has_half_together() {
+        let mut conn = quoted();
+        let guru = "ajñāna-timirāndhasya jñānāñjana-śalākayā\ncakṣur unmīlitaṁ yena tasmai śrī-gurave namaḥ";
+        let (one_half, other) = ("vāñchā-kalpa-tarubhyaś ca kṛpā-sindhubhya eva ca", "patitānāṁ pāvanebhyo vaiṣṇavebhyo namo ");
+        let block = |v: &str| format!("::: verse\n{v}\n:::\n");
+        let mut texts = vec![block(guru), block(guru), block(&format!("{guru} {one_half}"))];
+        texts.extend(["namaḥ", "nāmaḥ", "namaḥ", "namaḥ"].map(|n| block(&format!("{one_half}\n{other}{n}"))));
+        for (i, text) in texts.iter().enumerate() {
+            let id = 20 + i as i64;
+            conn.execute("INSERT INTO docs(id, collection, dir, title, stem, kind) VALUES (?1, 'Libros', 'Libros', ?2, ?2, 'md')", params![id, format!("Book {id}")]).unwrap();
+            conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (?1, 0, '', ?2)", params![id, text]).unwrap();
+        }
+        build(&mut conn).unwrap();
+        assert_eq!(search(&conn, "ajnana timirandhasya", 5).unwrap()[0].best, guru);
+        assert_eq!(search(&conn, "vancha kalpa tarubhyas", 5).unwrap()[0].best, format!("{one_half}\n{other}namaḥ"));
     }
 
     /// A play is read by its acts, and what comes before the first scene goes before it; the number that another book gives to a

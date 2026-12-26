@@ -7,7 +7,6 @@ import type { T } from "../i18n";
 import { renderMarkdown } from "../markdown";
 import { usePersisted } from "../persisted";
 import { letterSize } from "../reading";
-import { songKey } from "../songAudio";
 import { pageRef, VerseKey, VersesAt } from "../verseRefs";
 import { findSongs, firstLine, grouped, isStanza, numbered, placeOf, readSet, SetAt, setSteps, songsAZ } from "../verseSets";
 import { PageHead } from "./PageHead";
@@ -24,8 +23,9 @@ export function useVerseSets(again?: unknown): VerseSet[] | null {
     let alive = true;
     api.verseSets().then(
       (s) => {
-        known = s;
-        if (alive) setSets(s);
+        // (the same as before: what is made with them is not made again)
+        if (JSON.stringify(s) !== JSON.stringify(known)) known = s;
+        if (alive) setSets(known);
       },
       () => alive && setSets((was) => was ?? []),
     );
@@ -65,14 +65,15 @@ export function SetRow({ t, set, onAt }: { t: T; set: VerseSet; onAt: (at: Verse
 
 /** «Versos › Śrī Ślokāmṛtam › Guru-tattva»; and on a sheet, that has its name on top, only the numbers: «… › 1 › 3» */
 function SetCrumbs({ t, set, part, section, onAt }: { t: T; set: VerseSet; part?: SetPart; section?: SetSection; onAt: OnAt }) {
+  const whole = set.parts.length === 1; // (a book that is not divided)
   const chapter = numbered(part?.name ?? "");
   const topic = numbered(section?.name ?? "").n;
   return (
     <span className="verse-crumbs">
       <button onClick={() => onAt()}>{t.verses}</button>
       <ChevronRight size={15} />
-      {part ? <button onClick={() => onAt({ set: set.doc })}>{set.title}</button> : <span>{set.title}</span>}
-      {part && (
+      {(whole ? section?.name : part) ? <button onClick={() => onAt({ set: set.doc })}>{set.title}</button> : <span>{set.title}</span>}
+      {part && !whole && (
         <>
           <ChevronRight size={15} />
           {section?.name ? (
@@ -119,7 +120,7 @@ function SongsAZ({ t, set, audio, onAt }: { t: T; set: VerseSet; audio: SongAudi
   const [typed, setTyped] = useState(azWas.typed);
   /** only those that can be listened to */
   const [only, setOnly] = useState(azWas.only);
-  const heard = useMemo(() => every.filter((s) => audio?.of.has(songKey(s.name))), [every, audio]);
+  const heard = useMemo(() => every.filter((s) => audio?.of.has(audio.all.keyAt(s.at))), [every, audio]);
   const songs = only && audio ? heard : every;
   const shown = useMemo(() => findSongs(songs, typed), [songs, typed]);
   const list = useRef<HTMLDivElement>(null);
@@ -209,7 +210,7 @@ function SongsAZ({ t, set, audio, onAt }: { t: T; set: VerseSet; audio: SongAudi
 /** One of these books: its chapters, the topics or the songs of one of them, and the verses, as the book has them. */
 export function VerseSets({ t, sets, at, fontSize, onAt, onVerse, onOpenDoc }: { t: T; sets: VerseSet[]; at: SetAt; fontSize: number; onAt: OnAt; onVerse: (v: VerseKey) => void; onOpenDoc: OpenDoc }) {
   const { set, part, section } = readSet(sets, at);
-  const audio = useSongAudio(set);
+  const audio = useSongAudio(set?.songs ? sets : undefined);
   const picker = useSongPicker(t, audio);
   if (!set) return <PageHead t={t} icon={Quote} title={t.verses} sub={t.versesNothing} />;
   if (part && section) return <Sheet key={section.ordinal} t={t} set={set} part={part} section={section} audio={audio} fontSize={fontSize} onAt={onAt} onVerse={onVerse} onOpenDoc={onOpenDoc} />;
@@ -217,7 +218,7 @@ export function VerseSets({ t, sets, at, fontSize, onAt, onVerse, onOpenDoc }: {
   const sub = part ? [set.songs ? t.versesSongs(part.sections.length) : t.versesTopics(part.sections.length), countOf(t, set, part.verses)] : [countOf(t, set, set.verses)];
   return (
     <>
-      <PageHead t={t} icon={Quote} title={<SetCrumbs t={t} set={set} part={part} onAt={onAt} />} sub={sub.join(" · ")} actions={set.songs && !part && <SetTabs t={t} set={set} az={false} onAt={onAt} />} />
+      <PageHead t={t} icon={Quote} title={<SetCrumbs t={t} set={set} part={part} onAt={onAt} />} sub={sub.join(" · ")} actions={set.songs && (!part || set.parts.length === 1) && <SetTabs t={t} set={set} az={false} onAt={onAt} />} />
       <div className={`verse-chapters${set.songs ? " songs" : ""}`}>
         {part
           ? grouped(part.sections).map((g) => (
@@ -239,7 +240,7 @@ export function VerseSets({ t, sets, at, fontSize, onAt, onVerse, onOpenDoc }: {
 export function Row({ t, name, first, author, count, onClick, audio, at, onAdd }: { t: T; name: string; /** how the song begins */ first?: string; author?: string; count?: string; onClick: () => void; audio?: SongAudio | null; at?: SetAt; onAdd?: (name: string, at: SetAt) => void }) {
   const now = useNow();
   const { n, name: called } = numbered(name);
-  const sung = at && audio ? (audio.of.get(songKey(name)) ?? []) : null;
+  const sung = at && audio ? (audio.of.get(audio.all.keyAt(at)) ?? []) : null;
   const row = (
     <button onClick={onClick}>
       <b>{n}</b>
@@ -269,6 +270,9 @@ function Sheet({ t, set, part, section, audio, fontSize, onAt, onVerse, onOpenDo
     return () => void (alive = false);
   }, [set.doc, section.ordinal]);
   const [before, after] = setSteps(set, section);
+  const here = placeOf(set, part, section);
+  /** the other books that have this song */
+  const others = audio?.all.places.get(audio.all.keyAt(here))?.filter((p) => p.at.set !== set.doc) ?? [];
   const book = () => onOpenDoc(set.doc, section.ordinal);
   const at = numbered(section.name || part.name);
   const steps = (named: boolean) => (
@@ -308,11 +312,21 @@ function Sheet({ t, set, part, section, audio, fontSize, onAt, onVerse, onOpenDo
       {items && (
         <article className="verse-sheet verse-list verse-set" style={{ fontSize: letterSize(fontSize) }}>
           <header>
-            <p>{section.name ? `${set.title} · ${numbered(part.name).name}` : set.title}</p>
+            <p>{section.name && set.parts.length > 1 ? `${set.title} · ${numbered(part.name).name}` : set.title}</p>
             <h1>{at.name}</h1>
             {section.author && <p>{section.author.replace(/ +\n/g, "\n")}</p>}
           </header>
-          {audio && <SongSounds t={t} audio={audio} name={section.name || part.name} at={placeOf(set, part, section)} />}
+          {audio && <SongSounds t={t} audio={audio} name={section.name || part.name} at={here} />}
+          {others.length > 0 && (
+            <p className="vs-also">
+              {t.song.alsoIn}
+              {others.map((p) => (
+                <button key={`${p.at.set}|${p.at.section ?? p.at.part}`} onClick={() => onAt(p.at)}>
+                  {p.title}
+                </button>
+              ))}
+            </p>
+          )}
           {items.map((it, i) =>
             it.kind === "title" ? (
               <h2 key={i} dangerouslySetInnerHTML={{ __html: renderMarkdown(it.text) }} />

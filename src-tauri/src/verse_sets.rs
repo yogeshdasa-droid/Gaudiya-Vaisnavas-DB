@@ -1,7 +1,9 @@
 //! The books that are made of verses and are not one work: the Śrī Ślokāmṛtam, by its chapters and topics, and the Śrī
-//! Gauḍīya-gīti-guccha, by its songs (Whisper, 26-12-2026: «tienen muchos versos, también deberían estar en Versos»). They are
-//! texts of the library like any other (scripts/datos/versos/slokamrta.mjs and giti-guccha.mjs make them): «Versos» reads them
-//! as they are, in the order of the book, and each verse opens its page in the index.
+//! Gauḍīya-gīti-guccha, by its songs (Whisper, 26-12-2026: «tienen muchos versos, también deberían estar en Versos»); and the
+//! other song books of the library («sí, pon las canciones de esos cancioneros una a una», «haz lo mismo con los demás»). They
+//! are texts of the library like any other (scripts/datos/versos/slokamrta.mjs, giti-guccha.mjs, cancioneros.mjs and
+//! mas-cancioneros.mjs make them): «Versos» reads them as they are, in the order of the book, and each verse opens its page in
+//! the index.
 
 use crate::verse_index::{letters, part_in, same_verse};
 use regex::Regex;
@@ -9,12 +11,50 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use std::sync::LazyLock;
 
-/// Where each of them comes from (`docs.source`), how it is called, and whether it is of songs.
-const SETS: [(&str, &str, bool); 2] = [("narayana:2177", "Śrī Ślokāmṛtam", false), ("narayana:2191", "Śrī Gauḍīya-gīti-guccha", true)];
+/// Where each of them comes from (`docs.source`), how it is called, and whether it is of songs. In this order a song that
+/// several have is that of the first one («Canciones»: src/songs.ts): the best editions go before the others.
+const SETS: [(&str, &str, bool); 24] = [
+    ("narayana:2177", "Śrī Ślokāmṛtam", false),
+    ("narayana:2191", "Śrī Gauḍīya-gīti-guccha", true),
+    ("calibre:615", "Songs of the Vaiṣṇava Ācāryas", true),
+    ("calibre:2608", "Śaraṇāgati", true),
+    ("calibre:1529", "Prārthanā", true),
+    ("calibre:611", "Hindī Bhajanas", true),
+    ("calibre:2157", "Daily Kīrtana Handbook", true),
+    ("calibre:646", "Gītāvalī · Daśaratha-suta dāsa", true),
+    ("calibre:2003", "Gītāvalī · Kuśakratha dāsa", true),
+    ("calibre:1996", "Śrī Nāmāṣṭaka", true),
+    ("calibre:2007", "Kalyāṇa-kalpataru", true),
+    ("calibre:3063", "Gīta-mālā", true),
+    ("calibre:2599", "Kirtan Guide", true),
+    ("calibre:1954", "Kīrtanīyaḥ Sadā Hariḥ", true),
+    ("calibre:1771", "Śrī Kīrtanāmṛtam Bindu", true),
+    ("calibre:612", "Ācāryas’ Songs Glorifying Lord Gaurāṅga", true),
+    ("calibre:634", "Padāvalī · Govinda dāsa Kavirāja", true),
+    ("calibre:647", "Songs by Narottama dāsa Ṭhākura", true),
+    ("calibre:1277", "Songs by Bhaktisiddhānta Sarasvatī Ṭhākura", true),
+    ("calibre:587", "Songs by Rūpa Gosvāmī", true),
+    ("calibre:2721", "Śrī Gaurāṅga Stavāmṛta", true),
+    ("calibre:618", "Rādhā-Giridhārī-gītāvataṁsa", true),
+    ("calibre:621", "Śrī Kṛṣṇa-kīrtana", true),
+    ("calibre:629", "Śrī Gauḍīya-gīti-guccha (español)", true),
+];
+/// Those of them that were typed without the signs of Sanskrit, all or in what they say of a stanza: they do not go before the
+/// other books of the library.
+const PLAIN: [&str; 7] = ["calibre:2007", "calibre:3063", "calibre:647", "calibre:1277", "calibre:587", "calibre:618", "calibre:621"];
 
-/// The edition of a book of verses that is well made: what it says beside a verse goes before what the others say.
 pub fn is_one(source: &str) -> bool {
     SETS.iter().any(|s| s.0 == source)
+}
+
+/// The two whose edition goes before the others: what it says beside a verse is what is shown.
+pub fn is_first(source: &str) -> bool {
+    SETS[..2].iter().any(|s| s.0 == source)
+}
+
+/// Those that are written with all their signs.
+pub fn is_good(source: &str) -> bool {
+    is_one(source) && !PLAIN.contains(&source)
 }
 
 /// The stotras that are one work wherever they are, and whose stanzas are known by their number (of the others there are
@@ -107,6 +147,8 @@ pub struct SetSection {
     pub author: String,
     /// how a song begins: «namāmīśvaraṁ sac-cid-ānanda-rūpaṁ» (they are known by it as much as by their name)
     pub first: String,
+    /// its first lines: two songs that begin so are the same one in two books
+    pub begins: String,
     pub verses: i64,
 }
 
@@ -116,13 +158,31 @@ fn author(text: &str) -> Option<&str> {
     par.strip_prefix('*')?.strip_suffix('*').filter(|s| !s.contains('*') && !s.is_empty() && s.chars().count() < 120)
 }
 
-/// The first line of the first verse of a section; not what is sung between its stanzas («[Commonly sung refrain: …]»).
-fn first_line(text: &str) -> Option<&str> {
+/// The first verse of a section; without what is sung between its stanzas («[Commonly sung refrain: …]»).
+fn first_verse(text: &str) -> Option<&str> {
     let block = text[text.find("::: verse")?..].split_once('\n')?.1.trim_start();
-    let block = if block.starts_with('[') { block.split_once(']')?.1 } else { block };
-    let line = block.trim_start().lines().next()?.trim();
-    let line = line.strip_prefix("refrain: ").unwrap_or(line);
-    Some(line).filter(|l| !l.is_empty() && *l != ":::")
+    let block = if block.starts_with('[') { block.split_once(']')?.1 } else { block }.trim_start();
+    // («refrain: …», «(Refrain) …»)
+    static REFRAIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\(?refrain:?\)?:?\s+").unwrap());
+    let block = &block[REFRAIN.find(block).map_or(0, |m| m.end())..];
+    Some(block.split("\n:::").next()?).filter(|b| !b.is_empty() && !b.starts_with(":::"))
+}
+fn first_line(text: &str) -> Option<&str> {
+    first_verse(text)?.lines().next().map(str::trim)
+}
+/// The first three lines, or a few more if they are short.
+fn first_lines(text: &str) -> Option<String> {
+    let mut out = String::new();
+    for l in first_verse(text)?.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if out.chars().count() > 90 {
+            break;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(l);
+    }
+    Some(out)
 }
 
 /// The books of this kind that the library has, with what is in each one.
@@ -132,21 +192,34 @@ pub fn all(conn: &Connection) -> rusqlite::Result<Vec<VerseSet>> {
         let doc: Option<i64> = conn.query_row("SELECT id FROM docs WHERE source = ?1 AND deleted IS NULL ORDER BY id LIMIT 1", [source], |r| r.get(0)).optional()?;
         let Some(doc) = doc else { continue };
         let mut st = conn.prepare(
-            "SELECT ordinal, COALESCE(heading, ''), (LENGTH(text) - LENGTH(REPLACE(text, '::: verse', ''))) / 9, SUBSTR(text, 1, 900) FROM sections WHERE doc_id = ?1 ORDER BY ordinal",
+            "SELECT ordinal, COALESCE(heading, ''), (LENGTH(text) - LENGTH(REPLACE(text, '::: verse', ''))) / 9, SUBSTR(text, 1, 3000), INSTR(text, '**Translation.**') + INSTR(text, '*Synonyms.*'),
+                    (LENGTH(text) - LENGTH(REPLACE(text, '::: verse ', ''))) / 10 FROM sections WHERE doc_id = ?1 ORDER BY ordinal",
         )?;
         let mut rows = st.query([doc])?;
         let mut parts: Vec<SetPart> = vec![];
         while let Some(r) = rows.next()? {
             let (ordinal, heading, verses, begins): (i64, String, i64, String) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
-            if verses == 0 {
+            // (a preface that quotes verses, and the text there was before, taken out of the PDF as it came, are nothing to show)
+            if verses == 0 || !heading.contains(STEP) && r.get::<_, i64>(4)? == 0 {
                 continue;
             }
+            // (in the books with a commentary the stanzas of a song have their number, and the verses quoted there have none)
+            let numbered: i64 = r.get(5)?;
+            let verses = if !is_first(source) && numbered > 0 { numbered } else { verses };
             let mut steps = heading.split(STEP);
             let part = steps.next().unwrap_or_default().to_string();
             let mut steps: Vec<&str> = steps.collect();
             let name = steps.pop().unwrap_or_default().to_string();
             let of_a_song = |s: Option<&str>| s.filter(|_| songs).unwrap_or_default().to_string();
-            let section = SetSection { ordinal, group: steps.join(STEP), name, author: of_a_song(author(&begins)), first: of_a_song(first_line(&begins)), verses };
+            let section = SetSection {
+                ordinal,
+                group: steps.join(STEP),
+                name,
+                author: of_a_song(author(&begins)),
+                first: of_a_song(first_line(&begins)),
+                begins: of_a_song(first_lines(&begins).as_deref()),
+                verses,
+            };
             match parts.last_mut().filter(|p| p.name == part) {
                 Some(p) => {
                     p.verses += verses;
@@ -155,7 +228,6 @@ pub fn all(conn: &Connection) -> rusqlite::Result<Vec<VerseSet>> {
                 None => parts.push(SetPart { name: part, verses, sections: vec![section] }),
             }
         }
-        // (the text that there was before, taken out of the PDF as it came, has no verses to show)
         if !parts.is_empty() {
             out.push(VerseSet { doc, title, songs, verses: parts.iter().map(|p| p.verses).sum(), parts });
         }
@@ -248,7 +320,11 @@ mod tests {
         assert_eq!(first_line("*Author*\n\n::: verse 1\nśrī guru-caraṇa-padma,\nvandõ\n:::"), Some("śrī guru-caraṇa-padma,"));
         assert_eq!(first_line("::: verse 1\n[Commonly sung refrain: rādhe kṛṣṇa\njaya deva! hare]\n\nśrita-kamalākuca\n:::"), Some("śrita-kamalākuca"));
         assert_eq!(first_line("::: verse\nrefrain: bol hari bol (3 times)\n:::"), Some("bol hari bol (3 times)"));
+        assert_eq!(first_line("::: verse\n(Refrain:) nagare nagare gorā gāy\n:::"), Some("nagare nagare gorā gāy"));
         assert_eq!(first_line("::: verse\n[Refrain]\n:::"), None);
+        // its first lines, until there are enough of them to know it by
+        assert_eq!(first_lines("*Author*\n\n::: verse 1\n(prabhu he!)\n  śuna mora duḥkhera kāhinī\n\nviṣaya halāhala, sudhā-bhāṇe piyalu̐,\n:::\n\nmore").as_deref(), Some("(prabhu he!)\nśuna mora duḥkhera kāhinī\nviṣaya halāhala, sudhā-bhāṇe piyalu̐,"));
+        assert_eq!(first_lines(&format!("::: verse 1\n{0}\n{0}\n{0}\n:::", "a".repeat(50))).unwrap().lines().count(), 2);
     }
 
     #[test]
@@ -300,19 +376,19 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         crate::db::init(&conn).unwrap();
         conn.execute("INSERT INTO docs(id, collection, dir, title, stem, kind, source) VALUES (7, 'Libros', 'Libros', 'Songs', 'Songs', 'md', 'narayana:2191')", []).unwrap();
-        for (i, (heading, text)) in [("Introduction", "No verse."), ("Śrī Guru › The Glories › Śrī Guru-caraṇa-padma", TEXT), ("Śrī Guru › The Glories › Gurudeva", TEXT), ("Ārati", TEXT)].iter().enumerate() {
+        for (i, (heading, text)) in [("Introduction", "No verse."), ("Preface", "It quotes one:\n\n::: verse\nsaṅkarṣaṇaḥ kāraṇa-toya-śāyī\n:::\n\nand goes on."), ("Śrī Guru › The Glories › Śrī Guru-caraṇa-padma", TEXT), ("Śrī Guru › The Glories › Gurudeva", TEXT), ("Ārati", TEXT)].iter().enumerate() {
             conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (7, ?1, ?2, ?3)", params![i as i64, heading, text]).unwrap();
         }
         let l = all(&conn).unwrap();
         assert_eq!((l.len(), l[0].verses, l[0].parts.len()), (1, 6, 2));
         let s = &l[0].parts[0].sections[1];
-        assert_eq!((s.ordinal, s.group.as_str(), s.name.as_str(), s.author.as_str(), s.verses), (2, "The Glories", "Gurudeva", "Śrīla Narottama dāsa Ṭhākura", 2));
+        assert_eq!((s.ordinal, s.group.as_str(), s.name.as_str(), s.author.as_str(), s.verses), (3, "The Glories", "Gurudeva", "Śrīla Narottama dāsa Ṭhākura", 2));
         assert_eq!(s.first, "saṅkarṣaṇaḥ kāraṇa-toya-śāyī garbhoda-śāyī ca payobdhi-śāyī");
         assert_eq!(l[0].parts[1].sections[0].name, "");
         // each verse with its page, and what the book says beside it is in it
-        assert!(matches!(&section(&conn, 7, 1).unwrap()[1], SetItem::Verse { id: None, .. }));
+        assert!(matches!(&section(&conn, 7, 2).unwrap()[1], SetItem::Verse { id: None, .. }));
         crate::verse_index::build(&mut conn).unwrap();
-        let ids: Vec<i64> = section(&conn, 7, 1).unwrap().iter().filter_map(|i| if let SetItem::Verse { id, .. } = i { *id } else { None }).collect();
+        let ids: Vec<i64> = section(&conn, 7, 2).unwrap().iter().filter_map(|i| if let SetItem::Verse { id, .. } = i { *id } else { None }).collect();
         assert_eq!(ids.len(), 2);
         let v = crate::verse_index::one(&conn, ids[0]).unwrap().unwrap();
         assert_eq!(v.translation.as_deref(), Some("May Śrī Nityānanda Rāma give me shelter."));

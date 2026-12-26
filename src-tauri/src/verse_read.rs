@@ -409,14 +409,15 @@ impl Reader {
     /// The same, of a section that is a work by itself («Dāmodarāṣṭaka»): the number of each stanza is its number in it.
     pub fn read_of(&self, text: &str, work: Option<&str>) -> Vec<Found> {
         let mut out: Vec<Found> = vec![];
-        if !text.chars().any(is_iast_small) {
+        // (a book that gives its name to what goes with each verse may be typed with no signs at all)
+        let named = verse_sets::is_named(text);
+        if !named && !text.chars().any(is_iast_small) {
             return out;
         }
         let t = self.tokens(text);
         let mut at: Vec<(usize, usize, String)> = self.runs(&t).into_iter().filter_map(|r| self.trim(&t, r)).map(|(a, b, v)| (t[a].s, t[b - 1].e, v)).collect();
         // those written as a block («::: verse … :::») are verses whatever they look like
         // (and in the books that give its name to what goes with each one, it is that and nothing else)
-        let named = verse_sets::is_named(text);
         let mut said: HashMap<usize, Said> = HashMap::new();
         for m in self.block.captures_iter(text) {
             let (s, e) = (m.get(0).unwrap().start(), m.get(0).unwrap().end());
@@ -425,9 +426,9 @@ impl Reader {
             if named {
                 said.insert(s, own);
             }
-            // (some have prose in them)
+            // (some have prose in them; in a book of songs «he», «more» and «to» are Bengali)
             let words: Vec<&str> = m[2].split_whitespace().collect();
-            if words.iter().filter(|w| self.english.contains(w.to_lowercase().as_str())).count() * 6 > words.len() {
+            if !named && words.iter().filter(|w| self.english.contains(w.to_lowercase().as_str())).count() * 6 > words.len() {
                 continue;
             }
             let lines: Vec<String> = m[2].lines().map(|l| squeeze(&unmarked(l)).trim_matches(['“', '”', '"', '«', '»', '‘']).to_string()).filter(|l| !l.is_empty()).collect();
@@ -716,6 +717,18 @@ mod tests {
         assert_eq!(l[0].synonyms.as_deref(), Some("śruti — the Vedas; smṛti — the corollaries; vinā — without."));
         assert_eq!(l[0].translation.as_deref(), Some("Devotion that is not as the Vedas say is only a disturbance."));
         assert_eq!((&l[1].cite, &l[1].translation), (&None, &None));
+    }
+
+    /// A book of songs is of songs: neither its Bengali («he», «more») is English, nor it needs to have the signs.
+    #[test]
+    fn the_songs_of_a_book_of_songs() {
+        let bengali = "::: verse 1\nkali-kukkura-kadana jadi chāo he\nśrī śachī-nandana gāo he\n:::\n\n**Translation.** Oh mind, sing the holy name.\n";
+        assert_eq!(reader().read(bengali).iter().map(|x| x.verse.as_str()).collect::<Vec<_>>(), ["kali-kukkura-kadana jadi chāo he\nśrī śachī-nandana gāo he"]);
+        let typed = "::: verse 1\nsri-gaura-suvani-supracaram divyam\n:::\n\n*Synonyms.* divyam—transcendental.\n\n**Translation.** who preached the message of Lord Caitanya.\n\n::: verse 2\nsri-sri-hari-namnam dataram\n:::\n";
+        let l = reader().read(typed);
+        assert_eq!(l.iter().map(|x| x.verse.as_str()).collect::<Vec<_>>(), ["sri-gaura-suvani-supracaram divyam", "sri-sri-hari-namnam dataram"]);
+        assert_eq!(l[0].translation.as_deref(), Some("who preached the message of Lord Caitanya."));
+        assert!(reader().read("::: verse 1\nsri-gaura-suvani-supracaram divyam\n:::\n").is_empty());
     }
 
     #[test]

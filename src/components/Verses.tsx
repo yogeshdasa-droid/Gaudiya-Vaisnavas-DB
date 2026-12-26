@@ -142,6 +142,8 @@ function Landing({ t, shelf, sets, loose, ready, onAt, onOpenDoc }: { t: T; shel
   const quoted = others.filter((o) => !o.work.startsWith("CB ") && o !== brs && !prayers.some((b) => b.has.includes(o)));
   const onShelf = shelf.works.filter((w) => !others.some((o) => o.work === indexName(w.name)));
   const small = onShelf.filter((w) => w.parts.length === 1 && isWhole(w.parts[0]));
+  // the song books: the first one by its parts, and the others in one list (there are two dozen)
+  const songs = sets.filter((s) => s.songs);
   // all the others in one list, by the alphabet (26-12-2026, Whisper; before, those with more verses first)
   const rest: { key: string | number; name: string; verses?: number; open: () => void }[] = [
     ...small.map((w) => ({ key: w.id, name: w.name, verses: w.verses, open: () => onAt({ work: w.id, part: w.parts[0].part }) })),
@@ -205,9 +207,27 @@ function Landing({ t, shelf, sets, loose, ready, onAt, onOpenDoc }: { t: T; shel
           </span>
         </div>
       )}
-      {sets.map((s) => (
+      {[...sets.filter((s) => !s.songs), ...songs.slice(0, 1)].map((s) => (
         <SetRow key={s.doc} t={t} set={s} onAt={onAt} />
       ))}
+      {songs.length > 1 && (
+        <div className="verse-work">
+          <strong>
+            {t.song.books}
+            <em>{t.versesStanzas(songs.slice(1).reduce((n, s) => n + s.verses, 0))}</em>
+          </strong>
+          <span>
+            {songs.slice(1).map((s) => {
+              const n = s.parts.reduce((k, p) => k + p.sections.length, 0);
+              return (
+                <button key={s.doc} className="pick" title={`${t.versesSongs(n)} · ${t.versesStanzas(s.verses)}`} onClick={() => onAt({ set: s.doc })}>
+                  {s.title} <small>{n}</small>
+                </button>
+              );
+            })}
+          </span>
+        </div>
+      )}
       {prayers.map((b) => (
         <div key={b.name} className="verse-work">
           <strong>

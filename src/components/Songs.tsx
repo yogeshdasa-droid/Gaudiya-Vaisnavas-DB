@@ -1,29 +1,27 @@
 // «Canciones», in «Audios y Vídeos» (Whisper, 26-12-2026: «las Canciones, ponlas en Audios y Vídeos con una sección Canciones»):
-// what can be listened to, by the songs of the book (who sings each one, and a click to its words in «Versos») or by who sings
-// (all the recordings, those of no song of the book too, one after another); and the other song books of the library.
+// what can be listened to, by the songs of the books (who sings each one, and a click to its words in «Versos») or by who sings
+// (all the recordings, those of no song of them too, one after another); and all the song books of the library.
 import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, FolderOpen, Music, Pause, Play, Quote, RotateCw, Search, X } from "lucide-react";
 import { DocListItem, libUrl, SONGS_LIB, VerseSet } from "../api";
 import { clock, player, useNow } from "../audioPlayer";
 import type { Term } from "../fold";
 import type { T } from "../i18n";
-import { bySinger, fileName, findSung, hasWhole, songKey, Sung } from "../songAudio";
+import { bySinger, fileName, findSung, hasWhole, Sung } from "../songAudio";
 import { songBooks, wordsOf } from "../songBooks";
-import { findSongs, SetAt, songsAZ, written } from "../verseSets";
+import { findSongs, SetAt, written } from "../verseSets";
 import { useMediaKeys } from "./audios/Transport";
 import { PageHead } from "./PageHead";
 import { changeFolder, singer, SongAudio, useSongAudio, useSongPicker } from "./SongAudio";
 import { SongBookCovers, SongBookHits } from "./SongBooks";
 import { Row, useVerseSets } from "./VerseSets";
 
-/** the library has no book of songs: only by who sings */
-const NO_BOOK: VerseSet = { doc: 0, title: "", songs: true, verses: 0, parts: [] };
-/** the book of songs and its recordings (null: being read) */
-export function useSongs(again?: unknown): { set: VerseSet; audio: SongAudio } | null {
+/** the books that are song by song (none: only by who sings) and the recordings of their songs (null: being read) */
+export function useSongs(again?: unknown): { sets: VerseSet[]; audio: SongAudio } | null {
   const sets = useVerseSets(again);
-  const set = sets ? (sets.find((s) => s.songs) ?? NO_BOOK) : undefined;
-  const audio = useSongAudio(set);
-  return set && audio ? { set, audio } : null;
+  const audio = useSongAudio(sets ?? undefined);
+  const songs = useMemo(() => sets?.filter((s) => s.songs), [sets]);
+  return songs && audio ? { sets: songs, audio } : null;
 }
 
 interface Was {
@@ -56,15 +54,15 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
   }, [ready, at]);
   useMediaKeys(() => {}, () => {});
 
-  const every = useMemo(() => (read ? songsAZ(read.set) : NONE), [read?.set]); // eslint-disable-line react-hooks/exhaustive-deps
-  const places = useMemo(() => new Map(every.map((s) => [songKey(s.name), s.at])), [every]);
+  const every = audio?.all.songs ?? NONE;
+  const places = useMemo(() => new Map(every.map((s) => [s.key, s.at])), [every]);
   const singers = useMemo(() => (audio ? bySinger(audio.auto, audio.choices, audio.names) : NONE), [audio]);
   const picker = useSongPicker(t, audio ?? null);
   // the songs and who sings them, found by that too
   const songs = useMemo(
     () =>
       every.map((s) => {
-        const who = [...new Set((audio?.of.get(songKey(s.name)) ?? []).map((r) => singer(t, r)))];
+        const who = [...new Set((audio?.of.get(s.key) ?? []).map((r) => singer(t, r)))];
         return { ...s, who: who.join(" · "), heard: who.length > 0, sungBy: ` ${s.words} ${written(who.join(" "))}` };
       }),
     [every, audio, t],
@@ -81,7 +79,8 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
   }, [songs, heard, typed, at.which]);
   const all = useMemo(() => singers.flatMap((s) => s.list), [singers]);
   const total = all.length;
-  const books = useMemo(() => songBooks(docs), [docs]);
+  const sets = read?.sets;
+  const books = useMemo(() => songBooks(docs, sets?.map((s) => s.doc)), [docs, sets]);
   const anyBook = books.folder.length + books.others.length > 0;
   const byBook = at.by === "book" && anyBook;
   const bySong = at.by === "song" && songs.length > 0;
@@ -223,7 +222,7 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
             </div>
             {byBook ? (
               <>
-                <SongBookCovers t={t} books={books} typed={typed} songs={{ doc: read!.set.doc, sub: t.versesSongs(every.length), open: () => onWords({ set: read!.set.doc, az: true }) }} onOpenDoc={onOpenDoc} />
+                <SongBookCovers t={t} books={books} typed={typed} songs={new Map(read!.sets.map((s) => [s.doc, { sub: t.versesSongs(s.parts.reduce((n, p) => n + p.sections.length, 0)), open: () => onWords({ set: s.doc, az: true }) }]))} onOpenDoc={onOpenDoc} />
                 <SongBookHits t={t} books={books} typed={typed} onOpenDoc={onOpenDoc} />
               </>
             ) : bySong ? (
@@ -233,7 +232,7 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
                     <section key={l}>
                       {l && <h2 data-letter={l}>{l}</h2>}
                       {shown.filter((s) => !l || s.letter === l).map((s) => (
-                        <Row t={t} key={`${s.at.part}|${s.at.section ?? ""}`} name={s.name} first={s.first} author={s.who} onClick={() => onWords(s.at)} audio={audio} at={s.at} onAdd={picker.open} />
+                        <Row t={t} key={`${s.at.set}|${s.at.part}|${s.at.section ?? ""}`} name={s.name} first={s.first} author={s.who} onClick={() => onWords(s.at)} audio={audio} at={s.at} onAdd={picker.open} />
                       ))}
                     </section>
                   ))}

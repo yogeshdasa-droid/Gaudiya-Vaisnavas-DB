@@ -11,6 +11,8 @@ import { written } from "./verseSets";
 export interface Known {
   key: string;
   sounds: string[];
+  /** the place of its book: of two songs that begin the same, the one of the book that is before */
+  rank?: number;
 }
 /** a web page where a song is heard (YouTube, SoundCloud…); `singer` "": not said */
 export interface SongLink {
@@ -63,22 +65,32 @@ export function knownBy(name: string, first: string): string[] {
     const bare = s.replace(/\([^)]*\)/g, " ").trim();
     return [s, bare, bare.replace(/^[^!]{2,14}!\s*/, "")];
   });
-  return [...new Set(all.map((s) => sounds(s).replace(/^(sri)+/, "")))].filter((s) => s.length > 5 && !MAHA.test(s));
+  return [...new Set([...new Set(all)].map((s) => sounds(s).replace(/^(sri)+/, "")))].filter((s) => s.length > 5 && !MAHA.test(s));
 }
 /** the great mantra by itself is no song of the book, and many recordings are of it */
 const MAHA = /^(mah?a?mantr|harekrsn|hareram)/;
+/** nor do these say which song it is («Kirtan 3», «Krishna krishna», «Radha govinda») */
+const ANY = /^(kirtana?s?|bajana?s?|sankirtan|krsnkirtan|krsnkrsn|radgabind|radkrsn|raderade|gabindgabind|nitaigaur|prartan|nibedan)$/;
 
 /** the letters that change from `a` to some beginning of `b`; Infinity: more than `most` */
-function toBeginning(a: string, b: string, most: number): number {
-  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+export function toBeginning(a: string, b: string, most: number): number {
+  // (only the places at `most` letters of each other: the rest are further. The songs of all the books are half a million pairs)
+  const far = most + 1, end = b.length;
+  let row: number[] = new Array(end + 2).fill(far), next = [...row], least = 0;
+  for (let j = 0; j <= Math.min(end, most); j++) row[j] = j;
   for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1), row[j] + 1, next[j - 1] + 1);
-    row = next;
-    if (Math.min(...row) > most) return Infinity;
+    const from = Math.max(1, i - most), to = Math.min(end, i + most), c = a[i - 1];
+    least = next[from - 1] = from === 1 ? Math.min(i, far) : far;
+    for (let j = from; j <= to; j++) {
+      const v = Math.min(row[j - 1] + (c === b[j - 1] ? 0 : 1), row[j] + 1, next[j - 1] + 1);
+      next[j] = v;
+      if (v < least) least = v;
+    }
+    next[to + 1] = far;
+    if (least > most) return Infinity;
+    [row, next] = [next, row];
   }
-  const least = Math.min(...row);
-  return least > most ? Infinity : least;
+  return least;
 }
 
 /** what the name of a file says, without what is not of the song: its number, the disc, how long it is, the extension */
@@ -101,21 +113,22 @@ export function songsOf(name: string, songs: Known[]): string[] {
   const found = new Set<string>();
   for (const said of saidBy(name)) {
     const f = sounds(said).replace(/^(sri)+/, "");
-    if (f.length < 6 || MAHA.test(f)) continue;
+    if (f.length < 6 || MAHA.test(f) || ANY.test(f)) continue;
     const most = Math.floor(f.length / 7);
-    let best: { d: number; keys: Set<string> } | null = null;
+    let best: { d: number; rank: number; keys: Set<string> } | null = null;
     for (const s of songs)
       for (const n of s.sounds) {
         // (one that begins with another letter is another one: «Gadādharāṣṭaka», «Dāmodarāṣṭaka»)
         if (n[0] !== f[0]) continue;
         // (the name of the file is some beginning of the song's, or the other way round: «… doya koro more nitai»)
         let d = toBeginning(f, n, most);
-        if (d === Infinity && n.length >= 9 && f.length > n.length) d = toBeginning(n, f, Math.floor(n.length / 8)) + 0.5;
+        if (d === Infinity && n.length >= 9 && f.length > n.length) d = toBeginning(n, f, n.length < 12 ? 0 : Math.floor(n.length / 8)) + 0.5;
         if (d === Infinity) continue;
         // (of two that begin the same, the one that is called just so: «Gurvāṣṭakam», and not its Bengali rendition)
         if (Math.abs(n.length - f.length) > 2) d += 0.2;
-        if (!best || d < best.d) best = { d, keys: new Set([s.key]) };
-        else if (d === best.d) best.keys.add(s.key);
+        const rank = s.rank ?? 0;
+        if (!best || d < best.d || (d === best.d && rank < best.rank)) best = { d, rank, keys: new Set([s.key]) };
+        else if (d === best.d && rank === best.rank) best.keys.add(s.key);
       }
     if (best?.keys.size === 1) found.add([...best.keys][0]);
   }

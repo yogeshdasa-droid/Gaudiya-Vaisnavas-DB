@@ -12,9 +12,10 @@ export interface SongBooks {
   folder: DocListItem[];
   others: DocListItem[];
 }
-export function songBooks(docs: DocListItem[]): SongBooks {
+/** `read`: those that are song by song in «Versos», however they are called */
+export function songBooks(docs: DocListItem[], read: number[] = []): SongBooks {
   const all = docs.filter((d) => d.dir.startsWith(ROOT)).sort((a, b) => foldName(a.title).localeCompare(foldName(b.title), undefined, { numeric: true }));
-  return { folder: all.filter((d) => d.dir === FOLDER), others: all.filter((d) => d.dir !== FOLDER && CALLED.test(foldName(d.title))) };
+  return { folder: all.filter((d) => d.dir === FOLDER), others: all.filter((d) => d.dir !== FOLDER && (read.includes(d.id) || CALLED.test(foldName(d.title)))) };
 }
 
 export interface BookHit {

@@ -1068,6 +1068,8 @@ export interface SetSection {
   author: string;
   /** how a song begins; "" in the books that are not of songs */
   first: string;
+  /** its first lines, that tell it from another one that begins the same */
+  begins: string;
   verses: number;
 }
 export type SetItem =

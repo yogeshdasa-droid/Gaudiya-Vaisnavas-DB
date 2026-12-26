@@ -676,6 +676,30 @@
   line-height: 1.55;
   color: var(--muted);
 }
+/* the other books that have this song (there may be nine: each one by itself, and no gold) */
+.verse-sheet .vs-also {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.35em 0.5em;
+  margin: 0.4em 0 1em;
+  font-size: 0.78em;
+  color: var(--muted);
+}
+.vs-also button {
+  padding: 0.15em 0.7em;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.vs-also button:hover {
+  color: var(--text);
+  border-color: currentcolor;
+}
 .vs-note {
   padding: 0.6em 12px;
 }

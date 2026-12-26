@@ -11,7 +11,8 @@ import { clock, player, Track, useNow } from "../audioPlayer";
 import { foldName } from "../fold";
 import type { T } from "../i18n";
 import { usePref } from "../prefs";
-import { bySound, choose, fileName, folderOf, Known, knownBy, pageOf, Recording, singerOf, SongChoices, songKey, whoSings, withLink, withoutLink } from "../songAudio";
+import { bySound, choose, fileName, folderOf, pageOf, Recording, singerOf, SongChoices, whoSings, withLink, withoutLink } from "../songAudio";
+import { AllSongs, allSongs } from "../songs";
 import type { SetAt } from "../verseSets";
 import { useMenu } from "./audios/Transport";
 import { ask, Modal } from "./ui";
@@ -29,7 +30,9 @@ export interface SongAudio {
   folder: string | null;
   /** the folder is not there (a disc that is not connected) */
   missing: boolean;
-  /** the songs of the book, by their key */
+  /** the songs of all the books, each one once */
+  all: AllSongs;
+  /** how each song is called, by its key */
   names: Map<string, string>;
   auto: Map<string, string[]>;
   /** who sings each song */
@@ -45,18 +48,18 @@ export interface SongAudio {
 // the folder is read once, and what each name says found out once
 let reading: Promise<LibraryView> | null = null;
 let lengthsOf: Promise<Record<string, number>> | null = null;
-let said: { view: LibraryView; doc: number; auto: Map<string, string[]> } | null = null;
+let said: { view: LibraryView; all: AllSongs; auto: Map<string, string[]> } | null = null;
+let songsOf: { sets: VerseSet[]; all: AllSongs } | null = null;
+const songsIn = (sets: VerseSet[]) => (songsOf?.sets === sets ? songsOf : (songsOf = { sets, all: allSongs(sets) })).all;
 async function readFolder(): Promise<LibraryView> {
   const v = await api.getLibrary(SONGS_LIB);
   if (v.folder) return v;
   return api.setLibraryFolder(SONGS_LIB, FOLDER).then(() => api.getLibrary(SONGS_LIB), () => v);
 }
 
-const nameOf = (set: VerseSet) => set.parts.flatMap((p) => p.sections.map((s) => ({ name: s.name || p.name, first: s.first })));
-
-/** The recordings of the songs of a book (null: it is not of songs, or they are being read). */
-export function useSongAudio(set?: VerseSet): SongAudio | null {
-  const songs = !!set?.songs;
+/** The recordings of the songs of these books (null: none is said, or they are being read). */
+export function useSongAudio(sets?: VerseSet[]): SongAudio | null {
+  const songs = !!sets;
   const [view, setView] = useState<LibraryView | null>(null);
   const [lengths, setLengths] = useState<Record<string, number>>({});
   const [choices, setChoices] = usePref<SongChoices>("songAudio", NONE);
@@ -80,14 +83,11 @@ export function useSongAudio(set?: VerseSet): SongAudio | null {
     return () => void (alive = false);
   }, [songs, again]);
   return useMemo(() => {
-    if (!set || !songs || !view) return null;
-    const names = new Map(nameOf(set).map((s) => [songKey(s.name), s.name]));
-    if (said?.view !== view || said.doc !== set.doc) {
-      const known: Known[] = nameOf(set).map((s) => ({ key: songKey(s.name), sounds: knownBy(s.name, s.first) }));
-      said = { view, doc: set.doc, auto: bySound(view.entries, known) };
-    }
-    return { folder: view.folder, missing: view.missing, names, auto: said.auto, of: whoSings(said.auto, choices), lengths, choices, setChoices, read };
-  }, [set, songs, view, choices, lengths, setChoices, read]);
+    if (!sets || !view) return null;
+    const all = songsIn(sets);
+    if (said?.view !== view || said.all !== all) said = { view, all, auto: bySound(view.entries, all.known) };
+    return { folder: view.folder, missing: view.missing, all, names: all.names, auto: said.auto, of: whoSings(said.auto, choices), lengths, choices, setChoices, read };
+  }, [sets, view, choices, lengths, setChoices, read]);
 }
 
 /** another folder of recordings */
@@ -165,14 +165,14 @@ export function SongPlay({ t, audio, list, name, at, now, onAdd }: { t: T; audio
 export function useSongPicker(t: T, audio: SongAudio | null) {
   const [of, setOf] = useState<{ name: string; at: SetAt } | null>(null);
   const open = useCallback((name: string, at: SetAt) => setOf({ name, at }), []);
-  return { open, dialog: of && audio && <SongPicker t={t} audio={audio} name={of.name} songKey={songKey(of.name)} at={of.at} onClose={() => setOf(null)} /> };
+  return { open, dialog: of && audio && <SongPicker t={t} audio={audio} name={of.name} songKey={audio.all.keyAt(of.at)} at={of.at} onClose={() => setOf(null)} /> };
 }
 
 /** In the sheet of a song: who sings it, each one a click. */
 export function SongSounds({ t, audio, name, at }: { t: T; audio: SongAudio; name: string; at: SetAt }) {
   const now = useNow();
   const [editing, setEditing] = useState(false);
-  const key = songKey(name);
+  const key = audio.all.keyAt(at);
   const list = audio.of.get(key) ?? [];
   return (
     <div className="song-sounds">

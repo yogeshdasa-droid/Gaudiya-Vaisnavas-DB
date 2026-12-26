@@ -1,5 +1,5 @@
 // The books made of verses that are not one work (verse_sets.rs): the Śrī Ślokāmṛtam by its chapters and topics, and the Śrī
-// Gauḍīya-gīti-guccha by its songs (Whisper, 26-12-2026: «también deberían estar en Versos»).
+// Gauḍīya-gīti-guccha and the other song books by their songs (Whisper, 26-12-2026: «también deberían estar en Versos»).
 import type { SetPart, SetSection, VerseSet } from "./api";
 import { foldName } from "./fold";
 
@@ -24,7 +24,8 @@ export const placeOf = (set: VerseSet, part: SetPart, section: SetSection): SetA
 /** what is being read: the book, the chapter, and the section if it is one */
 export function readSet(sets: VerseSet[], at: SetAt): { set?: VerseSet; part?: SetPart; section?: SetSection } {
   const set = sets.find((s) => s.doc === at.set);
-  const part = set?.parts.find((p) => p.name === at.part);
+  // (a book that is not divided is its only part)
+  const part = set?.parts.length === 1 && !at.az ? set.parts[0] : set?.parts.find((p) => p.name === at.part);
   const section = part && (part.sections.length === 1 ? part.sections[0] : part.sections.find((s) => s.ordinal === at.section));
   return { set, part, section };
 }
@@ -76,19 +77,25 @@ export function firstLine(s: SetSection): string {
   return name && first && (first.startsWith(name.slice(0, 10)) || name.startsWith(first)) ? "" : s.first;
 }
 
-/** the songs of a book by the alphabet; «Śrī» does not count, as in the other lists: «Śrī Dāmodarāṣṭakam» is in the D */
+const orderOf = (name: string) => plain(name).trim().replace(/^sri (?=.)/, "");
+/** by the alphabet; «Śrī» does not count, as in the other lists: «Śrī Dāmodarāṣṭakam» is in the D */
+export const inOrder = <S extends { name: string }>(songs: S[]): S[] =>
+  songs
+    .map((s) => ({ s, k: orderOf(s.name) }))
+    .sort((a, b) => a.k.localeCompare(b.k))
+    .map((x) => x.s);
+
+/** the songs of a book by the alphabet */
 export function songsAZ(set: VerseSet): Song[] {
-  return set.parts
-    .flatMap((part) =>
+  return inOrder(
+    set.parts.flatMap((part) =>
       part.sections.map((s) => {
         const name = s.name || part.name;
-        const key = plain(name).replace(/^sri (?=.)/, "");
         const words = ` ${[name, s.first, s.author, part.name, s.group].map(written).join(" ")}`;
-        return { key, song: { at: placeOf(set, part, s), name, author: s.author, first: firstLine(s), verses: s.verses, letter: (key[0] ?? "#").toUpperCase(), words } };
+        return { at: placeOf(set, part, s), name, author: s.author, first: firstLine(s), verses: s.verses, letter: (orderOf(name)[0] ?? "#").toUpperCase(), words };
       }),
-    )
-    .sort((a, b) => a.key.localeCompare(b.key))
-    .map((x) => x.song);
+    ),
+  );
 }
 
 /** the songs that have all the words typed (the last one may be half typed), those that are called so before the others */

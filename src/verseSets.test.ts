@@ -3,7 +3,7 @@ import type { SetSection, VerseSet } from "./api";
 import { findSongs, firstLine, grouped, isStanza, numbered, placeOf, readSet, setSteps, songsAZ } from "./verseSets";
 import { sameVerses } from "./verseRefs";
 
-const section = (ordinal: number, name: string, group = ""): SetSection => ({ ordinal, name, group, author: "", first: "", verses: 3 });
+const section = (ordinal: number, name: string, group = ""): SetSection => ({ ordinal, name, group, author: "", first: "", begins: "", verses: 3 });
 const set: VerseSet = {
   doc: 7,
   title: "Śrī Ślokāmṛtam",
@@ -32,6 +32,12 @@ describe("the books made of verses", () => {
     expect(readSet([set], { set: 7, part: "Chapter 1 – Guru-tattva" }).section).toBeUndefined();
     expect(readSet([set], placeOf(set, set.parts[1], set.parts[1].sections[1])).section?.ordinal).toBe(4);
     expect(readSet([set], { set: 8 }).set).toBeUndefined();
+    // a book that is not divided: its songs, at once
+    const whole = { ...set, songs: true, parts: [set.parts[1]] };
+    expect(readSet([whole], { set: 7 }).part?.name).toBe("Chapter 1 – Guru-tattva");
+    expect(readSet([whole], { set: 7 }).section).toBeUndefined();
+    expect(readSet([whole], { set: 7, az: true }).part).toBeUndefined();
+    expect(readSet([set], { set: 7 }).part).toBeUndefined();
   });
   it("puts the songs under the name of their group", () => {
     expect(grouped(set.parts[1].sections).map((g) => [g.group, g.sections.length])).toEqual([["a", 2], ["b", 1]]);

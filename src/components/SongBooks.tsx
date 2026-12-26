@@ -1,5 +1,5 @@
-// The song books in «Canciones»: their covers, and where they say what is typed (the words of a song that is not in the
-// Gauḍīya-gīti-guccha). A click opens the book, on that page.
+// The song books in «Canciones»: their covers, and where they say what is typed (the words of a song that is in none of those
+// that are song by song). A click opens the book, on that page.
 import { useEffect, useState } from "react";
 import { BookOpen } from "lucide-react";
 import { DocListItem, fileUrl } from "../api";
@@ -30,8 +30,8 @@ function BookCard({ book, onOpen, sub }: { book: DocListItem; onOpen: () => void
   );
 }
 
-/** `songs`: the book whose songs are one by one in «Versos» */
-export function SongBookCovers({ t, books, typed, songs, onOpenDoc }: { t: T; books: SongBooks; typed: string; songs: { doc: number; sub: string; open: () => void }; onOpenDoc: OpenDoc }) {
+/** `songs`: the books whose songs are one by one in «Versos» (they go before the others) */
+export function SongBookCovers({ t, books, typed, songs, onOpenDoc }: { t: T; books: SongBooks; typed: string; songs: Map<number, { sub: string; open: () => void }>; onOpenDoc: OpenDoc }) {
   const words = foldName(typed).split(/\s+/).filter(Boolean);
   const has = (d: DocListItem) => words.every((w) => foldName(d.title).includes(w));
   const group = (name: string, list: DocListItem[]) =>
@@ -42,16 +42,17 @@ export function SongBookCovers({ t, books, typed, songs, onOpenDoc }: { t: T; bo
         </h2>
         <div className="lib-items covers">
           {list.map((b) => (
-            <BookCard key={b.id} book={b} sub={b.id === songs.doc ? songs.sub : undefined} onOpen={() => (b.id === songs.doc ? songs.open() : onOpenDoc(b.id))} />
+            <BookCard key={b.id} book={b} sub={songs.get(b.id)?.sub} onOpen={songs.get(b.id)?.open ?? (() => onOpenDoc(b.id))} />
           ))}
         </div>
       </section>
     );
-  const others = books.others.filter(has).sort((a, b) => Number(b.id === songs.doc) - Number(a.id === songs.doc));
+  const order = [...songs.keys()].reverse();
+  const shown = (list: DocListItem[]) => list.filter(has).sort((a, b) => order.indexOf(b.id) - order.indexOf(a.id));
   return (
     <>
-      {group(t.song.others, others)}
-      {group(t.song.folderBooks, books.folder.filter(has))}
+      {group(t.song.others, shown(books.others))}
+      {group(t.song.folderBooks, shown(books.folder))}
     </>
   );
 }

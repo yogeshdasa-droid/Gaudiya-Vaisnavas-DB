@@ -19,7 +19,7 @@ export async function linesOf(file, { decode = (s) => s, from = 1, to = Infinity
     const p = await doc.getPage(n);
     const { items } = await p.getTextContent();
     await p.getOperatorList();
-    const names = {};
+    const names = {}, whole = {};
     let lines = [];
     const halves = [lines, []];
     if (turned) for (const i of items) if (i.transform) (i.half = Math.abs(i.transform[1]) < 1 ? null : +(i.transform[5] > p.view[3] / 2)), (i.at = [i.transform[5] - (i.half ? p.view[3] / 2 : 0), p.view[2] - i.transform[4]]);
@@ -27,6 +27,7 @@ export async function linesOf(file, { decode = (s) => s, from = 1, to = Infinity
       if (!i.str || (turned && i.half === null)) continue;
       if (turned) lines = halves[i.half];
       const font = (names[i.fontName] ??= p.commonObjs.has(i.fontName) ? p.commonObjs.get(i.fontName).name.replace(/^.*\+/, "") : i.fontName);
+      whole[i.fontName] ??= p.commonObjs.has(i.fontName) ? p.commonObjs.get(i.fontName).name : i.fontName;
       const size = Math.round(Math.hypot(i.transform[2], i.transform[3]) * 10) / 10;
       const [x, y] = i.at ?? [i.transform[4], i.transform[5]];
       let l = lines.at(-1);
@@ -37,7 +38,7 @@ export async function linesOf(file, { decode = (s) => s, from = 1, to = Infinity
         lines.push((l = { x, y, to: x, first: size, runs: [] }));
       }
       const last = l.runs.at(-1);
-      let s = decode(i.str).normalize("NFC");
+      let s = decode(i.str, whole[i.fontName]).normalize("NFC");
       // (a letter that says it has no width, «praṇ amāmi»: the space after it is its own)
       if (l.narrow && !s.trim() && i.width < size * 0.2) continue;
       const wide = l.narrow || 0.18;
@@ -81,3 +82,71 @@ export function joiner(words) {
 }
 /** The words of some lines, for `joiner` (without the piece cut at the end of each one) */
 export const wordsOf = (lines) => lines.flatMap((l) => l.toLowerCase().replace(/\S+-$/, "").match(/[\p{L}\p{M}'’-]+/gu) ?? []);
+
+/** The lines of a PDF from where each letter is, one by one: for those whose letters with signs come apart, in another font (their
+ *  place in the line is left as a blank), or say that they have no width. `width(c, font)`: how wide a letter is, in parts of its
+ *  size (if it is not what the font says). A space is where there is a gap. The same shape as linesOf */
+export async function placedLines(file, { decode = (s) => s, width = () => null, keep = () => true, turn = false, gap = 0.15, from = 1, to = Infinity } = {}) {
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(file)), useSystemFonts: true, verbosity: 0 }).promise;
+  const { OPS } = pdfjs, out = [];
+  const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+  for (let n = from; n <= Math.min(to, doc.numPages); n++) {
+    const p = await doc.getPage(n), { fnArray, argsArray } = await p.getOperatorList(), glyphs = [];
+    let s = { ctm: [1, 0, 0, 1, 0, 0], font: null, size: 1, char: 0, word: 0, h: 1, lead: 0 }, tm = [1, 0, 0, 1, 0, 0], tl = tm;
+    const stack = [];
+    const move = (x, y) => (tm = tl = mul(tl, [1, 0, 0, 1, x, y]));
+    fnArray.forEach((f, i) => {
+      const a = argsArray[i] ?? [];
+      if (f === OPS.save) stack.push({ ...s });
+      else if (f === OPS.restore) s = stack.pop() ?? s;
+      else if (f === OPS.paintFormXObjectBegin) { stack.push({ ...s }); if (a[0]) s.ctm = mul(s.ctm, a[0]); }
+      else if (f === OPS.paintFormXObjectEnd) s = stack.pop() ?? s;
+      else if (f === OPS.transform) s.ctm = mul(s.ctm, a);
+      else if (f === OPS.beginText) tm = tl = [1, 0, 0, 1, 0, 0];
+      else if (f === OPS.setTextMatrix) tm = tl = [...(a.length === 6 ? a : a[0])];
+      else if (f === OPS.moveText) move(a[0], a[1]);
+      else if (f === OPS.setLeadingMoveText) { s.lead = -a[1]; move(a[0], a[1]); }
+      else if (f === OPS.nextLine) move(0, -s.lead);
+      else if (f === OPS.setLeading) s.lead = -a[0];
+      else if (f === OPS.setCharSpacing) s.char = a[0];
+      else if (f === OPS.setWordSpacing) s.word = a[0];
+      else if (f === OPS.setHScale) s.h = a[0] / 100;
+      else if (f === OPS.setFont) { s.font = p.commonObjs.has(a[0]) ? p.commonObjs.get(a[0]) : { name: a[0] }; s.size = a[1]; }
+      else if (f === OPS.showText) {
+        for (const g of a[0]) {
+          if (typeof g === "number") { tm = mul(tm, [1, 0, 0, 1, (-g * s.size * s.h) / 1000, 0]); continue; }
+          if (!g) continue;
+          const m = mul(s.ctm, tm), size = Math.hypot(m[2], m[3]) * s.size, scale = (Math.hypot(m[0], m[1]) * s.size * s.h), c = decode(g.unicode ?? "", s.font?.name ?? "").normalize("NFC");
+          const own = width(c, s.font?.name ?? "");
+          const placed = { c, x: m[4], y: m[5], to: m[4] + (own ?? g.width / 1000) * scale, size: Math.round(size * 10) / 10, font: (s.font?.name ?? "").replace(/^.*\+/, "") };
+          if (c.trim() && keep(placed)) glyphs.push(placed);
+          tm = mul(tm, [1, 0, 0, 1, ((g.width / 1000) * s.size + s.char + (g.isSpace ? s.word : 0)) * s.h, 0]);
+        }
+      }
+    });
+    const lines = [];
+    for (const g of glyphs) {
+      const l = lines.findLast((k) => Math.abs(k.y - g.y) < 2.5);
+      if (l) l.glyphs.push(g);
+      else lines.push({ y: g.y, glyphs: [g] });
+    }
+    for (const l of lines) {
+      l.glyphs.sort((a, b) => a.x - b.x);
+      l.s = "";
+      const by = new Map();
+      let end = null, last = null;
+      for (const g of l.glyphs) {
+        const other = turn && last && /italic/i.test(last.font) !== /italic/i.test(g.font) && /\p{L}$/u.test(last.c) && /^\p{L}/u.test(g.c);
+        l.s += (end !== null && (other || g.x - end > g.size * gap) ? " " : "") + g.c;
+        last = g;
+        end = Math.max(end ?? g.to, g.to);
+        by.set(`${g.font}|${g.size}`, (by.get(`${g.font}|${g.size}`) ?? 0) + 1);
+      }
+      const [font, size] = [...by].sort((a, b) => b[1] - a[1])[0][0].split("|");
+      Object.assign(l, { x: l.glyphs[0].x, to: end, font, size: +size, bold: /bold/i.test(font), italic: /italic/i.test(font) });
+    }
+    out.push({ n, w: p.view[2], h: p.view[3], lines: lines.sort((a, b) => b.y - a.y) });
+    p.cleanup();
+  }
+  return out;
+}
