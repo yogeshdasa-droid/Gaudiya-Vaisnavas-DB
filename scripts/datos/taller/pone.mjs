@@ -1,0 +1,55 @@
+// The books that the workshop has read, ready to go into the app: their text again from the pages that were read (nothing is read again),
+// with clean titles, or by pages as they are now in the app («pp. 1–6»: its chapters come from the PDF, chapters.ts).   (26-12-2026)
+//   node pone.mjs <folder> [id,id]     writes <folder>/<record>.json, for ../ocr/pdfjs/cargar-uno.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { HOME } from "./cambia.mjs";
+import { corrector, fold } from "./letras.mjs";
+import { shape } from "./forma.mjs";
+import { books } from "./libro.mjs";
+
+const c = corrector(), SIGN = /[āīūṛṝḷṇṣśṭḍḥṁṅñ]/i;
+const PLACE = /^(?:chapter|section|canto|act|scene|part|book|text|anuccheda|verse|appendix|cap[ií]tulo|parte|volume)\b/i;
+// the first pages: who wrote it, who prints it
+const FRONT = /^(?:by|his divine grace|a\.? ?c\.? ?bhaktivedanta|swami prabhup|founder|published|publisher|printed|edited|translated|books? by|other (?:major )?(?:books|writings)|limited printing|bhaktivedanta book|the bhaktivedanta|all glor|also known|iskcon cent|international society|taken from|professor|dr\.|volume [ivx]+$|sr[iī]la (?:sacc|bhaktiv)|tattva vic[aā]ra pub|(?:table of )?contents(?: \W?\w)?$|letters from)/i;
+/** A title as it is to be shown; null: a line of a verse, a running title, letters that could not be read. */
+export function title(raw, times) {
+  const t = raw.replace(/\s+/g, " ").replace(/^[^\p{L}\p{N}“"(]+|[^\p{L}\p{N}.?!”")’']+$/gu, "").replace(/(\p{L})[¹²³⁴⁵⁶⁷⁸⁹⁰]+(?=\s|$)/gu, "$1").trim(), w = t.match(/[\p{L}\p{M}’']+/gu) ?? [];
+  if (!w.length || t.length > 95 || times > 2 || FRONT.test(fold(t))) return null;
+  if (PLACE.test(t) && /^\p{L}+[\s:.]+(?:[ivxlc]+|\d+|one|two|three|four|five|six|seven|eight|nine|ten|\p{L}+teen|\p{L}+ty|\p{L}+(?:st|nd|rd|th))\b/iu.test(t) && !/[|{}~¢€¥£\\@#*_•√¬]/.test(t)) return t;
+  if (/[|{}~¢€¥£\\@#*_•√¬=+<>]|[¹²³⁴⁵⁶⁷⁸⁹⁰]|\p{Ll}\p{Lu}|\d\p{L}|\p{L}\d/u.test(t) || /^\p{Ll}/u.test(t) || /[-–,;]$/.test(raw.trim())) return null;
+  const long = w.filter((x) => x.length > 2), known = long.filter((x) => c.has(x.replace(/[’']s?$/, "")) > 2).length;
+  if (!long.some((x) => x.length > 3) || known < long.length || w.filter((x) => x.length === 1 && !/^[aioyeAIOYE]$/.test(x)).length) return null;
+  // (the first line of a verse, with a capital letter)
+  return w.length > 3 && w.filter((x) => SIGN.test(x)).length > w.length * 0.6 && !/^(?:Śrī|Sri)/i.test(t) ? null : t;
+}
+
+// the books whose titles are all there and well read; the rest, by pages: a list with half of its chapters says of the others what they are not
+const TITLED = new Set([6008, 6501, 6505, 6507, 6518, 6620, 6775]);
+// those that are read by their chapters, said by hand: [page, title]
+const drop = /^\W*(?:(?:chapter|appendix) \p{L}+|act \p{L}+|(?:january|february|march|april|may|june|july|august|september|october|november|december)(?:, 19\d\d)?|19\d\d|preface|foreword|introduction|conclusion|glossary|index)\W*$|^(?:the pastimes of (?:nityananda prabhu|lord k.*)|the glories of .*|pastimes in .*garden|mahaprabhu.s water sports.*|in narendra.*|descriptions? of.*|vaikun.ha|the \p{L}+ shower of .*|considerations|achievement of the|characteristics of|direct and indirect|putana|batsasur|the serpent k.*|manmatha.*|r.dh.-(?:sa.ga|pras.d.*)|ve.u-.*|.arad-vi.*|gaur.-t.rtha.*|varieties of planetary systems|antimaterial worlds)$/iu;
+const months = (year, l) => l.map(([page, m, at]) => [page, `${m} ${year}`, at]);
+const CHAPTERS = {
+  6021: [[1, "Letters from Śrīla Prabhupāda, volume II"], ...months(1969, [[5, "January"], [34, "February"], [89, "March"], [134, "April"], [154, "May", /^69-5-1/], [196, "June"], [239, "July"], [296, "August"], [329, "September", /^69-9-1/], [360, "October"], [391, "November"], [422, "December"]]), ...months(1970, [[442, "January"], [487, "February"], [544, "March"], [588, "April"], [640, "May", /^70-5-1/], [670, "June"]])],
+  6022: [[1, "Letters from Śrīla Prabhupāda, volume I"], [5, "Preface"], [6, "1947–1949"], [19, "The 1950s"], [87, "1966"], ...months(1967, [[115, "January"], [121, "February"], [134, "March"], [147, "April"], [160, "May", /^67-5-1/], [169, "June"], [178, "July"], [184, "August", /^67-8-1/], [195, "September", /^67-9-1/], [209, "October"], [231, "November"], [245, "December"]]), ...months(1968, [[263, "January"], [289, "February"], [328, "March"], [359, "April"], [376, "May", /^68-5-1/], [391, "June"], [428, "July"], [456, "August"], [488, "September", /^68-9-1/], [516, "October"], [559, "November"], [600, "December"]]), [643, "January 1969"]],
+  6071: [[1, "Act One. Veṇu-nāda-vilāsa"], [60, "Act Two. Manmatha-lekha"], [131, "Act Three. Rādhā-saṅga"], [197, "Act Four. Veṇu-haraṇa"], [266, "Act Five. Rādhā-prasādana"], [351, "Act Six. Śarad-vihāra"], [431, "Act Seven. Gaurī-tīrtha-vihāra"], [544, "Epilogue"]],
+  6239: [[1, "Mādhurya-kādambinī"], [2, "The First Shower of Nectar"], [6, "The Second Shower of Nectar", /^the second/i], [8, "The Third Shower of Nectar", /^the third/i], [13, "The Fourth Shower of Nectar", /^the fourth/i], [14, "The Fifth Shower of Nectar", /^the fifth/i], [15, "The Sixth Shower of Nectar", /^the sixth/i], [16, "The Seventh Shower of Nectar", /^the seventh/i], [17, "The Eighth Shower of Nectar", /^the eighth/i]],
+  6475: [[1, "Easy Journey to Other Planets"], [16, "Preface"], [18, "Antimaterial Worlds"], [70, "Varieties of Planetary Systems"], [98, "Glossary"], [102, "Index"]],
+  6497: [[1, "Śrī Caitanya-bhāgavata, Antya-khaṇḍa 5–10"], [6, "Foreword"], [8, "5. The Pastimes of Nityānanda Prabhu"], [179, "6. The Glories of Nityānanda Prabhu"], [217, "7. Pastimes in Śrī Gadādhara’s Garden"], [257, "8. Mahāprabhu’s Water Sports in Narendra-sarovara"], [303, "9. The Glories of Advaita Prabhu"], [405, "10. The Glories of Śrī Puṇḍarīka Vidyānidhi"]],
+  6622: [[1, "Śrī Kṛṣṇa-saṁhitā"], [9, "Preface"], [11, "Foreword"], [13, "Introduction"], [74, "1. Descriptions of Vaikuṇṭha"], [84, "2. Descriptions of the Lord’s Energies"], [98, "3. Descriptions of the Lord’s Incarnations"], [104, "4. The Pastimes of Lord Kṛṣṇa (1)"], [112, "5. The Pastimes of Lord Kṛṣṇa (2)"], [122, "6. The Pastimes of Lord Kṛṣṇa (3)"], [129, "7. Considerations on Kṛṣṇa’s Pastimes"], [135, "8. Direct and Indirect Considerations on the Moods of Vraja"], [147, "9. Achievement of the Lotus Feet of Lord Kṛṣṇa"], [159, "10. Characteristics of Lord Kṛṣṇa’s Associates"], [170, "Conclusion"], [206, "Appendix A. Pūtanā"], [214, "Appendix B. Batsasur"], [220, "Appendix C. The Serpent Kāliya"], [224, "Glossary"]],
+};
+const [out, ids] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+if (!out) throw new Error("node pone.mjs <carpeta> [ficha,ficha]");
+fs.mkdirSync(out, { recursive: true });
+const all = books(), state = JSON.parse(fs.readFileSync(path.join(HOME, "estado.json"), "utf8"));
+for (const id of ids ? ids.split(",").map(Number) : Object.keys(state).filter((k) => state[k].done && !state[k].error).map(Number)) {
+  const dir = path.join(HOME, "paginas", String(id)), b = all.get(id);
+  if (!b || !fs.existsSync(dir)) { console.log(id, "NO: sin páginas"); continue; }
+  const pages = fs.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"))).filter((p) => !p.error), total = pages.length;
+  const name = b.title.replace(/ · \d+$/, "").replace(/\.pdf\b/i, "").trim();
+  const byHand = CHAPTERS[id], how = byHand ? "capítulos" : TITLED.has(id) ? "títulos" : "páginas";
+  const r = shape(pages, c.has, byHand ? { chapters: byHand.map(([page, title, at]) => ({ page, title, at, drop })) } : { title, by: how === "páginas" ? "pages" : undefined });
+  const sections = r.sections.map((s) => ({ ...s, heading: s.heading.replace(/^…/, name) }));
+  fs.writeFileSync(path.join(out, `${id}.json`), JSON.stringify({ id, title: b.title, source: b.source, quality: r.quality, photo: true, sections }, null, 1));
+  console.log(`#${id} ${name.slice(0, 50)} [${total} p.] ${how}${how === "páginas" ? "" : ": " + sections.map((s) => s.heading).join(" | ")}`);
+}

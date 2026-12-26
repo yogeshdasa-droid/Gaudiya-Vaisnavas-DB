@@ -340,6 +340,12 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
     - **Los demás cancioneros** (`songBooks.ts`, `SongBooks.tsx`; «all those are»): los de la carpeta «Vaiṣṇava Song Book» y los que lo dicen en su título (`CALLED`): sus portadas, y
       buscar unas palabras dentro de todos. Su texto está cortado por páginas, no por canciones, menos el de los 23 que están una a una en «Versos», que salen los primeros. Una grabación que no es de
       ninguna canción del libro lleva un botón que busca su letra ahí (`wordsOf`).
+    - **Sin canción** (`looseSongs.ts`, `LooseSongs.tsx`; Whisper: «some are without linked, can you make me a section in "Canciones" so i can listen to them and put them
+      somewhere»): las grabaciones que no son de ninguna canción de los libros (292 de 910). Las que lo dicen en su nombre van solas a un grupo (`groupOf`: Mahā-mantra, Kīrtanas,
+      Oraciones y mantras, Gīta-govinda); las demás están «Por colocar», primero las que suenan parecido a una canción, que la proponen con un clic (`nearSongs`: una letra de cada
+      cuatro; de `songsOf` se diferencia en que dice también las que no son seguras y las que empiezan igual). «Poner en…»: buscar la canción, un grupo de los cuatro o uno suyo, con las
+      otras de su carpeta si quiere. Lo puesto se queda en su fila con «Deshacer» hasta que se mira otro grupo (`usePlacer`, `done`). Los grupos, en `songAudio.groups` (`"*maha"`…, o el
+      nombre del suyo; `""`: sacada del que dice su nombre); lo que ya dice el nombre no se escribe.
     - **Los stotras** (`STOTRAS`): «Dāmodarāṣṭaka 3» y no «3», para once oraciones conocidas; salen enteras en «Otras obras».
   - **«Manaḥ-śikṣā 9 pt», «… p. 43»**: dice dónde se cita el verso, no cuál es; `verse_cites::read` no lo toma por su número. «ch. 59» deja la obra sin número.
   - **Página de un verso** (`VersePage.tsx`): devanāgarī, transliteración, palabra por palabra, traducción, significado, qué dicen otros libros
@@ -365,9 +371,12 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   - **La traducción escrita por el usuario** (`verse_own.rs`, tabla `verse_own`, formato 12): en la página de un verso, «Escribir la traducción» o «Añadir la
     tuya». Va antes que las de los libros, que se quedan. El índice se rehace y sus números cambian: un verso encuentra la suya por sus letras, en
     cualquiera de las formas en que lo escriben los libros (`keys`), o por su referencia. Sale también en las tarjetas (`inTheirs`).
-  - **Al juntar los versos parecidos** (`verse_index.rs`, `MADE` 11): se enseña la forma que más textos escriben igual (`ways`, `choose`), entre las que tienen casi todos los signos. Un grupo
+  - **Al juntar los versos parecidos** (`verse_index.rs`, `MADE` 12): se enseña la forma que más textos escriben igual (`ways`, `choose`), entre las que tienen casi todos los signos. Un grupo
     no se va con otro si sus versos principales no se parecen (`related`): así se perdía «oṁ ajñāna-timirāndhasya…». Una estrofa, y la misma con media de otra detrás, son dos (`with_another`).
     Los textos de un cancionero se leen aunque no lleven ni un signo, y sus estrofas nunca se toman por inglés (`is_named` en `verse_read.rs`).
+  - **Libros leídos de una foto** (los del taller; `photo` en `Entry`, `DocRead` y `Out`): sus orígenes están en la preferencia `photoBooks`, que escribe `cargar-uno.mjs`. Traen erratas, así
+    que se leen los últimos y no votan cómo se escribe un verso: a uno que ya tienen otros solo le añaden sitio y traducción (y los signos, si nadie los tenía). Un verso que solo está en
+    ellos entra si se lee bien (`readable`: 6 de cada 10 palabras, vistas en otros versos), y la referencia que solo dicen ellos se quita si ya es de otro verso.
   - Si cambia la forma de hacerlo: subir `MADE`. El índice viejo se da por caducado y se rehace solo al buscar un verso (también a las 24 h
     si cambió la biblioteca). No es `DATA_VERSION`: es una tabla derivada.
   - Los títulos de los capítulos: `src/data/verse-chapters.json` (`scripts/datos/versos/capitulos.mjs`). SB 11.3–31 y 12 no los tienen.
@@ -535,6 +544,15 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.37.0 (26-12-2026), los libros del taller, y las grabaciones sin canción
+- **103 libros leídos otra vez por el taller**, puestos en la biblioteca con su «sí» (Whisper: «pon en la app los libros que ya leyó el taller»): `taller/pone.mjs <carpeta> [fichas]` hace
+  sus textos desde las páginas leídas (por páginas, como estaban; por capítulos los de `TITLED` y `CHAPTERS`), y `cargar-uno.mjs` los pone. Los que tienen menos del 88 % de las palabras
+  conocidas se siguen abriendo en su PDF, pero se buscan. 13 se dejaron como estaban (`CONTINUAR.md`).
+- **Canciones › Sin canción**: §5, Versos («Sin canción»). Archivos nuevos: `looseSongs.ts`, `LooseSongs.tsx`.
+- La base de versos: los libros leídos de una foto no estropean los versos de los demás (§5, «Libros leídos de una foto»). Gaura-gaṇoddeśa-dīpikā: de 90 a 180 versos que se leen.
+- El formato de los datos no cambia (12); la base de versos se rehace sola (`MADE` 12): 88.947 versos. 165 pruebas de Rust + 11 «ignored», 240 de la interfaz.
+- **Ideas**: el Gīta-govinda entero, canción a canción, si aparece un PDF (26 grabaciones encontrarían la suya); el Vidagdha-mādhava (#6071), ahora que su texto es bueno, con `How::Acts`.
 
 ### 0.36.0 (26-12-2026), los demás cancioneros, una a una
 - Otros 18: Kalyāṇa-kalpataru, los dos Gītāvalī, Gīta-mālā, Kirtan Guide, Daily Kīrtana Handbook, Śrī Nāmāṣṭaka, las canciones de Narottama, Govinda dāsa, Rūpa Gosvāmī y Bhaktisiddhānta Sarasvatī…

@@ -1,8 +1,9 @@
 // «Canciones», in «Audios y Vídeos» (Whisper, 26-12-2026: «las Canciones, ponlas en Audios y Vídeos con una sección Canciones»):
 // what can be listened to, by the songs of the books (who sings each one, and a click to its words in «Versos») or by who sings
-// (all the recordings, those of no song of them too, one after another); and all the song books of the library.
+// (all the recordings, one after another); those of no song of the books, to put them somewhere (LooseSongs.tsx); and all the song
+// books of the library.
 import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, FolderOpen, Music, Pause, Play, Quote, RotateCw, Search, X } from "lucide-react";
+import { ArrowLeft, BookOpen, FolderInput, FolderOpen, Music, Pause, Play, Quote, RotateCw, Search, X } from "lucide-react";
 import { DocListItem, libUrl, SONGS_LIB, VerseSet } from "../api";
 import { clock, player, useNow } from "../audioPlayer";
 import type { Term } from "../fold";
@@ -11,6 +12,7 @@ import { bySinger, fileName, findSung, hasWhole, Sung } from "../songAudio";
 import { songBooks, wordsOf } from "../songBooks";
 import { findSongs, SetAt, written } from "../verseSets";
 import { useMediaKeys } from "./audios/Transport";
+import { LooseSongs, usePlacer } from "./LooseSongs";
 import { PageHead } from "./PageHead";
 import { changeFolder, singer, SongAudio, useSongAudio, useSongPicker } from "./SongAudio";
 import { SongBookCovers, SongBookHits } from "./SongBooks";
@@ -25,16 +27,18 @@ export function useSongs(again?: unknown): { sets: VerseSet[]; audio: SongAudio 
 }
 
 interface Was {
-  by: "song" | "singer" | "book";
+  by: "song" | "singer" | "loose" | "book";
   /** of the songs, those that can be listened to, those that cannot, or all */
   which: "with" | "without" | "all";
   /** whose recordings (null: the list of who sings) */
   singer: string | null;
+  /** of those of no song, which group («»: those that are nowhere yet) */
+  group: string;
   typed: string;
   top: number;
 }
 // back from the words of a song, the page is as it was
-let was: Was = { by: "song", which: "with", singer: null, typed: "", top: 0 };
+let was: Was = { by: "song", which: "with", singer: null, group: "", typed: "", top: 0 };
 const MOST = 200;
 const NONE: never[] = [];
 
@@ -79,14 +83,17 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
   }, [songs, heard, typed, at.which]);
   const all = useMemo(() => singers.flatMap((s) => s.list), [singers]);
   const total = all.length;
+  const noSong = useMemo(() => all.filter((r) => !r.keys.length), [all]);
+  const placer = usePlacer(t, audio ?? null, songs, noSong);
   const sets = read?.sets;
   const books = useMemo(() => songBooks(docs, sets?.map((s) => s.doc)), [docs, sets]);
   const anyBook = books.folder.length + books.others.length > 0;
   const byBook = at.by === "book" && anyBook;
   const bySong = at.by === "song" && songs.length > 0;
+  const isLoose = at.by === "loose";
   const his = singers.find((s) => s.singer === at.singer);
   // looking among the songs: the recordings that are of none of them, after
-  const loose = bySong ? (typed ? findSung(all.filter((r) => !r.keys.length), typed) : NONE) : typed && !his ? findSung(all, typed) : findSung(his?.list ?? NONE, typed);
+  const loose = bySong ? (typed ? findSung(noSong, typed) : NONE) : typed && !his ? findSung(all, typed) : findSung(his?.list ?? NONE, typed);
 
   const letters = bySong && !typed ? [...new Set(shown.map((s) => s.letter))] : [];
   const goLetter = (l: string) => {
@@ -116,11 +123,18 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
             <Quote size={14} />
           </button>
         ) : (
-          anyBook && (
-            <button className="icon-btn" title={t.song.findWords} onClick={() => go({ by: "book", typed: wordsOf(r.title) })}>
-              <BookOpen size={14} />
-            </button>
-          )
+          <>
+            {!r.keys.length && (
+              <button className="icon-btn" title={t.song.putHint} onClick={() => placer.open(r)}>
+                <FolderInput size={14} />
+              </button>
+            )}
+            {anyBook && (
+              <button className="icon-btn" title={t.song.findWords} onClick={() => go({ by: "book", typed: wordsOf(r.title) })}>
+                <BookOpen size={14} />
+              </button>
+            )}
+          </>
         )}
       </div>
     );
@@ -149,9 +163,14 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
                       {t.song.bySong}
                     </button>
                   )}
-                  <button className={bySong || byBook ? "" : "on"} onClick={() => go({ by: "singer", singer: null })}>
+                  <button className={bySong || byBook || isLoose ? "" : "on"} onClick={() => go({ by: "singer", singer: null })}>
                     {t.song.bySinger}
                   </button>
+                  {(noSong.length > 0 || isLoose) && (
+                    <button className={isLoose ? "on" : ""} title={t.song.noSongHint} onClick={() => (placer.forget(), go({ by: "loose" }))}>
+                      {t.song.noSong(noSong.length)}
+                    </button>
+                  )}
                   {anyBook && (
                     <button className={byBook ? "on" : ""} title={t.song.booksHint} onClick={() => go({ by: "book" })}>
                       {t.song.books}
@@ -225,6 +244,8 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
                 <SongBookCovers t={t} books={books} typed={typed} songs={new Map(read!.sets.map((s) => [s.doc, { sub: t.versesSongs(s.parts.reduce((n, p) => n + p.sections.length, 0)), open: () => onWords({ set: s.doc, az: true }) }]))} onOpenDoc={onOpenDoc} />
                 <SongBookHits t={t} books={books} typed={typed} onOpenDoc={onOpenDoc} />
               </>
+            ) : isLoose ? (
+              <LooseSongs t={t} audio={audio} all={all} songs={songs} placer={placer} group={at.group} onGroup={(group) => go({ group, typed: "" })} typed={typed} onPlay={play} />
             ) : bySong ? (
               <>
                 <div className="verse-chapters songs">
@@ -267,6 +288,7 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
         )
       )}
       {picker.dialog}
+      {placer.dialog}
     </div>
   );
 }

@@ -72,11 +72,13 @@ struct Entry {
     apart: bool,
     /// how the texts write it, each way with its signs («namaḥ», «nāmaḥ»), and how many times
     ways: Vec<(String, u32, String)>,
+    /// only books read from a photo of their pages have it so, and it may have slips: it never goes before what others write
+    photo: bool,
 }
 
 impl Entry {
     fn new(best: String, reference: Option<String>, sure: u8) -> Self {
-        Entry { best, reference, sure, places: HashSet::new(), notes: vec![], named: vec![], apart: false, ways: vec![] }
+        Entry { best, reference, sure, places: HashSet::new(), notes: vec![], named: vec![], apart: false, ways: vec![], photo: false }
     }
     /// A text writes it so. (Of a way of writing it, the one that is in lines.)
     fn way(&mut self, verse: &str) {
@@ -191,7 +193,7 @@ pub fn same_verse(a: &str, b: &str) -> bool {
 }
 
 /// how the index is made: another number when it changes, and the one made before is made again
-const MADE: &str = "11";
+const MADE: &str = "12";
 
 #[derive(Default)]
 struct Out {
@@ -208,6 +210,8 @@ struct Out {
     cited: Vec<String>,
     /// the verse of «Versos» it turns out to be
     home: Option<String>,
+    /// only in books read from a photo of their pages; or its reference, only from them
+    photo: bool,
     /// language, text, where it is said
     translations: Vec<(&'static str, String, (i64, i64))>,
     synonyms: Option<(String, (i64, i64))>,
@@ -229,6 +233,8 @@ struct DocRead {
     rank: u8,
     /// a book made of verses (verse_sets.rs)
     of_verses: bool,
+    /// read from a photo of its pages
+    photo: bool,
     found: Vec<(i64, verse_read::Found)>,
     blocks: Vec<Block>,
 }
@@ -245,6 +251,20 @@ fn rank_of(title: &str, dir: &str, source: &str) -> u8 {
     } else {
         3
     }
+}
+
+/// The books that the workshop has read from a photo of their pages, by their source. (The preference is written as each one goes
+/// in: scripts/datos/ocr/pdfjs/cargar-uno.mjs.)
+fn of_photo(conn: &Connection) -> HashSet<String> {
+    conn.query_row("SELECT value FROM meta WHERE key = 'pref:photoBooks'", [], |r| r.get::<_, String>(0)).ok().and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default()
+}
+
+/// A verse that only a book read from a photo has: of ten of its words, at least so many are written so in the verses of other books,
+/// and there are no signs in it that are no letters.
+fn readable(verse: &str, known: &HashSet<String>, least: usize) -> bool {
+    let odd = verse.chars().filter(|c| !c.is_alphabetic() && !c.is_whitespace() && !matches!(c, '-' | '’' | '‘' | '\'' | ',' | '.' | ';' | '!' | '?' | '(' | ')' | '“' | '”' | '|' | '—' | ':')).count();
+    let words: Vec<String> = verse.split(|c: char| !c.is_alphabetic()).filter(|w| w.chars().count() > 2).map(str::to_lowercase).collect();
+    odd == 0 && words.len() >= 3 && words.iter().filter(|w| known.contains(*w)).count() * 10 >= words.len() * least
 }
 
 /// A text with its letters and their signs in one (NFC). Most are so already: they have no sign by itself (U+0300–U+036F,
@@ -287,6 +307,7 @@ fn read_all(conn: &Connection, reader: &Reader, seeds: &HashMap<String, String>)
             }
         }
     }
+    let photos = of_photo(conn);
     let mut out: Vec<DocRead> = Vec::with_capacity(docs.len());
     let mut at = 0;
     while at < docs.len() {
@@ -314,7 +335,7 @@ fn read_all(conn: &Connection, reader: &Reader, seeds: &HashMap<String, String>)
                         for (ord, text) in &secs {
                             found.extend(reader.read_of(text, works.get(&(*doc, *ord)).copied()).into_iter().map(|f| (*ord, f)));
                         }
-                        done.lock().unwrap().push((*i, DocRead { doc: *doc, rank: rank_of(title, dir, source), of_verses: crate::verse_sets::is_one(source), found, blocks }));
+                        done.lock().unwrap().push((*i, DocRead { doc: *doc, rank: if photos.contains(source) { 3 } else { rank_of(title, dir, source) }, of_verses: crate::verse_sets::is_one(source), photo: photos.contains(source), found, blocks }));
                     }
                 });
             }
@@ -323,6 +344,8 @@ fn read_all(conn: &Connection, reader: &Reader, seeds: &HashMap<String, String>)
         done.sort_by_key(|d| d.0);
         out.extend(done.into_iter().map(|d| d.1));
     }
+    // (what was read from a photo, the last: by then it is known how the others write it)
+    out.sort_by_key(|d| d.photo);
     Ok(out)
 }
 
@@ -375,9 +398,14 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
     let mut purports: Vec<(String, i64, Spot, Spot)> = vec![];
     // the books made of verses: each one of theirs goes to its page, however many texts have it
     let mut of_verses: HashSet<i64> = HashSet::new();
+    // those read from a photo: they do not count to say how a verse is written
+    let mut photos: HashSet<i64> = HashSet::new();
     for d in read_all(conn, &Reader::new(plain), &seeds)? {
         if d.of_verses {
             of_verses.insert(d.doc);
+        }
+        if d.photo {
+            photos.insert(d.doc);
         }
         for b in &d.blocks {
             let Some(verse) = &b.verse else {
@@ -394,10 +422,10 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             // (the same words again, further on in the same book: another verse of it)
             let again = by_f.get(&f).filter(|e| e.sure == 1).and_then(|e| e.reference.as_deref()).is_some_and(|r| another_number(r, &b.reference));
             let f = if again { format!("{f}{}", b.reference.rsplit(' ').next().unwrap_or_default()) } else { f };
-            let e = by_f.entry(f).or_insert_with(|| Entry::new(verse.clone(), Some(b.reference.clone()), 1));
+            let e = by_f.entry(f).or_insert_with(|| Entry { photo: d.photo, ..Entry::new(verse.clone(), Some(b.reference.clone()), 1) });
             if e.reference.is_none() {
                 (e.reference, e.sure) = (Some(b.reference.clone()), 1);
-                if dia_count(verse) >= dia_count(&e.best) {
+                if dia_count(verse) >= dia_count(&e.best) && (!d.photo || e.photo) {
                     e.best = verse.clone();
                 }
             }
@@ -420,7 +448,18 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             if f.len() < 14 {
                 continue;
             }
-            let e = by_f.entry(f).or_insert_with(|| Entry::new(v.verse.clone(), None, 0));
+            let e = by_f.entry(f).or_insert_with(|| Entry { photo: d.photo, ..Entry::new(v.verse.clone(), None, 0) });
+            if d.photo && !e.photo {
+                // (it is there too; and with the signs that nobody else gives it)
+                if e.sure < 2 && dia_count(&e.best) == 0 {
+                    e.best = v.verse;
+                }
+                e.places.insert((d.doc, ord));
+                if v.translation.is_some() || v.synonyms.is_some() {
+                    e.note(Note { rank: d.rank, place: (d.doc, ord), cite: None, translation: v.translation, synonyms: v.synonyms, comment: None });
+                }
+                continue;
+            }
             // (letter by letter the same: the one with all its signs)
             let (more, lines) = (dia_count(&v.verse) > dia_count(&e.best), v.verse.contains('\n'));
             let better = match e.sure {
@@ -451,6 +490,12 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
     }
     // (the contents pages, the word for word of a verse of the page before, the first lines of an index…)
     by_f.retain(|_, e| e.reference.is_some() || !e.notes.is_empty() || !verse_tidy::is_none(&e.best, e.places.iter().map(|p| p.0).collect::<HashSet<_>>().len()));
+    // (how the words are written in the verses of the other books)
+    let known: HashSet<String> = if by_f.values().any(|e| e.photo) {
+        by_f.values().filter(|e| !e.photo).flat_map(|e| e.best.split(|c: char| !c.is_alphabetic()).filter(|w| w.chars().count() > 2).map(str::to_lowercase)).collect()
+    } else {
+        HashSet::new()
+    };
     clock("the texts");
     // 3. the spellings of the same verse, together. A verse of the books of verses with the others that are the same one;
     // then, what quotes it: a piece of it, or a text with several verses in a row, which goes with each of them (joined
@@ -600,7 +645,13 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
     clock("the groups");
     let books: HashMap<&str, &str> = items.iter().filter(|x| x.1.sure == 2).filter_map(|x| Some((x.1.reference.as_deref()?, x.0.as_str()))).collect();
     let mut outs: Vec<Out> = vec![];
+    // (how many texts write it so)
+    let texts = |x: &Entry| x.places.iter().map(|p| p.0).filter(|d| x.photo || !photos.contains(d)).collect::<HashSet<_>>().len();
     for (_, members) in groups {
+        let photo = members.iter().all(|&m| items[m].1.photo);
+        if photo && members.iter().all(|&m| items[m].1.reference.is_none() && !readable(&items[m].1.best, &known, 6)) {
+            continue;
+        }
         let mut places: HashSet<(i64, i64)> = HashSet::new();
         let quotes: HashSet<usize> = members.iter().filter_map(|m| quoted_by.get(m)).flatten().copied().collect();
         for m in members.iter().chain(&quotes) {
@@ -612,7 +663,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         // (and of the editions of a book, the one with all its syllables and its signs)
         refs.sort_by_cached_key(|r| {
             let e = &items[r.1].1;
-            (e.sure == 1, origin(r.0), e.sure == 1 && !in_metre(&e.best), std::cmp::Reverse(if e.sure == 1 { dia_count(&e.best) } else { 0 }))
+            (e.sure == 1, origin(r.0), e.photo, e.sure == 1 && !in_metre(&e.best), std::cmp::Reverse(if e.sure == 1 { dia_count(&e.best) } else { 0 }))
         });
         let mut named: Vec<String> = members.iter().map(|&m| &items[m].1).flat_map(|e| e.named.iter().chain(e.reference.iter().filter(|_| e.sure == 1))).cloned().collect();
         named.sort_by_cached_key(|r| origin(r));
@@ -625,23 +676,31 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             let whole = in_metre(&e.best);
             let better = (e.sure == 1)
                 .then(|| {
-                    let l = members.iter().chain(&quotes).filter(|&&o| o != *m && items[o].1.sure != 1 && same_verse(&items[o].0, own));
+                    let l = members.iter().chain(&quotes).filter(|&&o| o != *m && items[o].1.sure != 1 && (e.photo || !items[o].1.photo) && same_verse(&items[o].0, own));
                     // (from its first word to its last)
                     let l = l.filter(|&&o| items[o].0.len().abs_diff(own.len()) * 10 < own.len() && items[o].0.get(..6) == own.get(..6));
                     // (…as most texts write it: with the signs that it lacks, or without the slips that it has)
-                    let texts = |x: &Entry| x.places.iter().map(|p| p.0).collect::<HashSet<_>>().len();
                     let l = l.map(|&o| &items[o].1).filter(|x| signs(&x.best) > signs(&e.best) + 3 || (texts(x) >= 3 || !whole && in_metre(&x.best)) && signs(&x.best) + 3 >= signs(&e.best));
                     l.max_by_key(|x| (texts(x), signs(&x.best), x.best.clone())).map(|x| &x.best)
                 })
                 .flatten();
+            // (a book read from a photo, that has it with half of the one before, or with slips: as the others write it)
+            let better = better.or_else(|| {
+                if !e.photo || readable(&e.best, &known, 8) {
+                    return None;
+                }
+                let said = |x: &Entry| x.notes.iter().any(|n| n.cite.as_ref().is_some_and(|c| c.shown() == **rf));
+                let l = members.iter().chain(&quotes).map(|&o| &items[o]).filter(|x| !x.1.photo && x.1.sure == 0 && (x.0.len() * 2 >= own.len() || said(&x.1)) && in_metre(&x.1.best) && signs(&x.1.best) + 3 >= signs(&e.best));
+                l.max_by_key(|x| (said(&x.1), texts(&x.1), signs(&x.1.best), x.1.best.clone())).map(|x| &x.1.best)
+            });
             // («Versos» has only a piece of it, as some purport quotes it: whole, as the other texts have it)
             let better = better.or_else(|| {
                 if whole || e.sure != 2 || is_of_whole_work(rf) {
                     return None;
                 }
                 let l = members.iter().chain(&quotes).filter(|&&o| items[o].0.len() > own.len() && items[o].0.len() < own.len() * 6 && part_in(own, &items[o].0) >= 0.7);
-                let l = l.map(|&o| &items[o].1).filter(|x| x.sure < 2 && in_metre(&x.best));
-                l.max_by_key(|x| (x.places.iter().map(|p| p.0).collect::<HashSet<_>>().len(), signs(&x.best), x.best.clone())).map(|x| &x.best)
+                let l = l.map(|&o| &items[o].1).filter(|x| x.sure < 2 && !x.photo && in_metre(&x.best));
+                l.max_by_key(|x| (texts(x), signs(&x.best), x.best.clone())).map(|x| &x.best)
             });
             (better.unwrap_or(&e.best).trim_end_matches(NOTE_SIGNS).to_string(), Some((*rf).clone()), e.sure)
         } else {
@@ -653,7 +712,11 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             if cands.is_empty() {
                 cands = members.clone();
             }
-            let texts = |m: usize| items[m].1.places.iter().map(|p| p.0).collect::<HashSet<_>>().len();
+            // (what was read from a photo, only if nobody else has it with its signs)
+            if cands.iter().any(|&m| !items[m].1.photo && dia_count(&items[m].1.best) > 0) {
+                cands.retain(|&m| !items[m].1.photo);
+            }
+            let texts = |m: usize| texts(&items[m].1);
             let ratio = |m: usize| dia_count(&items[m].1.best) * 1000 / items[m].1.best.chars().count().max(1);
             // one with all its syllables (with no word lost), that several texts have, with its signs; and of those that
             // have nearly all of them, the one that more texts have («namo namaḥ», and not «namo nāmaḥ», which has one more)
@@ -682,9 +745,19 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         notes.sort_by(|a, b| a.rank.cmp(&b.rank).then(a.place.cmp(&b.place)));
         // (the number of a footnote: «290athocyante»)
         let best = best.trim_start_matches(|c: char| c.is_ascii_digit()).to_string();
-        let mut out = Out { best, reference, sure, keys: keys.join("|"), variants: members.len(), places: pl, docs, ..Out::default() };
+        let mut out = Out { best, reference, sure, keys: keys.join("|"), variants: members.len(), places: pl, docs, photo, ..Out::default() };
         said_beside(&mut out, &notes, &books, &named);
+        // (only a book read from a photo says that it is of there)
+        out.photo |= out.sure == 0 && out.reference.is_some() && !notes.iter().any(|n| !photos.contains(&n.place.0) && n.cite.as_ref().is_some_and(|c| Some(c.shown()) == out.reference));
         outs.push(out);
+    }
+    // (of what a book read from a photo says that a verse is: only what is known, and is not already the number of another one)
+    let has: HashSet<String> = outs.iter().filter(|o| !o.photo).filter_map(|o| o.reference.clone()).collect();
+    for o in outs.iter_mut().filter(|o| o.photo && o.sure == 0) {
+        o.cited.retain(|c| verse_cites::is_known(c.rsplit_once(' ').map_or(c, |r| r.0)));
+        if o.reference.as_ref().is_some_and(|r| has.contains(r) || !verse_cites::is_known(r.rsplit_once(' ').map_or(r, |r| r.0))) {
+            (o.reference, o.work) = (None, None);
+        }
     }
     // a verse that the books say is one of «Versos», and it looks like it (another spelling, or cut off): it is that one
     let home: HashMap<String, usize> = outs.iter().enumerate().filter(|(_, o)| o.sure == 2).map(|(i, o)| (o.reference.clone().unwrap_or_default(), i)).collect();
@@ -2055,6 +2128,28 @@ mod tests {
         assert_eq!(v.translation_from.unwrap().title, "Slokamrtam");
         assert_eq!(v.best.lines().count(), 4);
         assert!(one(&conn, 99_999).unwrap().is_none());
+    }
+
+    /// A book read from a photo of its pages only adds where a verse is: its slips are shown of no verse that others have, and what
+    /// cannot be read in it is of none.
+    #[test]
+    fn a_book_read_from_a_photo() {
+        let mut conn = quoted();
+        let good = "yasya prasādād bhagavat-prasādo yasyāprasādān na gatiḥ kuto ’pi\ndhyāyan stuvaṁs tasya yaśas tri-sandhyaṁ vande guroḥ śrī-caraṇāravindam";
+        let slips = good.replace("guroḥ śrī-caraṇāravindam", "guroḥ śrī-caranāravindaṁ").replace("tri-sandhyaṁ", "trī-sandhyāṁ");
+        let new = "vande guroḥ prasādād yaśas tasya\nstuvaṁs tri-sandhyaṁ kuto ’pi yasya";
+        let odd = "ṛdṁfcēāca ā a vmgāīt cōaīoī aaf̄\nṁjṁṁṣaaḵsā scāāa īrī srccīñīrṝ";
+        let block = |v: &str| format!("::: verse\n{v}\n:::\n\n");
+        for (id, source, text) in [(20, "calibre:1", block(good)), (21, "calibre:2", [slips.as_str(), new, odd].map(block).concat()), (22, "calibre:3", block(&slips))] {
+            conn.execute("INSERT INTO docs(id, collection, dir, title, stem, kind, source) VALUES (?1, 'Libros', 'Libros', ?2, ?2, 'md', ?2)", params![id, source]).unwrap();
+            conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (?1, 0, '', ?2)", params![id, text]).unwrap();
+        }
+        crate::db::set_pref(&conn, "photoBooks", Some("[\"calibre:2\",\"calibre:3\"]")).unwrap();
+        build(&mut conn).unwrap();
+        let hit = search(&conn, "yasya prasadad bhagavat", 5).unwrap();
+        assert_eq!((hit[0].best.as_str(), hit[0].docs), (good, 3));
+        assert_eq!(search(&conn, "vande guroh prasadad yasas", 5).unwrap()[0].best, new);
+        assert!(conn.query_row("SELECT COUNT(*) FROM verse_index WHERE best LIKE '%vmg%'", [], |r| r.get::<_, i64>(0)).unwrap() == 0);
     }
 
     /// A verse that many texts have is not lost because one of them has the half of another one after it: they are two, and each

@@ -415,6 +415,8 @@ fn legible(mut v: Numbered) -> Option<Numbered> {
     static HEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:\d{1,3}\s+)?Śrī Gaura-gaṇoddeśa-dīpikā(?:\s+\d{1,3})?|[`@~{}|\\]").unwrap());
     static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L})]\s?—\s?[\p{L}(][^;—]*").unwrap());
     let s = HEAD.replace_all(&v.verse, "").trim().to_string();
+    // (the mark of a verse, in the text that the workshop of books leaves)
+    let s = s.lines().filter(|l| l.trim() != "verse").collect::<Vec<_>>().join("\n");
     if s.contains(|c: char| c.is_ascii_digit() || matches!(c, '@' | '~' | '*' | '/' | '«' | '»' | '$' | ';' | '^' | '£')) || in_english(&s) || syllables(&s) < 14 {
         return None;
     }

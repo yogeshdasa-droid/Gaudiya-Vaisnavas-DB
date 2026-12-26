@@ -25,6 +25,8 @@ export interface SongChoices {
   of?: Record<string, string[]>;
   singers?: Record<string, string>;
   links?: Record<string, SongLink[]>;
+  /** of a recording of no song, its group (looseSongs.ts); "": it is in none */
+  groups?: Record<string, string>;
 }
 export interface Recording {
   rel: string;
@@ -68,9 +70,9 @@ export function knownBy(name: string, first: string): string[] {
   return [...new Set([...new Set(all)].map((s) => sounds(s).replace(/^(sri)+/, "")))].filter((s) => s.length > 5 && !MAHA.test(s));
 }
 /** the great mantra by itself is no song of the book, and many recordings are of it */
-const MAHA = /^(mah?a?mantr|harekrsn|hareram)/;
+export const MAHA = /^(mah?a?mantr|harekrsn|hareram)/;
 /** nor do these say which song it is («Kirtan 3», «Krishna krishna», «Radha govinda») */
-const ANY = /^(kirtana?s?|bajana?s?|sankirtan|krsnkirtan|krsnkrsn|radgabind|radkrsn|raderade|gabindgabind|nitaigaur|prartan|nibedan)$/;
+export const ANY = /^(kirtana?s?|bajana?s?|sankirtan|krsnkirtan|krsnkrsn|radgabind|radkrsn|raderade|gabindgabind|nitaigaur|prartan|nibedan)$/;
 
 /** the letters that change from `a` to some beginning of `b`; Infinity: more than `most` */
 export function toBeginning(a: string, b: string, most: number): number {

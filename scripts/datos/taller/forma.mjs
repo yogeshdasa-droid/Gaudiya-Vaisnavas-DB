@@ -33,7 +33,9 @@ const dust = (s) => s.replace(/(^|\s)[ʻʼ˚ˈ`´¨\u0300-\u036f]+(?=\s|$)/g, "$
 // chapters: [{ page, title, at? }], the ones of the contents of the book, when its titles cannot be read (capitulos.mjs): the sections are they, and
 // what looked like a title inside them is a line like any other. at: how its first line begins, if the page has the end of the one before
 // heads: the running titles of the book, that are read each time in a different way
-export function shape(pages, has, { exact = false, chapters, heads } = {}) {
+// title: (text, times) → the title as it is to be shown, or null if it is a line like any other (pone.mjs)
+// by: "pages", even if it has titles: «pp. 1–6», as the books of the app that were read from a photo are
+export function shape(pages, has, { exact = false, chapters, heads, title, by } = {}) {
   const P = pages.map((p) => ({ ...p, lines: lines(p) }));
   const body = mid(P.flatMap((p) => p.lines.filter((l) => l.text.length > 30).map((l) => l.h))) || 10;
   // what is repeated at the top and at the foot of the pages
@@ -97,10 +99,20 @@ export function shape(pages, has, { exact = false, chapters, heads } = {}) {
     const l = whole[i].kind === "verse" ? whole[i].text.split("\n") : [], n = l.length > 2 && /^\([^()]*\p{L}{3}[^()]*\d[^()]*\)\W*$/u.test(l.at(-1)) ? 1 : l.length > 3 && /^\([^()]*\p{L}{3}/u.test(l.at(-2)) && /^[^()]*\d[^()]*\)\W*$/.test(l.at(-1)) ? 2 : 0;
     if (n) { whole[i].text = l.slice(0, -n).join("\n"); whole.splice(i + 1, 0, { kind: "text", text: l.slice(-n).join(" "), page: whole[i].page, last: whole[i].page }); }
   }
+  // («Text 19», read as the first line of its verse)
+  for (let i = whole.length - 1; i >= 0; i--) {
+    const b = whole[i], [head, ...rest] = b.kind === "verse" ? b.text.split("\n") : [];
+    if (rest.length && LABEL.test(head)) { b.text = rest.join("\n"); whole.splice(i, 0, { kind: "label", text: head, page: b.page, last: b.page }); }
+  }
   if (chapters) byChapter(whole, chapters);
+  else if (title) {
+    const same = (b) => fold(b.text).replace(/[^a-z0-9]+/g, ""), times = new Map();
+    for (const b of whole) if (b.kind === "title") times.set(same(b), (times.get(same(b)) ?? 0) + 1);
+    for (const b of whole) if (b.kind === "title") { const s = title(b.text, times.get(same(b))); if (s) b.text = s; else b.kind = "text"; }
+  }
   // sections: by their titles; a book with nearly none, by pages, like the others of the app
   const md = (b) => (b.kind === "verse" ? `::: verse\n${b.text}\n:::` : b.kind === "title" ? `## ${b.text}` : b.kind === "label" ? `### ${b.text}` : b.text.replace(/^([#>*+-])/, "\\$1"));
-  const titles = whole.filter((b) => b.kind === "title").length, byTitle = !!chapters || (titles >= 3 && titles >= P.length / 60 && titles <= P.length / 1.5), out = [];
+  const titles = whole.filter((b) => b.kind === "title").length, byTitle = !!chapters || (by !== "pages" && titles >= 3 && titles >= P.length / 60 && titles <= P.length / 1.5), out = [];
   for (const b of whole) {
     const s = out.at(-1), from = Math.floor((b.page - 1) / 6) * 6 + 1;
     const fresh = !s || (byTitle ? b.kind === "title" || (s.size > 20000 && b.kind !== "verse") : s.from !== from);

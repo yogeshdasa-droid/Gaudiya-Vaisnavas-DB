@@ -16,6 +16,7 @@ leer fuera; los PDF no se tocan, los usa el Calibre de Whisper (decidido el 25-1
 | `capitulos.mjs` | Un libro bien leído cuyos títulos no se entienden (letra de adorno, devanāgarī): sus secciones otra vez, por los capítulos de su índice. No lee las páginas de nuevo. Con una carpeta, para ensayar; con `--dejar`, deja el texto y el EPUB del taller. |
 | `signos.mjs` | Un libro impreso sin signos («Vrndavana»): le pone los que ya tenía el texto de la app, palabra por palabra, sin cambiar ninguna letra. Antes de `libro.mjs`. |
 | `libro.mjs` | Los libros de la app y sus archivos, y lo que se deja de cada uno: `textos\<ficha>.json`, su EPUB y su línea en la lista. `node libro.mjs <carpeta>` lo hace con lo descifrado. |
+| `pone.mjs` | Los libros que ya leyó, listos para la app: `node pone.mjs <carpeta> [ficha,ficha]` hace su texto otra vez desde `paginas` (no lee nada de nuevo), por páginas o, los de `TITLED` y `CHAPTERS`, por capítulos. Después, `../ocr/pdfjs/cargar-uno.mjs <puerto> <ficha,ficha> <carpeta>`. |
 | `indice.mjs` | La lista `EPUB\indice.jsonl`: qué EPUB es de cada libro, y si la app tiene ya ese mismo texto (`app:true`: el libro se abre en su texto). |
 | `cambia.mjs` | Cambia un PDF por otro y aparta el antiguo (se usó una vez, con la Govinda-līlāmṛta). `--volver` lo deshace. |
 
