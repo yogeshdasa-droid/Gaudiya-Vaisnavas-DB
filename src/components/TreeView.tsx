@@ -6,6 +6,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { ArrowDown, ArrowRight, Download, Network } from "lucide-react";
 import { api, Marks, PersonListItem, TreeKind } from "../api";
 import { Lang, T } from "../i18n";
+import { groupName } from "../treeGroups";
 import { BoxName, BoxPhoto, BoxPlus, boxMeasure } from "./boxes";
 import { lineWords, LIST_PHOTO, PHOTO } from "./boxText";
 import { HelpDot } from "./HelpDot";
@@ -229,7 +230,7 @@ export function TreeView({
     const all = tree.size.get(p.id) ?? 0;
     return [
       kind ? `${p.name} · ${t.treeKinds[kind]}` : p.name,
-      p.tree?.group,
+      p.tree && groupName(p.tree.group, lang),
       all > 0 && t.treeBranch((tree.kids.get(p.id) ?? []).length, all),
       repeats.has(p.id) && t.maybeRepeated(repeats.get(p.id)!.map((x) => x.name).join(", ")),
     ]
@@ -281,7 +282,7 @@ export function TreeView({
         <rect width={n.w} height={n.h} rx={7} />
         {n.group && (
           <text className="tree-list-title" x={10} y={17}>
-            {short(n.group, 30)}
+            {short(groupName(n.group, lang), 30)}
           </text>
         )}
         {n.names.map(({ id, p, kind, y, h, text, sub }) => {
@@ -433,7 +434,7 @@ export function TreeView({
                     <g key={i} className="tree-group">
                       <rect x={g.x} y={g.y} width={g.w} height={g.h} rx={10} />
                       <text x={g.x + 10} y={g.y + 14}>
-                        {g.name}
+                        {groupName(g.name, lang)}
                       </text>
                     </g>
                   ))}

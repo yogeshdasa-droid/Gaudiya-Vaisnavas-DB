@@ -13,6 +13,7 @@ import {
   Flower2,
   GitFork,
   FolderOpen,
+  Ellipsis,
   GitMerge,
   MessageSquareText,
   Highlighter,
@@ -1153,24 +1154,12 @@ export default function App() {
           ...(ctxEl!.dataset.back
             ? [{ label: t.collapseBack, icon: ChevronsUp, onClick: () => window.dispatchEvent(new CustomEvent("bio:tree-back", { detail: id })) }]
             : []),
-          // «my paramparā» (15-11-2026): the line down to this one in gold in the side tree (Sidebar.tsx)
-          ...(p?.tree
-            ? [
-                prefNow<number | null>("myLine", null) === id
-                  ? { label: t.myLineClear, icon: Crown, onClick: () => setPref("myLine", null) }
-                  : { label: t.myLineSet, icon: Crown, onClick: () => setPref("myLine", id) },
-              ]
-            : []),
           { label: t.editPerson, icon: Pencil, onClick: withPerson(id, (person) => setDialog({ kind: "person", person })) },
           { label: t.searchInPerson, icon: TextSearch, onClick: withPerson(id, searchInPerson) },
           { label: t.findMentions, icon: Search, onClick: withPerson(id, findMentions) },
           { label: t.guruTitle + "…", icon: ListTree, onClick: withPerson(id, (person) => setDialog({ kind: "guru", person })) },
           // what is said on its lines, and its group (27-12-2026)
           ...(p && (p.tree || p.links.length || p.family.length) ? [{ label: t.lines.title, icon: MessageSquareText, onClick: () => setDialog({ kind: "lines", id }) }] : []),
-          { label: t.mergePersons, icon: GitMerge, onClick: withPerson(id, (person) => setDialog({ kind: "merge", person, suggested: [] })) },
-          { label: t.versions, icon: History, onClick: () => p && setDialog({ kind: "versions", what: "person", target: p.id, label: p.name }) },
-          { label: t.importFiles, icon: Upload, onClick: () => p && pickImport({ id: p.id, name: p.name }) },
-          ...(p?.tree?.parent != null ? [{ label: t.markLine, icon: Highlighter, onClick: () => markLine(id) }] : []),
           ...(ctxEl!.dataset.like
             ? [
                 {
@@ -1184,35 +1173,53 @@ export default function App() {
                 },
               ]
             : []),
-          p?.tree
-            ? { label: t.removeFromParampara, icon: ListX, onClick: () => movePerson(id, null) }
-            : { label: t.addToParampara, icon: ListTree, onClick: () => movePerson(id, { parent: null, before: null }) },
           {
-            label: p && isNamesake(p) ? t.outOfNamesakes : t.toNamesakes,
-            icon: Users,
-            onClick: async () => {
-              await api.setTag([id], NAMESAKES, !(p && isNamesake(p))).catch(fail);
-              setPersons(await api.listPersons());
-            },
+            label: `${t.more}…`,
+            icon: Ellipsis,
+            more: [
+              // «my paramparā» (15-11-2026): the line down to this one in gold in the side tree (Sidebar.tsx)
+              ...(p?.tree
+                ? [
+                    prefNow<number | null>("myLine", null) === id
+                      ? { label: t.myLineClear, icon: Crown, onClick: () => setPref("myLine", null) }
+                      : { label: t.myLineSet, icon: Crown, onClick: () => setPref("myLine", id) },
+                  ]
+                : []),
+              { label: t.mergePersons, icon: GitMerge, onClick: withPerson(id, (person) => setDialog({ kind: "merge", person, suggested: [] })) },
+              { label: t.versions, icon: History, onClick: () => p && setDialog({ kind: "versions", what: "person", target: p.id, label: p.name }) },
+              { label: t.importFiles, icon: Upload, onClick: () => p && pickImport({ id: p.id, name: p.name }) },
+              ...(p?.tree?.parent != null ? [{ label: t.markLine, icon: Highlighter, onClick: () => markLine(id) }] : []),
+              p?.tree
+                ? { label: t.removeFromParampara, icon: ListX, onClick: () => movePerson(id, null) }
+                : { label: t.addToParampara, icon: ListTree, onClick: () => movePerson(id, { parent: null, before: null }) },
+              {
+                label: p && isNamesake(p) ? t.outOfNamesakes : t.toNamesakes,
+                icon: Users,
+                onClick: async () => {
+                  await api.setTag([id], NAMESAKES, !(p && isNamesake(p))).catch(fail);
+                  setPersons(await api.listPersons());
+                },
+              },
+              {
+                label: p && isPoet(p) ? t.outOfPoets : t.toPoets,
+                icon: Feather,
+                onClick: async () => {
+                  await api.setTag([id], POETS, !(p && isPoet(p))).catch(fail);
+                  setPersons(await api.listPersons());
+                },
+              },
+              {
+                label: p && isDeity(p) ? t.outOfDeities : t.toDeities,
+                icon: Flower2,
+                onClick: async () => {
+                  await api.setTag([id], DEITIES, !(p && isDeity(p))).catch(fail);
+                  setPersons(await api.listPersons());
+                },
+              },
+              "sep",
+              { label: t.deletePerson, icon: Trash2, danger: true, onClick: withPerson(id, deletePerson) },
+            ],
           },
-          {
-            label: p && isPoet(p) ? t.outOfPoets : t.toPoets,
-            icon: Feather,
-            onClick: async () => {
-              await api.setTag([id], POETS, !(p && isPoet(p))).catch(fail);
-              setPersons(await api.listPersons());
-            },
-          },
-          {
-            label: p && isDeity(p) ? t.outOfDeities : t.toDeities,
-            icon: Flower2,
-            onClick: async () => {
-              await api.setTag([id], DEITIES, !(p && isDeity(p))).catch(fail);
-              setPersons(await api.listPersons());
-            },
-          },
-          "sep",
-          { label: t.deletePerson, icon: Trash2, danger: true, onClick: withPerson(id, deletePerson) },
         ],
       };
     }
@@ -1898,6 +1905,7 @@ export default function App() {
       )}
       {dialog?.kind === "lines" && (
         <LinesDialog
+          lang={lang}
           t={t}
           id={dialog.id}
           guru={dialog.guru}

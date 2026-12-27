@@ -236,7 +236,7 @@ src/                                 (React: la interfaz)
     audios/   names.ts (qué dice el nombre de un archivo), Transport (controles, barra de abajo, teclas), VideoScreen, Continue, PlayButton (la foto que se pulsa)
     Rail.tsx, Lineage.tsx, Vamsa.tsx, Panorama.tsx, PlaceView.tsx, HariKatha.tsx, Anthology.tsx, Audios.tsx,
     Verses.tsx (+ VerseList.tsx, los versos de un capítulo; VerseSets.tsx, los del Ślokāmṛtam y el Gīti-guccha; VersePage.tsx, la página de un verso), Songs.tsx (canciones), PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
-    Home.tsx (+ Today.tsx, TodayYears.tsx: «Hoy»), Results.tsx (+ Talks.tsx, VerseCard.tsx, useVerses.ts), ContextMenu.tsx, ui.tsx
+    Home.tsx (+ Today.tsx, TodayYears.tsx: «Hoy»), Results.tsx (+ Talks.tsx, VerseCard.tsx, useVerses.ts), ContextMenu.tsx (una opción con `more: [...]` abre las suyas ahí mismo: el «Más…» del menú de una persona), ui.tsx
     ScreenTabs.tsx  las pestañas de las pantallas que comparten botón en la barra; recordings.ts, título y sitio de una grabación
   phrase.ts, find.ts, pdfFind.ts   encontrar una frase por sus letras (sin signos, con una errata) en un texto o en un PDF
   devanagari.ts, synonyms.ts       la transliteración → devanāgarī; la palabra por palabra, en parejas
@@ -415,6 +415,9 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   cada una), su número o el lápiz de la nota; en cualquier sitio, con el botón derecho en la persona. Solo escribe lo que cambia (`set_line_info`, `set_tree_group`).
 - **Linaje** (`lineageGraph.ts`): hermanos sin nadie debajo, en una lista; desde 150 personas se pliega y cada una lleva su «+n».
   Lo abierto se recuerda por persona. Cada persona es un paso para la flecha de atrás (`LineagePlace`, `samePlace` en App.tsx).
+- **Las relaciones salen de un solo sitio** (`relations`, en `paramparas.ts`; 27-12-2026): de ahí las toman Linaje, las paramparās y el buscador. Si el guru es también de la familia, su línea lleva `kin` («daughter», «second wife»…)
+  y se escribe al lado de «dīkṣā». Los hermanos que ya tienen dibujado el mismo padre no llevan línea entre ellos.
+- **Los grupos** se guardan siempre en español, en `grp`; `treeGroups.ts` los enseña en el idioma de la app (`groupName`) y guarda lo que se escribe (`keptGroup`). Un grupo nuevo que no esté en la lista sale tal cual en los dos.
 - **Árbol** (`treeBranches.ts`): empieza por la línea principal (`startOpen`). `open`: ramas abiertas del todo; `way`: personas que se ven
   sin abrir a sus hermanos (al buscar una, o al resaltar una paramparā).
 - **Vaṁśa** (`vamsaData.ts`): los 43 árboles, de cuál cuelga cada uno (`GOES_ON` y `COMES_FROM`: lo que el libro no enlaza; Vivasvān y
@@ -555,6 +558,12 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.40.0 (27-12-2026): la familia en Linaje, los grupos del Árbol en dos idiomas y el menú corto
+- **La palabra de familia** al lado de la del guru, y todas las relaciones de un solo sitio (`relations`): §5, Los dibujos. **Los grupos del Árbol** (`treeGroups.ts`): ahí mismo.
+- **El menú de una persona**: 8 opciones y «Más…» (`more`, en `ContextMenu.tsx`), que se abre ahí mismo.
+- **Datos** (solo en la biblioteca de Whisper): 420 líneas de familia, las fuentes sin libro, y las fichas repetidas o mezcladas (`scripts/datos/fichas/`: `familia.mjs`, `plan-fuentes.mjs`, `mirar8.mjs`).
+- El formato de los datos no cambia (12). 172 pruebas de Rust + 12 «ignored», 270 de la interfaz.
 
 ### 0.39.0 (27-12-2026): dos obras más en «Versos», y las notas del Árbol en la pantalla
 - **Vidagdha-mādhava y Bṛhad-bhāgavatāmṛta**, enteros: §5, Versos («Obras de teatro y cantos»). La base de versos se rehace sola (`MADE` 14), unos 95.200 versos.

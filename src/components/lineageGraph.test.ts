@@ -86,6 +86,32 @@ describe("Linaje", () => {
     expect(g.lines[0].pts[0][0]).toBe((a.x + b.x + W) / 2);
     wellDrawn(g);
   });
+  // 27-12-2026: Śrīnivāsa's daughters and wives are his disciples too, and it was not seen anywhere
+  it("a guru who is of the family too: one line, the guru's, with the word of the family", () => {
+    const people = [person(1, null), person(2, 1, { family: [[1, "daughter"]] }), person(3, null, { gurus: [1], family: [[1, "second wife"]] })];
+    for (const withFamily of [true, false]) {
+      const g = draw(people, 1, { withFamily })!;
+      expect(g.lines.map((l) => [l.key, l.rel.kind, l.rel.kin])).toEqual([["1-2", "diksa", "daughter"], ["1-3", "siksa", "second wife"]]);
+      expect(g.relOf.get(2)!.kin).toBe("daughter");
+    }
+  });
+  it("brothers with their father there: from the father, and no line between them", () => {
+    const sons = (note: string) => [person(1, null), person(2, null, { family: [[1, note]] }), person(3, null, { family: [[2, "younger brother"], [1, "youngest son"]] })];
+    expect(draw(sons("eldest son"), 1, { withFamily: true })!.lines.map((l) => l.key).sort()).toEqual(["1-2", "1-3"]);
+    // without the father of the two, the line of the brothers stays
+    expect(draw(sons("nephew"), 1, { withFamily: true })!.lines.map((l) => l.key).sort()).toEqual(["1-2", "1-3", "2-3"]);
+  });
+  it("a mother who is «associate» of her own son: only the line of the family", () => {
+    const people = [person(1, null, { family: [[2, "son"]] }), person(2, 1)];
+    people[1].tree!.kind = "associate";
+    expect(draw(people, 1, { withFamily: true })!.lines.map((l) => [l.key, l.rel.kind])).toEqual([["2-1", "family"]]);
+    expect(draw(people, 1)!.lines.map((l) => [l.key, l.rel.kind])).toEqual([["1-2", "associate"]]);
+  });
+  it("«second wife», «younger wife»: beside her husband; «son-in-law», below", () => {
+    const g = draw([person(1, null), person(2, null, { family: [[1, "second wife"]] }), person(3, null, { family: [[1, "son-in-law"]] })], 1, { withFamily: true })!;
+    const y = (id: number) => g.nodes.find((n) => n.id === id)!.y;
+    expect([y(2) === y(1), y(3) > y(1)]).toEqual([true, true]);
+  });
   // 24-12-2026: #124, 73 people, was a drawing seven screens wide with lines behind other boxes
   it("fits in the width, in several rows, and the lines go round the boxes", () => {
     const people = [person(1, null), person(2, 1)];

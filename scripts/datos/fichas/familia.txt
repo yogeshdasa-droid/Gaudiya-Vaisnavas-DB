@@ -1,0 +1,451 @@
+# The family in «Linaje» (27-12-2026): child, wife or brother > father, mother, husband or brother, and what the first one is.
+# «-» takes a line away. From the records' own notes and texts (Abhidhāna, Caitanya-caritāmṛta, Bhakti-ratnākara, Śrīmad-Bhāgavatam).
+# Where the father has a record, the brothers go to him. Put with familia.mjs, which keeps the lines there already are.
+# Mistakes: Jagajjīvana was not Jagannātha Miśra's elder brother; Jayadurgā was the wife of Bhagīratha, not of Viśveśvara; Jāhnavī, the mother, is above.
+-542>559
+-599>1728
+-1993>1832
+# Advaita
+15>819 son
+15>956 son
+956>819 wife
+956>892 daughter
+819>986 son
+1417>1049 daughter
+2000>1049 daughter
+817>819 fifth son
+1345>819 son
+1444>819 son
+727>819 sixth son
+85>15 son
+358>15 third son
+786>15 second son
+1510>15 son
+14>1417 son
+786>1417 son
+358>1417 son
+# Lord Caitanya
+164>559 son
+164>1336 son
+1336>559 wife
+1336>1032 daughter
+559>1575 son
+1725>559 elder son
+1725>1336 elder son
+1715>164 second wife
+1715>1354 daughter
+1715>887 daughter
+887>1354 wife
+1354>232 son
+1354>1683 son
+635>232 son
+635>1683 son
+1683>232 wife
+1382>166 wife
+901>1032 nephew
+845>1310 son
+1964>164 cousin
+863>1669 son
+542>1073 of his family
+# Ratnagarbha
+793>1309 eldest son
+616>1309 son
+1767>1309 youngest son
+# Nityānanda
+1851>439 son
+1851>1066 son
+1066>439 wife
+163>439 son
+1125>439 son
+1718>439 son
+2156>439 son
+1394>439 youngest son
+292>1851 daughter
+292>1660 daughter
+292>857 wife
+1880>1660 son
+857>1728 son
+857>886 son
+886>1728 wife
+857>109 foster son
+599>109 wife
+1460>109 son
+1460>599 son
+1660>1503 daughter
+574>1503 daughter
+1660>95 daughter
+574>95 daughter
+1503>646 son
+325>646 son
+220>646 son
+570>646 son
+180>646 son
+765>646 son
+1689>325 wife
+2002>1880 wife
+1457>1880 wife
+1471>1880 wife
+2002>1769 daughter
+1457>1769 daughter
+2002>827 daughter
+1457>827 daughter
+2055>1880 eldest son
+1930>1880 second son
+2090>1880 youngest son
+154>1880 daughter
+154>1084 wife
+# Śrīvāsa
+1468>577 son
+1961>577 son
+1962>577 son
+1464>577 son
+963>577 son
+900>1468 wife
+900>1469 daughter
+1007>963 daughter
+1007>1588 wife
+899>6 wife
+2035>889 wife
+# The Gosvāmīs
+1353>808 son
+1325>808 son
+56>808 son
+1353>1320 son
+1325>1320 son
+56>1320 son
+1320>808 wife
+618>56 son
+808>942 son
+942>1997 youngest son
+2089>942 wife
+1997>1333 son
+1333>52 son
+52>1383 son
+1926>1353 brother-in-law
+1224>1353 nephew
+844>1065 son
+844>1416 son
+844>150 nephew
+501>401 elder brother
+1206>401 son
+1206>636 nephew
+174>386 younger brother
+# Gadādhara
+274>864 son
+274>1313 son
+864>1687 son
+1641>864 son
+1028>1641 son
+504>1641 son
+274>2026 nephew
+# Puṇḍarīka
+1119>1991 son
+1119>1633 son
+1991>1633 wife
+# Orissa
+1283>140 son
+385>140 son
+632>140 son
+1484>140 son
+1642>140 son
+951>1410 brother
+869>1410 sister
+278>1131 son
+546>278 daughter
+546>775 wife
+# Śivānanda Sena
+165>1427 eldest son
+1443>1427 nephew
+706>897 son
+165>897 son
+1949>897 son
+707>706 son
+# Others of the Lord's time
+931>1652 younger brother
+172>1856 sister
+1365>177 younger brother
+1005>177 brother
+# Śrīkhaṇḍa
+939>1918 son
+980>1918 son
+1200>939 son
+1619>1200 grandson
+1694>1619 son
+855>1200 grandson
+1308>851 grandson
+851>1265 brother
+1265>300 grandson
+851>300 grandson
+1091>1265 son
+318>879 son
+1265>318 daughter's son
+# Kulīna-grāma
+430>112 son
+1398>430 son
+1279>1398 son
+283>1123 brother
+1246>1123 son-in-law
+# Sadāśiva Kavirāja
+1342>2102 son
+1139>1342 son
+677>1139 son
+677>1994 son
+1994>1139 wife
+# Narottama
+1010>791 son
+1010>1933 son
+1933>791 wife
+1130>791 brother
+1375>1130 son
+1271>1010 elder brother
+1175>1271 son
+850>282 son
+1331>987 wife
+1332>644 son
+# The Kavirājas
+1244>2186 son
+1960>2186 son
+1244>1493 son
+1960>1493 son
+1493>2186 wife
+1493>181 daughter
+1312>1244 wife
+888>1960 wife
+329>1960 grandson
+# Gaṅgānārāyaṇa Cakravartī and his
+1273>1422 son
+2004>1422 son
+667>1273 wife
+747>1273 youngest son
+747>667 youngest son
+747>301 adopted son
+2003>301 wife
+1716>301 daughter
+1716>2003 daughter
+374>2004 son
+1887>747 son
+# Śrīnivāsa
+1466>293 son
+1466>1936 son
+1936>293 wife
+519>1466 first wife
+320>1466 second wife
+519>348 daughter
+320>1205 daughter
+320>1963 daughter
+1963>1205 wife
+305>320 son
+1249>348 son
+799>1466 second daughter
+669>1466 youngest daughter
+1390>1750 wife
+497>372 wife
+372>1274 son
+811>1274 brother
+2029>305 son
+1984>2029 son
+1159>1984 son
+1765>1984 son
+153>1984 son
+1987>305 son
+1507>305 son
+1087>811 daughter
+896>811 daughter
+1087>1223 wife
+896>1223 wife
+1435>1983 son
+335>1983 son
+605>1435 eldest son
+1543>1435 son
+512>1756 wife
+1521>1756 son
+1521>512 son
+668>1756 daughter
+1490>1700 wife
+214>1700 son
+214>1490 son
+1747>1655 brother
+2087>2185 son
+1221>2185 son
+1537>1480 wife
+1177>1480 son
+641>1480 son
+1177>1537 son
+641>1537 son
+1622>1523 brother
+1934>1523 daughter
+# Śyāmānanda and Rasikānanda
+1535>785 son
+1535>238 son
+238>785 wife
+319>1535 second wife
+1550>785 son
+1908>142 son
+1528>1908 wife
+1165>1908 eldest son
+778>1908 middle son
+201>1908 daughter
+1754>1908 daughter
+691>1908 elder brother
+564>1908 elder brother
+168>1908 nephew
+2042>1908 nephew
+2006>1165 son
+1908>69 son-in-law
+466>1909 brother
+732>1909 younger brother
+# Others
+836>128 son
+123>122 younger brother
+127>1798 elder brother
+244>1391 son
+2123>663 son
+344>1923 son
+383>981 son-in-law
+1381>981 son
+1675>981 son
+1509>578 son
+1387>33 wife
+643>657 son-in-law
+1169>643 wife
+1169>657 daughter
+1482>657 son-in-law
+1230>657 niece
+694>409 son
+516>1542 son
+977>549 son
+587>1473 son
+1211>1473 son
+1827>1211 son (Jagāi)
+1827>587 son (Mādhāi)
+660>1654 eldest brother
+175>1654 fourth brother
+720>1242 nephew
+853>795 nephew
+885>1650 son
+1832>1650 son
+954>1832 brother
+1832>1993 son
+1993>1650 wife
+962>1376 wife
+1093>1232 younger brother
+548>1103 nephew
+1341>1132 daughter
+1341>2064 wife
+1138>2188 son
+1886>1302 brother
+1288>1698 son
+1779>1698 son
+1288>108 son
+1779>108 son
+108>1698 wife
+1567>1445 son
+1567>2041 son
+1624>492 third son
+1743>492 youngest son
+2113>492 eldest son
+1504>492 second son
+1627>1713 brother
+2001>969 brother
+1729>1599 son
+1751>1620 son
+1781>1016 grandson
+1357>1814 younger brother
+759>1492 son
+759>111 son
+1492>111 wife
+1527>759 younger brother
+1046>1399 son
+2082>204 brother
+910>204 brother
+1298>364 wife
+1601>1623 great-grandson
+1603>173 wife
+975>1890 son
+# The Śrīmad-Bhāgavatam: Manu, Dakṣa and Dhruva
+2309>1890 son
+2310>1890 son
+2312>1890 son
+2392>1890 son
+2314>2309 son
+2319>2309 son
+2311>2309 daughter
+2311>2310 wife
+2313>2312 daughter
+2315>2314 wife
+2287>2314 son
+2287>2315 son
+2299>2316 son
+2288>2299 son
+2318>2317 sons
+2320>2319 grandson
+2340>2319 granddaughter
+2296>2320 grandson
+2356>2320 grandsons
+2321>2296 descendant
+2404>2392 son
+2405>2404 wife
+2409>2392 of his family
+2359>2392 of his family
+# Kaśyapa and the demons
+2328>2407 wife
+2408>2407 wife
+2328>2312 daughter
+2408>2312 daughter
+2324>2407 son
+2324>2328 son
+2363>2407 younger son
+2363>2328 younger son
+2289>2324 son
+2326>2289 grandson
+2385>2326 eldest son
+2386>2385 daughter
+2371>2370 brother
+2412>2372 brother
+2413>2372 younger brother
+# The kings of the sun and of the moon
+2330>2327 child (Ilā, Sudyumna)
+2336>2330 son
+2337>2336 wife
+2405>2327 granddaughter
+2406>2327 grandson
+2290>2406 son
+2350>2331 son
+2332>2331 son-in-law
+2294>2293 great-great-grandson
+2340>2291 wife
+2341>2291 wife
+2339>2334 daughter
+2339>2338 wife
+# The Kurus and the Yadus
+2307>1891 son
+2306>1891 son
+2354>1891 son
+2308>2307 wife
+2395>2307 eldest son
+2395>2308 eldest son
+2300>2191 daughter
+2361>2300 eldest son
+2394>2300 son
+2360>2300 son
+2302>2360 wife
+2302>2361 wife
+2302>2394 wife
+2305>2303 son
+2305>2360 grandson
+2352>2192 nephew
+2343>2344 son
+2343>2342 cousin
+2342>2192 wife
+1889>2192 son
+1889>2342 son
+2348>1889 wife
+2353>1889 wife
+2365>1889 wife
+2366>1889 wife
+2367>1889 wife
+2353>2396 daughter
+2365>2364 daughter
+2397>2348 brother
+2398>1889 son
+2398>2365 son

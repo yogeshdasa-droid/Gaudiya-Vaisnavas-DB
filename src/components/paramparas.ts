@@ -201,43 +201,62 @@ export const paramparaById = (id: string | null) => PARAMPARAS.find((p) => p.id 
 
 const wedLine = (r: { kind: string; note: string }) => r.kind === "family" && isSpouse(r.note);
 
-/** A guru → disciple line, from the data (place in the tree, other gurus, family) or from the list. */
-export interface PRel {
+/** One relation guru → disciple: its place in the tree, or one of its other gurus. */
+export interface Rel {
   from: number;
   to: number;
   kind: RelKind;
   note: string;
   disputed: boolean;
-  /** drawn because the list says so: the data has no line there */
+  /** a step of a paramparā list where the data has no line */
   list?: boolean;
+  /** the guru is of the family too: what the disciple is of him («son», «wife») */
+  kin?: string;
 }
 
-/** All the lines of the data: place in the tree, other gurus and (if asked) family. */
-export function dataRelations(persons: PersonListItem[], family: boolean): PRel[] {
+const isBrother = (note: string) => /\b(brother|sister)s?(?![a-z'’-])/i.test(note);
+const isChild = (note: string) => /^([a-z]+ )*(son|daughter)s?(?![a-z'’-])/i.test(note);
+
+/** All the guru → disciple relations of the data (place in the tree and other gurus); with `family`, also the family
+ *  lines (relative above → person below; 16-11-2026, for the family of Vraja, which is outside the tree). Of a guru who
+ *  is of the family too there is one line, the guru's, with the word of the other (27-12-2026: «his daughter», «his
+ *  wife» were not seen anywhere). Brothers whose father or mother is there have no line of their own between them, nor has a
+ *  mother one as «associate» of her own son (Śacī): the family line says it. */
+export function relations(persons: PersonListItem[], family = false): Rel[] {
   const ids = new Set(persons.map((p) => p.id));
-  const out: PRel[] = [];
+  const parents = new Map(persons.map((p) => [p.id, p.family.filter((f) => isChild(f.note) && ids.has(f.relative)).map((f) => f.relative)]));
+  const out: Rel[] = [];
   for (const p of persons) {
-    if (p.tree && p.tree.parent !== null && ids.has(p.tree.parent))
-      out.push({ from: p.tree.parent, to: p.id, kind: p.tree.kind, note: p.tree.note, disputed: p.tree.disputed });
-    for (const l of p.links)
-      if (ids.has(l.guru) && !(p.tree && p.tree.parent === l.guru)) out.push({ from: l.guru, to: p.id, kind: l.kind, note: l.note, disputed: l.disputed });
-    if (family) for (const f of p.family) if (ids.has(f.relative)) out.push({ from: f.relative, to: p.id, kind: "family", note: f.note, disputed: f.disputed });
+    const kin = new Map(p.family.map((f) => [f.relative, f.note]));
+    const gurus = new Set<number>();
+    const guru = (from: number, l: Pick<Rel, "kind" | "note" | "disputed">) => {
+      const { kind, note, disputed } = l;
+      gurus.add(from);
+      out.push({ from, to: p.id, kind, note, disputed, ...(kin.get(from) && { kin: kin.get(from) }) });
+    };
+    if (p.tree && p.tree.parent !== null && ids.has(p.tree.parent)) guru(p.tree.parent, p.tree);
+    for (const l of p.links) if (ids.has(l.guru) && !gurus.has(l.guru)) guru(l.guru, l);
+    if (family)
+      for (const f of p.family)
+        if (ids.has(f.relative) && !gurus.has(f.relative) && !(isBrother(f.note) && parents.get(p.id)!.some((a) => parents.get(f.relative)!.includes(a))))
+          out.push({ from: f.relative, to: p.id, kind: "family", note: f.note, disputed: f.disputed });
   }
+  if (family) return out.filter((r) => !(r.kind === "associate" && parents.get(r.from)!.includes(r.to)));
   return out;
 }
 
 /** Who a paramparā shows: each person with its generation (the chain: 1, 2, 3…; companions on their step's row;
  *  then the disciples of the last step), and the lines between them. */
-export function paramparaMembers(pp: Parampara, persons: PersonListItem[], down: number, keep: (r: PRel) => boolean = () => true, max = 450) {
+export function paramparaMembers(pp: Parampara, persons: PersonListItem[], down: number, keep: (r: Rel) => boolean = () => true, max = 450) {
   const byId = new Map(persons.map((p) => [p.id, p]));
-  const rels = dataRelations(persons, !!pp.family).filter(keep);
+  const rels = relations(persons, !!pp.family).filter(keep);
   const gen = new Map<number, number>();
   const steps = pp.steps.filter((s) => byId.has(s.id));
   steps.forEach((s, i) => {
     gen.set(s.id, i + 1);
     for (const w of s.with ?? []) if (byId.has(w) && !gen.has(w)) gen.set(w, i + 1);
   });
-  const chain: PRel[] = [];
+  const chain: Rel[] = [];
   const found = (a: number, b: number) => rels.find((r) => r.from === a && r.to === b);
   steps.forEach((s, i) => {
     if (i === 0) return;
@@ -252,7 +271,7 @@ export function paramparaMembers(pp: Parampara, persons: PersonListItem[], down:
   const base = steps.length;
   let cut = false;
   if (last !== undefined) {
-    const discOf = new Map<number, PRel[]>();
+    const discOf = new Map<number, Rel[]>();
     for (const r of rels) if (!wedLine(r)) discOf.set(r.from, [...(discOf.get(r.from) ?? []), r]);
     let frontier = [last];
     for (let g = 1; g <= down && frontier.length && !cut; g++) {

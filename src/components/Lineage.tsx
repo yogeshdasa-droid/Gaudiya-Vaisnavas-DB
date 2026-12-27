@@ -195,6 +195,10 @@ export function Lineage({
     pp ? (g <= ppSteps ? String(g) : t.lineageGenDown(g - ppSteps)) : g === 0 ? t.lineageGenSelf : g < 0 ? t.lineageGenUp(-g) : t.lineageGenDown(g);
   const kindName = (k: RelKind) => (k === "family" ? t.lineageFamily : t.treeKinds[k]);
   const kindShort = (k: RelKind) => (k === "family" ? t.lineageFamilyShort : t.treeKindShort[k]);
+  // a guru who is of the family too: «dīkṣā · daughter» under the name (27-12-2026)
+  const withKin = (r: { kin?: string }) => (r.kin ? ` · ${r.kin}` : "");
+  // in a box of names there is no line of each one to write its word on: «family · son»
+  const inBox = (r: { kin?: string; kind: RelKind; note: string }) => (r.kind === "family" && r.note ? ` · ${r.note}` : withKin(r));
   const steps = (max: number, val: number, set: (n: number) => void, name: string, title: string) => (
     <label className="lin-steps" title={title}>
       <span>{name}</span>
@@ -316,7 +320,7 @@ export function Lineage({
                       className={`tree-link ${l.rel.kind}${l.rel.kind === "family" && isSpouse(l.rel.note) ? " wed" : ""}${l.rel.disputed ? " disputed" : ""}${l.rel.list ? " pp-list" : ""}${(hot !== null && hot === l.n) || (over !== null && (l.rel.from === over || l.also === over || l.to === overBox)) ? " strong" : ""}`}
                       d={l.d}
                     >
-                      <title>{`${byId.get(l.rel.from)?.name}${l.also === undefined ? "" : ` ═ ${byId.get(l.also)?.name}`} → ${byId.get(l.rel.to)?.name} · ${l.rel.list ? t.lineagePpListLine : kindName(l.rel.kind)}${l.rel.disputed ? ` · ${t.treeDisputed}` : ""}${l.rel.note ? `\n${l.rel.note}` : ""}`}</title>
+                      <title>{`${byId.get(l.rel.from)?.name}${l.also === undefined ? "" : ` ═ ${byId.get(l.also)?.name}`} → ${byId.get(l.rel.to)?.name} · ${l.rel.list ? t.lineagePpListLine : kindName(l.rel.kind)}${withKin(l.rel)}${l.rel.disputed ? ` · ${t.treeDisputed}` : ""}${l.rel.note ? `\n${l.rel.note}` : ""}`}</title>
                     </path>
                   ))}
                   {/* a line is thin to be clicked: a wide one over it, that is not seen (not those of the lists, which are of several) */}
@@ -324,7 +328,7 @@ export function Lineage({
                     .filter((l) => !l.rel.list && l.to === `P${l.rel.to}`)
                     .map((l) => (
                       <path key={`h${l.key}`} className="lin-hit" d={l.d} onClick={() => onLines(l.rel.to, l.rel.from)}>
-                        <title>{`${byId.get(l.rel.from)?.name} → ${byId.get(l.rel.to)?.name} · ${kindName(l.rel.kind)}${l.rel.disputed ? ` · ${t.treeDisputed}` : ""}${l.rel.note ? `\n${l.rel.note}` : ""}\n${t.lines.click}`}</title>
+                        <title>{`${byId.get(l.rel.from)?.name} → ${byId.get(l.rel.to)?.name} · ${kindName(l.rel.kind)}${withKin(l.rel)}${l.rel.disputed ? ` · ${t.treeDisputed}` : ""}${l.rel.note ? `\n${l.rel.note}` : ""}\n${t.lines.click}`}</title>
                       </path>
                     ))}
                   {/* the notes and doubts: their number (and, if wished, a short word) on the line */}
@@ -375,14 +379,14 @@ export function Lineage({
                             onMouseEnter={() => (setOver(id), n && setHot(n))}
                             onMouseLeave={() => (setOver(null), n && setHot(null))}
                           >
-                            <title>{`${p.name}${p.aka ? `\n${p.aka}` : ""}${rel ? `\n${kindName(rel.kind)}${rel.disputed ? ` · ${t.treeDisputed}` : ""}${rel.note ? `\n${rel.note}` : ""}` : ""}\n${t.lineageClickHint}`}</title>
+                            <title>{`${p.name}${p.aka ? `\n${p.aka}` : ""}${rel ? `\n${kindName(rel.kind)}${withKin(rel)}${rel.disputed ? ` · ${t.treeDisputed}` : ""}${rel.note ? `\n${rel.note}` : ""}` : ""}\n${t.lineageClickHint}`}</title>
                             <rect className="tree-list-row" x={3} y={y} width={W - 6} height={h} rx={3} />
                             {p.hasPhoto && <BoxPhoto id={id} x={8} y={y + (h - LIST_PHOTO) / 2} size={LIST_PHOTO} />}
                             <BoxName text={text} x={left} y={top} step={14.5} />
                             {/* the number of his note, a doubt, and the kind when it is not that of the line that comes to the box */}
                             {sub && (
                               <text className={`tree-kind ${rel?.kind ?? ""}`} x={left} y={top + text.length * 14.5 - 1.5}>
-                                {[n && `(${n})`, (rel?.kind !== l.kind || rel.disputed) && `${kind}${rel?.disputed ? " ?" : ""}`].filter(Boolean).join(" ")}
+                                {[n && `(${n})`, rel && (rel.kind !== l.kind || rel.disputed || inBox(rel)) && `${kind}${inBox(rel)}${rel.disputed ? " ?" : ""}`].filter(Boolean).join(" ")}
                               </text>
                             )}
                             {more && <BoxPlus n={more} open={false} x={W - 21} y={y + h / 2} title={t.lineagePlusDown(more)} onClick={() => toggle(id, "down", true)} />}
@@ -397,9 +401,9 @@ export function Lineage({
                     const left = n.p.hasPhoto ? 14 + PHOTO : 10;
                     const sub = pp
                       ? rel
-                        ? (rel.list ? t.lineagePpListShort : kindShort(rel.kind)) + (rel.disputed ? " · ?" : "")
+                        ? (rel.list ? t.lineagePpListShort : kindShort(rel.kind)) + withKin(rel) + (rel.disputed ? " · ?" : "")
                         : ""
-                      : [rel && kindShort(rel.kind) + (rel.disputed ? " · ?" : ""), n.gen === 0 && n.id === center && genLabel(0)].filter(Boolean).join(" · ");
+                      : [rel && kindShort(rel.kind) + withKin(rel) + (rel.disputed ? " · ?" : ""), n.gen === 0 && n.id === center && genLabel(0)].filter(Boolean).join(" · ");
                     // the name and what is under it, in the middle of the height
                     const top = (n.h - (n.text.length * 16 + (sub ? 14 : 0))) / 2 + 12.5;
                     return (

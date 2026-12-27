@@ -3,21 +3,22 @@
 import { useMemo, useState } from "react";
 import { GitFork } from "lucide-react";
 import { api, PersonListItem } from "../../api";
-import { T } from "../../i18n";
+import type { Lang, T } from "../../i18n";
+import { groupName, keptGroup } from "../../treeGroups";
 import { changed, groupsOf, linesOf, TreeLine } from "../treeLines";
 import { ask, Modal } from "../ui";
 import { useCtrlS } from "./shared";
 
-export function LinesDialog({ t, id, guru, persons, onClose, onDone }: { t: T; id: number; /** the line it was opened from */ guru?: number; persons: PersonListItem[]; onClose: () => void; onDone: (msg: string) => void }) {
+export function LinesDialog({ t, lang, id, guru, persons, onClose, onDone }: { t: T; lang: Lang; id: number; /** the line it was opened from */ guru?: number; persons: PersonListItem[]; onClose: () => void; onDone: (msg: string) => void }) {
   const me = persons.find((x) => x.id === id);
   // (as it was when it was opened)
   const [was] = useState(() => (me ? linesOf(me) : []));
-  const [groupWas] = useState(me?.tree?.group ?? "");
+  const [groupWas] = useState(groupName(me?.tree?.group ?? "", lang));
   const [lines, setLines] = useState(was);
   const [group, setGroup] = useState(groupWas);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const groups = useMemo(() => groupsOf(persons), [persons]);
+  const groups = useMemo(() => groupsOf(persons).map((g) => groupName(g, lang)), [persons, lang]);
   const news = changed(was, lines);
   const dirty = news.length > 0 || group.trim() !== groupWas;
   const set = (i: number, l: Partial<TreeLine>) => setLines(lines.map((x, j) => (j === i ? { ...x, ...l } : x)));
@@ -29,7 +30,7 @@ export function LinesDialog({ t, id, guru, persons, onClose, onDone }: { t: T; i
     setError(null);
     try {
       for (const l of news) if (!(await api.setLineInfo(id, l.own ? null : l.guru, l.note, l.disputed))) throw new Error(t.lines.gone);
-      if (group.trim() !== groupWas) await api.setTreeGroup([id], group);
+      if (group.trim() !== groupWas) await api.setTreeGroup([id], keptGroup(group));
       onDone(t.lines.done(me!.name));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

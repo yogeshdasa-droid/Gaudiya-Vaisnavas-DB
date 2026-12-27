@@ -3,7 +3,7 @@
 // are worked out in rowLayout.ts: it always fits in the width of the window.
 import { isSpouse, lineOfKind, PersonListItem } from "../api";
 import { inLines, listNames, ListName, Measure, PHOTO, roughly } from "./boxText";
-import { Parampara, paramparaMembers, RelKind } from "./paramparas";
+import { Parampara, paramparaMembers, Rel, relations, RelKind } from "./paramparas";
 import { moved, RowBox, RowEdge, rowLayout, SIDE } from "./rowLayout";
 
 export const W = 204; // box width
@@ -18,35 +18,6 @@ const LIST_MIN = 3; // from this many disciples without disciples under the same
 const LIST_MAX = 20; // names in one list box at most: more go in another box beside it
 
 export type LineageLine = "all" | "diksa" | "siksa";
-
-/** One relation guru → disciple: its place in the tree, or one of its other gurus. */
-export interface Rel {
-  from: number;
-  to: number;
-  kind: RelKind;
-  note: string;
-  disputed: boolean;
-  /** a step of a paramparā list where the data has no line */
-  list?: boolean;
-}
-
-/** All the guru → disciple relations of the data (place in the tree and other gurus); with `family`, also the family
- *  lines (relative above → person below; 16-11-2026, for the family of Vraja, which is outside the tree). */
-export function relations(persons: PersonListItem[], family = false): Rel[] {
-  const ids = new Set(persons.map((p) => p.id));
-  const out: Rel[] = [];
-  for (const p of persons) {
-    if (p.tree && p.tree.parent !== null && ids.has(p.tree.parent))
-      out.push({ from: p.tree.parent, to: p.id, kind: p.tree.kind, note: p.tree.note, disputed: p.tree.disputed });
-    for (const l of p.links)
-      if (ids.has(l.guru) && !(p.tree && p.tree.parent === l.guru)) out.push({ from: l.guru, to: p.id, kind: l.kind, note: l.note, disputed: l.disputed });
-    if (family)
-      for (const f of p.family)
-        if (ids.has(f.relative) && !out.some((r) => r.from === f.relative && r.to === p.id))
-          out.push({ from: f.relative, to: p.id, kind: "family", note: f.note, disputed: f.disputed });
-  }
-  return out;
-}
 
 const keep = (r: Rel, line: LineageLine) => line === "all" || r.kind === "family" || lineOfKind(r.kind) === line;
 const wed = (r: Rel) => r.kind === "family" && isSpouse(r.note);
@@ -251,7 +222,7 @@ export function lineageGraph(input: LineageInput) {
           const p = byId.get(id)!;
           const rel = relOf.get(id)!;
           // under the name: his kind when it is not the one of the line, his note, a doubt
-          return { id, name: p.name, photo: p.hasPhoto, plus: hiddenDown.has(id), sub: rel.kind !== kind || rel.disputed || noteOf.has(`${rel.from}-${id}`) };
+          return { id, name: p.name, photo: p.hasPhoto, plus: hiddenDown.has(id), sub: rel.kind !== kind || rel.disputed || !!rel.kin || (rel.kind === "family" && !!rel.note) || noteOf.has(`${rel.from}-${id}`) };
         }),
         W,
         measure,

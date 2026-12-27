@@ -10,6 +10,8 @@ export type MenuItem =
       disabled?: boolean;
       hint?: string;
     }
+  /** «Más…»: the ones that are used now and then, under it when it is clicked (27-12-2026: a record's menu had 19) */
+  | { label: string; icon?: LucideIcon; more: MenuItem[] }
   | "sep";
 
 export interface MenuState {
@@ -22,6 +24,8 @@ export interface MenuState {
 export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x: menu.x, y: menu.y });
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [menu]);
 
   // Keep the menu inside the window.
   useLayoutEffect(() => {
@@ -33,6 +37,12 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
       y: Math.max(6, menu.y + r.height > window.innerHeight - 6 ? menu.y - r.height : menu.y),
     });
   }, [menu]);
+  // …and when it grows it stays where it is, if there is room
+  useLayoutEffect(() => {
+    const h = ref.current?.getBoundingClientRect().height ?? 0;
+    if (open) setPos((p) => ({ ...p, y: Math.max(6, Math.min(p.y, window.innerHeight - h - 6)) }));
+  }, [open]);
+  const items = menu.items.flatMap((it) => (it !== "sep" && "more" in it && open ? it.more : [it]));
 
   useEffect(() => {
     const close = (e: Event) => {
@@ -55,9 +65,14 @@ export function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () =>
   return (
     <div className="ctx-menu" ref={ref} style={{ left: pos.x, top: pos.y }} onContextMenu={(e) => e.preventDefault()}>
       {menu.title && <div className="ctx-title">{menu.title}</div>}
-      {menu.items.map((it, i) =>
+      {items.map((it, i) =>
         it === "sep" ? (
           <hr key={i} />
+        ) : "more" in it ? (
+          <button key="more" aria-expanded={false} onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(true)}>
+            {it.icon ? <it.icon size={15} /> : <span className="ctx-noicon" />}
+            <span className="ctx-label">{it.label}</span>
+          </button>
         ) : (
           <button
             key={i}

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { PersonListItem } from "../api";
 import { T } from "../i18n";
-import { relations } from "./lineageGraph";
+import { relations } from "./paramparas";
 import { foldName } from "./Sidebar";
 
 export function PersonSearch({ t, persons, onPick, sub }: { t: T; persons: PersonListItem[]; onPick: (id: number) => void; /** what to write after the number */ sub?: (p: PersonListItem) => string }) {

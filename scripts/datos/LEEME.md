@@ -13,6 +13,9 @@ Ver DESARROLLO.md §7 «Método por grupos». Nunca sobre la BD real sin copia p
 
 - **Fichas ordenadas** (27-12-2026), en `fichas/`: `plan-notas-y-lugares.mjs` y `plan-dos-notas.mjs` sacan los planes (`notas-y-lugares.json`, `dos-notas.json`) y `sobre-la-ficha.mjs` los pone; los 117 textos
   principales, en `fichas/textos/loteN.md` («@@ <ficha> <nombre>» empieza cada uno): `lote.mjs` los comprueba y parte, `textoprincipal.mjs` los pone, y `citas.mjs` busca cada frase entre comillas en la ficha y en los libros.
+- **La familia** (27-12-2026), en `fichas/`: `familia.txt` es la lista a mano («hijo>padre palabra»; «-a>b» quita) y `familia.mjs <puerto> [--ver]` la pone sin tocar las demás líneas. Se puso antes de unir fichas: los números #1528, #1750, #1767, #2102 de la lista ya no existen.
+- **Fuentes sin libro** (27-12-2026): `fichas/plan-fuentes.mjs <biodata.db> <plan.json>` → `campos-fechas.mjs <plan.json> <puerto>`, y `fichas/notas-de-lineas.mjs <puerto> fichas/notas-de-lineas.json`.
+- **Fichas repetidas o mezcladas** (27-12-2026): `unir.mjs fichas/mirar8-unir.json <puerto>`, `fichas/mirar8.mjs <biodata.db> <puerto> [--ver]` y `unir.mjs fichas/mirar8-unir2.json <puerto>`, en ese orden. `mirar8.mjs` vale de modelo para separar: cada texto se escribe solo si sigue como se leyó.
 - **Gurus y obras que no eran suyos** (27-12-2026): `fichas/gurus-y-obras.mjs <puerto>`, nueve fichas, el Árbol y la fecha de dos charlas; mira primero lo que había, y la segunda vez no hace nada.
 - **Grabaciones sin canción** (27-12-2026): `canciones/colocar.mjs <puerto> <plan.json> [--pon]` las pone en su canción o en un grupo, con las mismas funciones de la app; no toca lo que ya se puso a mano, y la segunda vez no cambia nada.
 - **Títulos de las charlas escritas** (27-12-2026), en `charlas/`: `titulos.txt` (número y título entero, a mano), `titulos-plan.mjs <biodata.db>` → `titulos.json`, y `titulos-pon.mjs <puerto>`. La segunda vez no cambia nada.
