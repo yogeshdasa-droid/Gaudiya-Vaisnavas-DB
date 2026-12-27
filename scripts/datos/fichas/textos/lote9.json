@@ -1,8 +1,146 @@
 [
  {
-  "id": 2071,
-  "name": "Śrī Madhusūdana dāsa Bābājī",
-  "main": "2071.md",
+  "id": 816,
+  "name": "Kūrma Vipra",
+  "main": "816.md",
+  "fields": {}
+ },
+ {
+  "id": 1656,
+  "name": "Vāsudeva Kusthi",
+  "main": "1656.md",
+  "fields": {}
+ },
+ {
+  "id": 951,
+  "name": "Murāri Māhiti",
+  "main": "951.md",
+  "fields": {}
+ },
+ {
+  "id": 1459,
+  "name": "Śrīnātha Cakravartī (Ācārya)",
+  "main": "1459.md",
+  "fields": {}
+ },
+ {
+  "id": 1475,
+  "name": "Subuddhi Rāya",
+  "main": "1475.md",
+  "fields": {}
+ },
+ {
+  "id": 102,
+  "name": "Bhagavān Paṇḍit",
+  "main": "102.md",
+  "fields": {}
+ },
+ {
+  "id": 1893,
+  "name": "Śrī Padmanābha Tīrtha",
+  "main": "1893.md",
+  "fields": {}
+ },
+ {
+  "id": 1894,
+  "name": "Nṛhari Tīrtha",
+  "main": "1894.md",
+  "fields": {}
+ },
+ {
+  "id": 1896,
+  "name": "Śrī Akṣobhya Tīrtha",
+  "main": "1896.md",
+  "fields": {}
+ },
+ {
+  "id": 1898,
+  "name": "Śrī Jñānasindhu",
+  "main": "1898.md",
+  "fields": {}
+ },
+ {
+  "id": 1899,
+  "name": "Śrī Dayānidhi",
+  "main": "1899.md",
+  "fields": {}
+ },
+ {
+  "id": 1900,
+  "name": "Śrī Vidyānidhi",
+  "main": "1900.md",
+  "fields": {}
+ },
+ {
+  "id": 1901,
+  "name": "Śrī Rājendra Tīrtha",
+  "main": "1901.md",
+  "fields": {}
+ },
+ {
+  "id": 1902,
+  "name": "Śrī Jayadharma",
+  "main": "1902.md",
+  "fields": {}
+ },
+ {
+  "id": 1903,
+  "name": "Śrī Puruṣottama Tīrtha",
+  "main": "1903.md",
+  "fields": {}
+ },
+ {
+  "id": 1904,
+  "name": "Śrī Brahmaṇya Tīrtha",
+  "main": "1904.md",
+  "fields": {}
+ },
+ {
+  "id": 1905,
+  "name": "Śrī Vyāsatīrtha",
+  "main": "1905.md",
+  "fields": {}
+ },
+ {
+  "id": 989,
+  "name": "Nārāyaṇa Bhaṭṭa",
+  "main": "989.md",
+  "fields": {}
+ },
+ {
+  "id": 1037,
+  "name": "Nimbārka",
+  "main": "1037.md",
+  "fields": {}
+ },
+ {
+  "id": 1695,
+  "name": "Vipina Bihārī Caṭṭopādhyāya",
+  "main": "1695.md",
+  "fields": {}
+ },
+ {
+  "id": 1762,
+  "name": "Yādavācārya Gosvāmī Or Yādava Miśra",
+  "main": "1762.md",
+  "fields": {}
+ },
+ {
+  "id": 1865,
+  "name": "Śaṅkarācārya",
+  "main": "1865.md",
+  "fields": {}
+ },
+ {
+  "id": 1890,
+  "name": "Lord Brahmā",
+  "main": "1890.md",
+  "fields": {}
+ },
+ {
+  "id": 1995,
+  "name": "Śrīdhara Svāmī",
+  "main": "1995.md",
   "fields": {}
  }
 ]

@@ -202,7 +202,18 @@
   stroke-dasharray: 7 4;
 }
 .lin-note {
-  cursor: help;
+  cursor: pointer;
+}
+/* over each line, to be clicked */
+.lin-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 13;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.lin-hit:hover {
+  stroke: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .lin-note circle {
   fill: var(--surface);
@@ -245,6 +256,51 @@
 }
 .lin-margin-item.hot {
   background: var(--accent-soft);
+}
+.lin-margin-item > div {
+  flex: 1;
+  min-width: 0;
+}
+.lin-margin-item > .icon-btn {
+  flex: none;
+  align-self: flex-start;
+  opacity: 0.55;
+}
+.lin-margin-item:hover > .icon-btn,
+.lin-margin-item > .icon-btn:focus-visible {
+  opacity: 1;
+}
+/* the window of the lines of a person */
+.line-edits {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.line-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+}
+.line-edit.on {
+  border-left-color: var(--accent);
+}
+.line-edit-of {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.line-edit textarea {
+  width: 100%;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.line-edit-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .lin-margin-item .link-btn {
   padding: 0;

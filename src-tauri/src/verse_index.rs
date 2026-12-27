@@ -52,6 +52,9 @@ struct Note {
     /// how much it is worth: 0 the Ślokāmṛtam and the Gīti-guccha, 1 the books of Śrīla Nārāyaṇa Mahārāja, 2 other books,
     /// 3 the rest
     rank: u8,
+    /// the number that the book gives it, if it is a book that numbers its verses: of those worth the same, the edition of the
+    /// work goes before the books that quote it
+    of: Option<String>,
     place: (i64, i64),
     cite: Option<verse_cites::Cite>,
     translation: Option<String>,
@@ -193,7 +196,7 @@ pub fn same_verse(a: &str, b: &str) -> bool {
 }
 
 /// how the index is made: another number when it changes, and the one made before is made again
-const MADE: &str = "13";
+const MADE: &str = "14";
 
 #[derive(Default)]
 struct Out {
@@ -235,6 +238,8 @@ struct DocRead {
     of_verses: bool,
     /// read from a photo of its pages
     photo: bool,
+    /// its own verses have slips (what it quotes is as good as in the others)
+    scanned: bool,
     found: Vec<(i64, verse_read::Found)>,
     blocks: Vec<Block>,
 }
@@ -335,7 +340,7 @@ fn read_all(conn: &Connection, reader: &Reader, seeds: &HashMap<String, String>)
                         for (ord, text) in &secs {
                             found.extend(reader.read_of(text, works.get(&(*doc, *ord)).copied()).into_iter().map(|f| (*ord, f)));
                         }
-                        done.lock().unwrap().push((*i, DocRead { doc: *doc, rank: if photos.contains(source) { 3 } else { rank_of(title, dir, source) }, of_verses: crate::verse_sets::is_one(source), photo: photos.contains(source), found, blocks }));
+                        done.lock().unwrap().push((*i, DocRead { doc: *doc, rank: if photos.contains(source) { 3 } else { rank_of(title, dir, source) }, of_verses: crate::verse_sets::is_one(source), photo: photos.contains(source), scanned: verse_works::is_scanned(title), found, blocks }));
                     }
                 });
             }
@@ -345,7 +350,7 @@ fn read_all(conn: &Connection, reader: &Reader, seeds: &HashMap<String, String>)
         out.extend(done.into_iter().map(|d| d.1));
     }
     // (what was read from a photo, the last: by then it is known how the others write it)
-    out.sort_by_key(|d| d.photo);
+    out.sort_by_key(|d| (d.photo, d.scanned));
     Ok(out)
 }
 
@@ -422,7 +427,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             // (the same words again, further on in the same book: another verse of it)
             let again = by_f.get(&f).filter(|e| e.sure == 1).and_then(|e| e.reference.as_deref()).is_some_and(|r| another_number(r, &b.reference));
             let f = if again { format!("{f}{}", b.reference.rsplit(' ').next().unwrap_or_default()) } else { f };
-            let e = by_f.entry(f).or_insert_with(|| Entry { photo: d.photo, ..Entry::new(verse.clone(), Some(b.reference.clone()), 1) });
+            let e = by_f.entry(f).or_insert_with(|| Entry { photo: d.photo || d.scanned, ..Entry::new(verse.clone(), Some(b.reference.clone()), 1) });
             if e.reference.is_none() {
                 (e.reference, e.sure) = (Some(b.reference.clone()), 1);
                 if dia_count(verse) >= dia_count(&e.best) && (!d.photo || e.photo) {
@@ -434,7 +439,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             }
             let place = (d.doc, b.at.0);
             e.places.insert(place);
-            e.note(Note { rank: d.rank, place, cite: None, translation: b.translation.clone(), synonyms: b.synonyms.clone(), comment: b.comment });
+            e.note(Note { rank: d.rank, of: Some(b.reference.clone()), place, cite: None, translation: b.translation.clone(), synonyms: b.synonyms.clone(), comment: b.comment });
         }
         // (what is inside the verse of a block is that verse)
         let own: Vec<(Spot, Spot)> = d.blocks.iter().filter(|b| b.verse.is_some()).map(|b| (b.at, b.verse_to)).collect();
@@ -445,7 +450,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                 continue;
             }
             let f = letters(&v.verse);
-            if f.len() < 14 {
+            if f.len() < 14 || only_references(&v.verse) {
                 continue;
             }
             let e = by_f.entry(f).or_insert_with(|| Entry { photo: d.photo, ..Entry::new(v.verse.clone(), None, 0) });
@@ -456,7 +461,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                 }
                 e.places.insert((d.doc, ord));
                 if v.translation.is_some() || v.synonyms.is_some() {
-                    e.note(Note { rank: d.rank, place: (d.doc, ord), cite: None, translation: v.translation, synonyms: v.synonyms, comment: None });
+                    e.note(Note { rank: d.rank, of: None, place: (d.doc, ord), cite: None, translation: v.translation, synonyms: v.synonyms, comment: None });
                 }
                 continue;
             }
@@ -477,10 +482,10 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
             e.apart |= d.of_verses;
             if v.cite.is_some() || v.translation.is_some() || v.synonyms.is_some() {
                 let comment = v.comment.filter(|_| d.rank < 3).map(|(a, b)| ((ord, a), (ord, b)));
-                e.note(Note { rank: d.rank, place: (d.doc, ord), cite: v.cite, translation: v.translation, synonyms: v.synonyms, comment });
+                e.note(Note { rank: d.rank, of: None, place: (d.doc, ord), cite: v.cite, translation: v.translation, synonyms: v.synonyms, comment });
             }
             for c in v.more {
-                e.note(Note { rank: d.rank, place: (d.doc, ord), cite: Some(c), translation: None, synonyms: None, comment: None });
+                e.note(Note { rank: d.rank, of: None, place: (d.doc, ord), cite: Some(c), translation: None, synonyms: None, comment: None });
             }
         }
     }
@@ -668,7 +673,9 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         // (and of the editions of a book, the one with all its syllables and its signs)
         refs.sort_by_cached_key(|r| {
             let e = &items[r.1].1;
-            (e.sure == 1, origin(r.0), e.photo, e.sure == 1 && !in_metre(&e.best), std::cmp::Reverse(if e.sure == 1 { dia_count(&e.best) } else { 0 }))
+            // (what is said of a whole work, «Vidagdha-mādhava», after the one with its number in another)
+            let (work, numbers) = origin(r.0);
+            (e.sure == 1, work, numbers.is_empty(), numbers, e.photo, e.sure == 1 && !in_metre(&e.best), std::cmp::Reverse(if e.sure == 1 { dia_count(&e.best) } else { 0 }))
         });
         let mut named: Vec<String> = members.iter().map(|&m| &items[m].1).flat_map(|e| e.named.iter().chain(e.reference.iter().filter(|_| e.sure == 1))).cloned().collect();
         named.sort_by_cached_key(|r| origin(r));
@@ -685,7 +692,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                     // (from its first word to its last)
                     let l = l.filter(|&&o| items[o].0.len().abs_diff(own.len()) * 10 < own.len() && items[o].0.get(..6) == own.get(..6));
                     // (…as most texts write it: with the signs that it lacks, or without the slips that it has)
-                    let l = l.map(|&o| &items[o].1).filter(|x| signs(&x.best) > signs(&e.best) + 3 || (texts(x) >= 3 || !whole && in_metre(&x.best)) && signs(&x.best) + 3 >= signs(&e.best));
+                    let l = l.map(|&o| &items[o].1).filter(|x| signs(&x.best) > signs(&e.best) + 3 || (texts(x) >= 3 && texts(x) >= texts(e) || !whole && in_metre(&x.best)) && signs(&x.best) + 3 >= signs(&e.best));
                     l.max_by_key(|x| (texts(x), signs(&x.best), x.best.clone())).map(|x| &x.best)
                 })
                 .flatten();
@@ -747,7 +754,8 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         }
         // what is said beside it, in the texts that have this verse and no other with it
         let mut notes: Vec<&Note> = members.iter().chain(quotes.iter().filter(|&&m| same_verse(&items[m].0, &own))).flat_map(|&m| &items[m].1.notes).collect();
-        notes.sort_by(|a, b| a.rank.cmp(&b.rank).then(a.place.cmp(&b.place)));
+        let quoted = |n: &Note| reference.is_none() || n.of != reference;
+        notes.sort_by(|a, b| a.rank.cmp(&b.rank).then(quoted(a).cmp(&quoted(b))).then(a.place.cmp(&b.place)));
         // (the number of a footnote: «290athocyante»)
         let best = best.trim_start_matches(|c: char| c.is_ascii_digit()).to_string();
         let mut out = Out { best, reference, sure, keys: keys.join("|"), variants: members.len(), places: pl, docs, photo, ..Out::default() };
@@ -788,7 +796,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         let Some(&to) = of_a_book.or_else(same) else { continue };
         let o = std::mem::take(&mut outs[i]);
         let to = &mut outs[to];
-        if to.sure == 1 && !in_metre(&to.best) && in_metre(&o.best) {
+        if to.sure == 1 && !in_metre(&to.best) && in_metre(&o.best) && !o.best.contains(|c: char| c.is_ascii_digit()) {
             to.best = o.best;
         }
         to.places.extend(o.places);
@@ -821,6 +829,17 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
     clock("what is said beside");
     outs.sort_by(|a, b| b.docs.cmp(&a.docs).then(a.best.cmp(&b.best)));
     Ok(Gathered { outs, purports, sig })
+}
+
+/// «(Śrī Caitanya-caritāmṛta, Antya-līlā 15.6)», «Bhāg. 4.3.23 / Bhāg. 10.13.58»: where verses are, and no verse.
+fn only_references(s: &str) -> bool {
+    let is_one = |l: &&str| {
+        let at = l.find(|c: char| c.is_ascii_digit());
+        at.is_some_and(|at| letters(&l[..at]).len() < 40 && letters(&l[at..]).len() < 4) && verse_cites::read(l).is_some_and(|c| !c.nums.is_empty() && (c.work.starts_with("CC ") || verse_cites::is_known(&c.work)))
+    };
+    // (in a long list, some may be of a book that is not known)
+    let (all, many) = (s.lines().count(), s.lines().filter(is_one).count());
+    many == all || many >= 2 && many * 2 >= all
 }
 
 /// The places of the verses of a reference to several of them: «BRS 1.2.235-237», «BRS 1.2.255-6».
@@ -989,10 +1008,11 @@ pub fn write(conn: &mut Connection, Gathered { outs, purports, sig }: Gathered) 
                 *own.entry(at).or_default() |= dia_count(&o.best) > 0;
             }
         }
-        // (an edition with no signs, or that gives several verses in one, when another one gives them well)
+        let clean: HashSet<&(String, String)> = outs.iter().filter(|o| o.sure == 1 && !o.photo).filter_map(|o| o.work.as_ref()).collect();
+        // (an edition with no signs, or read by a machine, or that gives several verses in one, when another one gives them well)
         let repeated = |o: &Out, at: &(String, String)| match o.sure {
             0 => own.contains_key(at),
-            1 => dia_count(&o.best) == 0 && own.get(at) == Some(&true) || o.reference.as_deref().is_some_and(|r| one_by_one(r).is_some_and(|l| l.iter().all(|p| own.contains_key(&(at.0.clone(), p.clone()))))),
+            1 => o.photo && clean.contains(at) || dia_count(&o.best) == 0 && own.get(at) == Some(&true) || o.reference.as_deref().is_some_and(|r| one_by_one(r).is_some_and(|l| l.iter().all(|p| own.contains_key(&(at.0.clone(), p.clone()))))),
             _ => false,
         };
         for (i, o) in outs.iter().enumerate() {
@@ -1822,14 +1842,14 @@ pub fn works(conn: &Connection) -> rusqlite::Result<Vec<VerseWork>> {
     Ok(out)
 }
 
-/// «0013.0081» → «13», «0088» → «», and in the Bhakti-rasāmṛta-sindhu «0001.0002.0234» → «1.2»
+/// «0013.0081» → «13», «0088» → «», and in the works of three numbers (the Bhakti-rasāmṛta-sindhu) «0001.0002.0234» → «1.2»
 fn chapter_of(work: &str, pos: &str) -> String {
     // (a verse and the one it goes up to, «0013.0081.0083», is of chapter 13: only «10.14.8» has three numbers here)
     let n: Vec<String> = pos.split('.').filter(|p| !p.is_empty()).map(|p| p.trim_start_matches('0').to_string()).collect();
     match n.len() {
         0 | 1 => String::new(),
         2 => n[0].clone(),
-        _ if work == "BRS" => format!("{}.{}", n[0], n[1]),
+        _ if work == "BRS" || work == "Bṛhad-bhāgavatāmṛta" => format!("{}.{}", n[0], n[1]),
         _ => n[0].clone(),
     }
 }
@@ -2321,6 +2341,15 @@ mod tests {
         let (b, v) = ("kleśās tu pāpaṁ tad-bījam avidyā ceti te tridhā", "kleśāstu pāpaṁ tad vījam avidyā ceti te tridhā");
         let all: HashSet<[String; 4]> = (0..8).map(|_| [of(slip, good), of(good, slip), of(b, v), of(v, b)]).collect();
         assert_eq!(all, HashSet::from([[good, good, b, b].map(String::from)]));
+    }
+
+    /// A list of references is no verse; a verse with its own reference at its end is one.
+    #[test]
+    fn references_alone() {
+        assert!(only_references("(Śrī Caitanya-caritāmṛta, Antya-līlā 15.6)"));
+        assert!(only_references("Bhāg. 4.3.23\nBhāg. 10.13.58\nBahvṛca-pariśiṣṭa"));
+        assert!(!only_references("bhayaṁ dvitīyābhiniveśataḥ syāt\nŚrīmad-Bhāgavatam (11.2.37)"));
+        assert!(!only_references("yayātmā suprasīdati 2"));
     }
 
     #[test]

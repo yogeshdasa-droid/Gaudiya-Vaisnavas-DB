@@ -7,7 +7,6 @@ const person = (id: number, parent: number | null, more: { group?: string; kind?
   name: `P${id}`,
   aka: "",
   docs: 0,
-  coverDoc: null,
   hasPhoto: false,
   tree: { parent, pos: id, kind: more.kind ?? "diksa", group: more.group ?? "", note: "", disputed: false },
   tags: "",

@@ -7,8 +7,8 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const HOME = "O:/Gaudiya Vaisnavas DB/Taller de libros", rd = (f) => JSON.parse(fs.readFileSync(`${HOME}/${f}`, "utf8"));
-// left as they were on purpose: the text of the app is better; trees, better in their PDF; the sheets of the initiation mantras
-const LEFT = [6639, 6749, 7004, 7003, 6994, 6954, 6574, 6638, 6957, 6650, 7010, 7014];
+// left as they were on purpose (#6842: its verses have the signs of the edition, «krīḍā|vāpyaḥ»; #6862: one page that cannot be read): the text of the app is better (#6294, song by song: cancioneros.mjs); trees, better in their PDF; the sheets of the initiation mantras
+const LEFT = [6639, 6749, 7004, 7003, 6994, 6954, 6574, 6638, 6957, 6650, 7010, 7014, 6294, 6542, 6953, 6842, 6862];
 // put before there was a list of them (0.29.0 and 0.30.0)
 const BEFORE = [6447, 6477, 6499, 6998, 6999];
 const db = new DatabaseSync(path.join(process.env.APPDATA, "com.whispers.biodata", "biodata.db"), { readOnly: true, timeout: 30000 });

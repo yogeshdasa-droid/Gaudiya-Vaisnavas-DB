@@ -195,7 +195,6 @@ export interface PersonListItem {
   name: string;
   aka: string;
   docs: number;
-  coverDoc: number | null;
   hasPhoto: boolean;
   /** place in the Guru Paramparā; null = "Other Vaiṣṇavas".
    *  group: the box it is drawn in («Pañca-tattva»); note / disputed: on the line to its guru. */

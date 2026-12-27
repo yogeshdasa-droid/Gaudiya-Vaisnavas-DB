@@ -291,10 +291,14 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   - **Bhakti-rasāmṛta-sindhu** (`verse_brs.rs`), entero, 2.150 versos en sus 23 capítulos, casi todos con traducción: `placed` lee la edición completa
     (#6065, «||3.1.8||»); `labelled`, la de Śrīla Bon Mahārāja (#6617, 1.1–1.4); `counted`, otra sin diacríticos (#6094, 1.3 y 2.1–2.5). Un número solo se
     pone si es seguro, y las tres no se contradicen en ninguno. Sus capítulos son las olas («1.2»), y en la página de la obra manda su número (`called`).
-  - **Las demás obras que numeran sus versos** (`verse_works.rs`): 14 libros, unos 2.870 versos. Cada libro lo hace a su manera (`How`): «Text 23» (`Texts`,
+  - **Las demás obras que numeran sus versos** (`verse_works.rs`). Cada libro lo hace a su manera (`How`): «Text 23» (`Texts`,
     y `Prayers` si trae varias oraciones), «||41||» (`Bars`), «(41)» detrás del verso y otra vez detrás de la traducción (`Brackets`), o sin número, uno tras
     otro (`InOrder`). Un número que sale dos veces se quita: no se sabe cuál es el verso. Para añadir un libro: una línea en `BOOKS`, su nombre en
     `WORKS` (`verse_cites.rs`), y comparar sus números con los que citan otros libros y con su índice.
+  - **Obras de teatro y cantos** (27-12-2026): `Acts`, por actos y escenas (Lalita-mādhava); `Verses`, por actos y con el texto en trozos («Text 9 (b)»: Vidagdha-mādhava, #6071); `Cantos(prefijo, primer capítulo)`,
+    el Bṛhad-bhāgavatāmṛta (#5865, la edición limpia de 2.1 a 2.4; #6883, #6998 y #6999, escaneados). Lo de un escaneo (`is_scanned`, por el título) va detrás de lo de una edición limpia, y si las dos tienen el
+    mismo número solo sale la limpia. Los nombres de los capítulos, en `CHAPTER_NAMES` (`verseRefs.ts`). Para ver qué lee de un libro: la prueba `book_real` (`BIO_DB` y `BIO_BOOK=<ficha>`), y toda la base, `verses_real`.
+  - **Lo que se dice de un verso** (`said_beside`): primero los libros de Śrīla Nārāyaṇa Mahārāja, y a igual valor, la edición de la obra antes que quien la cita (`Note.of`). Una lista de referencias no es un verso (`only_references`).
   - **Gaura-gaṇoddeśa-dīpikā** (`Scanned`): el escaneo ha perdido los signos. Solo entran los versos que se leen y tienen traducción (89 de 215), sin palabra por
     palabra ni devanāgarī, y la página lo avisa (`lacksSigns` en `devanagari.ts`, `vp.poor`).
   - **Una obra que casi repite un verso** (Rādhā-rasa-sudhā-nidhi 173 y 242): dos números del mismo libro son dos versos (`another_number`).
@@ -407,6 +411,8 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **`rowLayout.ts`** coloca los tres (dagre ya no se usa): cada generación es una banda, partida en las filas que hagan falta para no
   pasar del ancho de la ventana. Las líneas salen por abajo y entran por arriba, van por los pasillos entre filas y cruzan una fila
   solo por un hueco: nunca por detrás de una caja, y dos líneas distintas nunca una encima de otra.
+- **La nota, el grupo y lo «discutido» de una línea** (`LinesDialog.tsx`, `treeLines.ts`; 27-12-2026): una ventana con todas las líneas de una persona. En Linaje, pulsando la línea (`.lin-hit`, ancha e invisible, encima de
+  cada una), su número o el lápiz de la nota; en cualquier sitio, con el botón derecho en la persona. Solo escribe lo que cambia (`set_line_info`, `set_tree_group`).
 - **Linaje** (`lineageGraph.ts`): hermanos sin nadie debajo, en una lista; desde 150 personas se pliega y cada una lleva su «+n».
   Lo abierto se recuerda por persona. Cada persona es un paso para la flecha de atrás (`LineagePlace`, `samePlace` en App.tsx).
 - **Árbol** (`treeBranches.ts`): empieza por la línea principal (`startOpen`). `open`: ramas abiertas del todo; `way`: personas que se ven
@@ -549,6 +555,14 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.39.0 (27-12-2026): dos obras más en «Versos», y las notas del Árbol en la pantalla
+- **Vidagdha-mādhava y Bṛhad-bhāgavatāmṛta**, enteros: §5, Versos («Obras de teatro y cantos»). La base de versos se rehace sola (`MADE` 14), unos 95.200 versos.
+- **Las líneas del Árbol**: §5, Los dibujos. Hasta ahora, solo por script.
+- **La foto de una ficha**: sin foto, el dibujo de siempre. Antes salía la portada de uno de sus textos (en 23 fichas, una página de letras); fuera `coverDoc` y `coverHidden`.
+- **Datos**: los 30 libros «sin texto» que se pudieron leer sin foto (`descifra.mjs`, `limpia-letras.mjs`) y 19 más del taller; el campo «Guru» desde el Árbol (`fichas/gurus-del-arbol.mjs`); los lotes 8 a 12 de textos
+  principales; fotos de deidades y tīrthas; y las grabaciones sin canción (`canciones/colocar.mjs`): quedan 46 por colocar, las que hay que escuchar.
+- El formato de los datos no cambia (12). 172 pruebas de Rust + 12 «ignored», 263 de la interfaz.
 
 ### 0.38.0 (27-12-2026): las charlas escritas con su lista, y las fichas ordenadas
 - **Charlas escritas** (`main.kind: "lectures"`; antes, una pestaña de la lista de la izquierda que se plegaba al abrir una). Whisper: «after I select a lecture it does not take me back… next to the kindle there is
@@ -731,9 +745,8 @@ Sin cambios en las tablas de datos. Lo de cada pieza, en §5.
 ### Abierto
 - **Rellenar fichas** que tienen poco (método en §6). Lo último hecho fue con los discípulos de Bhaktisiddhānta Sarasvatī.
 - **316 libros de Calibre** siguen sin «forma» (escaneados o con letras especiales); se leen bien, pero como texto corrido.
-- **Los PDF de Calibre solo están en O:** (`Biblioteca\Whisper Library`): las copias guardan la base de datos, no los PDF.
+- **Los PDF de Calibre que abre la app están en O:** (hay otra copia en `E:\Gaudiya\Data Bases\backup`) (`Biblioteca\Whisper Library`): las copias guardan la base de datos, no los PDF.
 - Llevar al Convertor PDF el decodificador de tipografías propias (`scripts/datos/narayana/decodifica.mjs`).
-- Editar desde la app el grupo, la nota y lo «discutido» de una línea del árbol (hoy, por script).
 - Firma digital del .exe (quita el aviso de Windows): cuesta un certificado anual.
 
 ### Decidido: no volver a proponerlo

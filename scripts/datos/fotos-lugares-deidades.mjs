@@ -1,11 +1,12 @@
 // node fotos-lugares-deidades.mjs <plan.json> [puerto]   (25-12-2026)
-// Plan: { places: [{ id, name, photo, images: [{ path, cap }], credit }], persons: [{ id, name, photo }], captions: [{ place, id, from, to }] }
+// Plan: { places: [{ id, name, photo, images: [{ path, cap }], credit }], persons: [{ id, name, photo, images: [{ path, cap }] }], captions: [{ place, id, from, to }] }
 // A place or a record that already has a main picture keeps it; a picture whose caption is already in the gallery is not put twice;
-// the credit goes at the end of the place's «source» once. `captions` puts right a caption only if it still says «from». Twice = nothing.
+// the credit of a picture of a record goes in its caption, and that
+// of a place at the end of the place's «source» once. `captions` puts right a caption only if it still says «from». Twice = nothing.
 import fs from "node:fs";
 const [, , file, port = "9333"] = process.argv;
 const plan = JSON.parse(fs.readFileSync(file, "utf8"));
-const gone = [...plan.places.flatMap((p) => [p.photo, ...p.images.map((i) => i.path)]), ...plan.persons.map((p) => p.photo)].filter((p) => p && !fs.existsSync(p));
+const gone = [...plan.places.flatMap((p) => [p.photo, ...p.images.map((i) => i.path)]), ...plan.persons.flatMap((p) => [p.photo, ...(p.images ?? []).map((i) => i.path)])].filter((p) => p && !fs.existsSync(p));
 if (gone.length) throw new Error("no file: " + gone.join(", "));
 const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
 const ws = new WebSocket(list.find((p) => p.type === "page").webSocketDebuggerUrl);
@@ -13,7 +14,7 @@ await new Promise((r) => (ws.onopen = r));
 const expr = `(async () => { try {
   const inv = window.__TAURI_INTERNALS__.invoke;
   const plan = ${JSON.stringify(plan)};
-  const n = { placePhotos: 0, gallery: 0, credits: 0, personPhotos: 0, captions: 0 }, other = [];
+  const n = { placePhotos: 0, gallery: 0, credits: 0, personPhotos: 0, personGallery: 0, captions: 0 }, other = [];
   const get = async (id) => (await inv("list_places")).find((p) => p.id === id);
   for (const g of plan.places) {
     let p = await get(g.id);
@@ -40,8 +41,15 @@ const expr = `(async () => { try {
   for (const g of plan.persons) {
     const p = persons.get(g.id);
     if (!p || p.name !== g.name) { other.push("#" + g.id + ": not «" + g.name + "»"); continue; }
-    if (p.hasPhoto) continue;
-    await inv("set_person_photo", { id: g.id, path: g.photo }); n.personPhotos++;
+    if (g.photo && !p.hasPhoto) { await inv("set_person_photo", { id: g.id, path: g.photo }); n.personPhotos++; }
+    for (const im of g.images ?? []) {
+      const had = await inv("get_person", { id: g.id });
+      if (had.imageNames.includes(im.cap)) continue;
+      await inv("add_person_images", { id: g.id, paths: [im.path] });
+      const it = (await inv("get_person", { id: g.id })).images.find((x) => !had.images.includes(x));
+      if (!it) { other.push("#" + g.id + ": " + im.cap + " was not put in"); continue; }
+      await inv("rename_person_image", { imageId: it, name: im.cap }); n.personGallery++;
+    }
   }
   for (const c of plan.captions ?? []) {
     const im = (await get(c.place))?.images.find((x) => x.id === c.id);

@@ -15,9 +15,13 @@ leer fuera; los PDF no se tocan, los usa el Calibre de Whisper (decidido el 25-1
 | `uno.mjs` | **El conversor de la app** («Ajustes › Convertor PDF»): un PDF cualquiera → mira de qué está hecho, lo lee como convenga y hace su EPUB. |
 | `capitulos.mjs` | Un libro bien leído cuyos títulos no se entienden (letra de adorno, devanāgarī): sus secciones otra vez, por los capítulos de su índice. No lee las páginas de nuevo. Con una carpeta, para ensayar; con `--dejar`, deja el texto y el EPUB del taller. |
 | `signos.mjs` | Un libro impreso sin signos («Vrndavana»): le pone los que ya tenía el texto de la app, palabra por palabra, sin cambiar ninguna letra. Antes de `libro.mjs`. |
+| `limpia-letras.mjs` | Lo descifrado por `descifra.mjs`, limpio antes de ponerlo: fuera las líneas de una letra bengalí o devanāgarī que no se puede leer, los títulos sueltos con lo suyo, y arreglos de cada libro (`OWN`). `node limpia-letras.mjs <carpeta> <carpeta donde escribe> [fichas] [--ver]`. Después `libro.mjs` (EPUB) y `cargar-uno.mjs` (app). |
 | `libro.mjs` | Los libros de la app y sus archivos, y lo que se deja de cada uno: `textos\<ficha>.json`, su EPUB y su línea en la lista. `node libro.mjs <carpeta>` lo hace con lo descifrado. |
 | `pone.mjs` | Los libros que ya leyó, listos para la app: `node pone.mjs <carpeta> [ficha,ficha]` hace su texto otra vez desde `paginas` (no lee nada de nuevo), por páginas o, los de `TITLED` y `CHAPTERS`, por capítulos. Después, `../ocr/pdfjs/cargar-uno.mjs <puerto> <ficha,ficha> <carpeta>`. |
+| `sobran.mjs` | Las letras que el modelo ve donde no hay: «gġreat», «kinġgdom», y «ṭo», «iṣ» en el Mahābhārata (`BARE`, impreso sin signos). Lo usa `pone.mjs`. |
 | `nuevos.mjs` | Los leídos que aún no están en la app, y el texto de antes y el de ahora, uno a uno. |
+| archivo `RITMO`, en la carpeta del taller | Con «alta», prioridad alta cuando no hay nadie en el PC; con «media», siempre la media; con «baja», siempre la más baja (para jugar con mando). Sin él, el taller elige. Se lee cada 15 s: no hay que pararlo. |
+| `quedan.mjs` | Cuántos libros le quedan por leer, y cuáles. |
 | `hari.mjs` | Un libro cuyo texto de la app es mejor que el del taller, pero con «Haṁ» por «Hari» y «Kaḥ» por «Kali»: el de la app, con esas palabras como están en la foto. Después de `pone.mjs`, en la misma carpeta. |
 | `indice.mjs` | La lista `EPUB\indice.jsonl`: qué EPUB es de cada libro, y si la app tiene ya ese mismo texto (`app:true`: el libro se abre en su texto). |
 | `cambia.mjs` | Cambia un PDF por otro y aparta el antiguo (se usó una vez, con la Govinda-līlāmṛta). `--volver` lo deshace. |

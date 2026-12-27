@@ -8,7 +8,6 @@ const person = (id: number, parent: number | null, { gurus = [], family = [], di
   name: `P${id}`,
   aka: "",
   docs: 0,
-  coverDoc: null,
   hasPhoto: false,
   tree: { parent, pos: id, kind: "diksa", group: "", note, disputed },
   tags: "",

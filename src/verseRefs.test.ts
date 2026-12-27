@@ -109,6 +109,10 @@ describe("the books of prayers", () => {
     // a play: act, scene and text
     expect(chapterOf("Lalita-mādhava 3.1.44")).toEqual({ work: "Lalita-mādhava", chapter: "3" });
     expect([isPlay("Lalita-mādhava"), isPlay("Govinda-līlāmṛta")]).toEqual([true, false]);
+    // the works of two parts with chapters, and the chapters that have a name
+    expect(chapterOf("Bṛhad-bhāgavatāmṛta 2.5.233")).toEqual({ work: "Bṛhad-bhāgavatāmṛta", chapter: "2.5" });
+    expect(chapterName("Bṛhad-bhāgavatāmṛta", "2.5", (n) => `Capítulo ${n}`)).toBe("Prema");
+    expect(chapterName("Vidagdha-mādhava", "4", (n) => `Acto ${n}`)).toBe("Acto 4 · Veṇu-haraṇa");
   });
 });
 

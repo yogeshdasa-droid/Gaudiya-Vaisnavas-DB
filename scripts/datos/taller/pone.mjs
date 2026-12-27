@@ -7,6 +7,7 @@ import { HOME } from "./cambia.mjs";
 import { corrector, fold } from "./letras.mjs";
 import { shape } from "./forma.mjs";
 import { books } from "./libro.mjs";
+import { BARE, cleaner } from "./sobran.mjs";
 
 const c = corrector(), SIGN = /[āīūṛṝḷṇṣśṭḍḥṁṅñ]/i;
 const PLACE = /^(?:chapter|section|canto|act|scene|part|book|text|anuccheda|verse|appendix|cap[ií]tulo|parte|volume)\b/i;
@@ -49,7 +50,7 @@ for (const id of ids ? ids.split(",").map(Number) : Object.keys(state).filter((k
   const name = b.title.replace(/ · \d+$/, "").replace(/\.pdf\b/i, "").trim();
   const byHand = CHAPTERS[id], how = byHand ? "capítulos" : TITLED.has(id) ? "títulos" : "páginas";
   const r = shape(pages, c.has, byHand ? { chapters: byHand.map(([page, title, at]) => ({ page, title, at, drop })) } : { title, by: how === "páginas" ? "pages" : undefined });
-  const sections = r.sections.map((s) => ({ ...s, heading: s.heading.replace(/^…/, name) }));
+  const clean = cleaner(c, BARE.has(id)), sections = r.sections.map((s) => ({ ...s, heading: s.heading.replace(/^…/, name), text: clean.text(s.text) }));
   fs.writeFileSync(path.join(out, `${id}.json`), JSON.stringify({ id, title: b.title, source: b.source, quality: r.quality, photo: true, sections }, null, 1));
   console.log(`#${id} ${name.slice(0, 50)} [${total} p.] ${how}${how === "páginas" ? "" : ": " + sections.map((s) => s.heading).join(" | ")}`);
 }

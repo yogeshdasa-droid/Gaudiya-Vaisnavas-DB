@@ -16,6 +16,7 @@ static DASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[-–—]+").unwrap
 static PLACE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d{1,3}\.\d{1,3}(?:\.\d{1,3})?(?:[-–]\d{1,3})?(?:/\S+(?: ch\. ?\d+)?)?[)\]]?[\s:,–—-]+").unwrap());
 static SCRIPTURE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\p{Lu}[^\s.,:;]*(?: \p{Lu}[^\s.,:;]*)? (?:Purāṇa|Saṁhitā|Upaniṣad|Tantra)[:,]? ").unwrap());
 
+static LABEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\W*(?:TRANSL.{0,3}TION|Translation|TRADUCCI[OÓ]N|Traducción)\s*(?:[;:.—–-]\s*)*(?:\s|$|\b)").unwrap());
 static COLOPHON: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:lahari|adhyaya|sampurnam|samapta|paricched|vilasa)[a-z]{0,24}$").unwrap());
 
 const OF_A_MEANING: &[&str] = &["the", "of", "in", "with", "from", "to", "by", "and", "a", "an", "thus", "is", "are", "who", "one", "on", "his", "her", "my", "your", "this", "that", "they", "for", "also", "not", "which", "very", "all"];
@@ -71,6 +72,16 @@ fn in_other_words(v: &str) -> bool {
 /// nor the sentence that introduces what comes next («… Next, Śrī Rūpa Gosvāmī says:»). None: it was only that.
 pub fn translation(t: &str) -> Option<String> {
     let mut t = t.trim();
+    // («TRANSLATION ; An example: …»: the title of the paragraph, read as its first word)
+    if let Some(m) = LABEL.find(t) {
+        let rest = &t[m.end()..];
+        if rest.is_empty() {
+            return None;
+        }
+        if !rest.starts_with(char::is_lowercase) {
+            t = rest;
+        }
+    }
     let begins = |r: &str| r.trim_start_matches(['“', '"', '‘', '¡', '¿', '[']).starts_with(char::is_uppercase) && r.split(' ').count() >= 4;
     if let Some(m) = PLACE.find(t).filter(|m| m.start() <= 80) {
         let (name, rest) = (t[..m.start()].trim(), &t[m.end()..]);
@@ -97,6 +108,20 @@ pub fn translation(t: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_label_of_a_translation() {
+        for (t, is) in [
+            ("TRANSLATION ; An example: Dancing with His friends.", Some("An example: Dancing with His friends.")),
+            ("Traducción Aquel que realiza actos virtuosos.", Some("Aquel que realiza actos virtuosos.")),
+            ("TRANSLA'TION “One should know.”", Some("“One should know.”")),
+            ("Translation same as for Gurvaṣṭakam.", Some("Translation same as for Gurvaṣṭakam.")),
+            ("Translations are many.", Some("Translations are many.")),
+            ("TRANSLATION", None),
+        ] {
+            assert_eq!(translation(t).as_deref(), is);
+        }
+    }
 
     #[test]
     fn what_is_no_verse() {

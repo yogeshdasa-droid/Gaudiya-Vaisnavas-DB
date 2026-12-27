@@ -25,6 +25,11 @@ enum How {
     InOrder,
     /// a play: «Act One», «Scene 2», and in each one «Text 1», «Text 2»… of what is said and of its verses, that are the only ones read
     Acts,
+    /// «TEXT 12», with chapters that begin again with 1, in a book that has only a piece of the work: what goes before the number of
+    /// its chapters («2.»), and the first one that it has. In some of them the numbers were badly read: «TEXT IO», «TEXT II§»
+    Cantos(&'static str, u32),
+    /// a play with no scenes: «Act Two», and in it «Text 9 (a)», «Text 9 (b)»… of what is said around the verse 9
+    Verses,
 }
 
 struct Book {
@@ -48,6 +53,11 @@ const BOOKS: &[Book] = &[
     Book { title: "utkalikavallari", work: "Utkalikā-vallarī", how: How::Texts(false) },
     Book { title: "vrajaritic", work: "Vraja-rīti-cintāmaṇi", how: How::Texts(true) },
     Book { title: "lalitamadhava", work: "Lalita-mādhava", how: How::Acts },
+    Book { title: "vidagdhamadhava", work: "Vidagdha-mādhava", how: How::Verses },
+    // (the second title has in it all the letters of the third)
+    Book { title: "thegloriesofgoloka", work: "Bṛhad-bhāgavatāmṛta", how: How::Cantos("2.", 5) },
+    Book { title: "bhagavatamrtamcantopart", work: "Bṛhad-bhāgavatāmṛta", how: How::Cantos("2.", 1) },
+    Book { title: "bhagavatamrtampart", work: "Bṛhad-bhāgavatāmṛta", how: How::Cantos("1.", 1) },
     Book { title: "gauraganoddesadipika", work: "Gaura-gaṇoddeśa-dīpikā", how: How::Scanned },
     Book { title: "radhakrishnaganoddesa", work: "Rādhā-kṛṣṇa-gaṇoddeśa-dīpikā", how: How::Brackets },
     Book { title: "vrajavilasastava", work: "Vraja-vilāsa-stava", how: How::Texts(false) },
@@ -119,9 +129,9 @@ static LABEL: LazyLock<Regex> = LazyLock::new(|| {
 });
 static BARS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\|\|?\s?(\d{1,3})(?:\s?[-–]\s?(\d{1,3}))?\s?(?:\|\|?|$)").unwrap());
 /// What begins the commentary: «**Stavāmṛta Kaṇā Vyākhyā:**», «**Explanations:**», «**Notes:**»
-static COMMENTARY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:Commentary|Explanations?|Notes?|Purport|PURPORT)\s*:|^[\p{L} -]{0,30}V[yv]ā?khy[āa]\b").unwrap());
+static COMMENTARY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:Commentary|COMMENTARY|Explanations?|Notes?|Purport|PURPORT|DIG-DARŚINĪ-ṬĪKĀ)\s*:|^[\p{L} -]{0,30}V[yv]ā?khy[āa]\b").unwrap());
 static COMMENTARY_LABEL: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(?:<small>)?[#*_\s]*(?:Commentary|Explanations?|Notes?|Purport|PURPORT|[\p{L}* -]{0,34}V[yv]ā?khy[āa])[*_\s]*:?[*_\s]*").unwrap());
+    LazyLock::new(|| Regex::new(r"^(?:<small>)?[#*_\s]*(?:Commentary|COMMENTARY|Explanations?|Notes?|Purport|PURPORT|DIG-DARŚINĪ-ṬĪKĀ|[\p{L}* -]{0,34}V[yv]ā?khy[āa])[*_\s]*:?[*_\s]*").unwrap());
 static FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r":{3}(?: ?verse[^\n]*)?|</?small>|[¹²³⁴⁵⁶⁷⁸⁹⁰]+").unwrap());
 /// «## p. 76», «A Lamp to See the Associates of Lord Caitanya 69»
 static PAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:p{1,2}\. ?\d+(?:[–-]\d+)?|\d{1,3}|(?:\d{1,3}\s+)?A\s+Lamp\s+to\s+See\b.{0,60})$").unwrap());
@@ -142,6 +152,12 @@ pub fn has(work: &str) -> bool {
 /// verses, give them other numbers.
 pub fn is_play(work: &str) -> bool {
     BOOKS.iter().any(|b| b.work == work && matches!(b.how, How::Acts))
+}
+
+/// One whose pages were read by a machine that made slips in many verses: how another book writes them goes before.
+pub fn is_scanned(title: &str) -> bool {
+    let t = letters(title);
+    book(title).is_some_and(|b| matches!(b.how, How::Cantos(..))) && (t.contains("thesearchofgopakumara") || t.contains("thegloriesofgoloka"))
 }
 
 fn book(title: &str) -> Option<&'static Book> {
@@ -218,11 +234,13 @@ fn synonyms(s: &str) -> Option<String> {
     (out.len() >= 3).then(|| out.join("; ").trim_end_matches('.').to_string())
 }
 
+static UVACA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:[\p{Ll}\p{M}'’-]+ ){0,3}[\p{Ll}\p{M}'’-]*(?:[uo]vāca|ūcuḥ|ūcatuḥ)\s?[—–:|-]*\s+").unwrap());
+
 /// The lines of a verse as they are in the other books: in small letters, without its number, four lines if it has the
 /// syllables of one.
 fn lines_of(ps: &[String]) -> String {
     let mut s = String::new();
-    for l in ps.iter().flat_map(|p| p.split(['\n', '|'])).map(str::trim).filter(|l| l.chars().any(char::is_alphabetic)) {
+    for l in ps.iter().flat_map(|p| p.split(['\n', '|'])).map(str::trim).filter(|l| l.chars().any(char::is_alphabetic) && !in_english(l)) {
         // (a compound that goes on in the next line)
         if !s.is_empty() {
             s.push(if s.ends_with('-') { '\u{1}' } else { '\n' });
@@ -235,7 +253,10 @@ fn lines_of(ps: &[String]) -> String {
     }
     let s = s.replace("- ", "-");
     let one = s.replace('\u{1}', "").replace('\n', " ");
-    let one = in_lines(&one).or_else(|| uneven(&one));
+    // («śrī-parīkṣid uvāca—», who says it, is not of its syllables)
+    let (who, rest) = one.split_at(UVACA.find(&one).map_or(0, |m| m.end()));
+    let who = who.trim_end_matches([' ', '—', '–', '-', ':', '|']).to_string();
+    let one = in_lines(rest).or_else(|| uneven(rest)).map(|l| if who.is_empty() { l } else { format!("{who}\n{l}") });
     let s = one.unwrap_or_else(|| s.replace('\u{1}', "\n"));
     s.trim_matches(|c: char| !c.is_alphabetic() && c != '\'' && c != '’' && c != '-').trim_end_matches('-').to_string()
 }
@@ -379,6 +400,18 @@ pub fn read(title: &str, all: &str) -> Vec<Numbered> {
     let Some(b) = book(title) else { return vec![] };
     let mut out = match b.how {
         How::Texts(chapters) => texts(all, b.work, chapters, &[]),
+        How::Cantos(before, first) => {
+            let marks = canto_marks(all);
+            let mut out = numbered(&without_noise(all, &marks), &marks, b.work, true, &[]);
+            for v in &mut out {
+                v.verse = without_slips(&v.verse);
+                if let Some((c, n)) = v.reference.rsplit(' ').next().and_then(|r| r.split_once('.')) {
+                    let c = c.parse::<u32>().unwrap_or(1) - 1 + first;
+                    v.reference = format!("{} {before}{c}.{n}", b.work);
+                }
+            }
+            out
+        }
         How::Scanned => texts(all, b.work, false, &[]).into_iter().filter_map(legible).collect(),
         How::Prayers(names) => {
             // (some prayers have no numbers: the way that reads more of each one)
@@ -398,7 +431,8 @@ pub fn read(title: &str, all: &str) -> Vec<Numbered> {
         How::Brackets => brackets(all, b.work),
         How::InOrder => in_order(all, (0, all.len()), b.work),
         // (the few texts that the book gives the same number are of the same page: their number is good for both)
-        How::Acts => return acts(all, b.work),
+        How::Acts => return acts(all, b.work, false),
+        How::Verses => one_each(acts(all, b.work, true)),
     };
     // (the same number twice: it is not known which one is the verse)
     let mut seen = std::collections::HashMap::new();
@@ -454,6 +488,115 @@ fn texts(all: &str, work: &str, chapters: bool, names: &[(&str, &str)]) -> Vec<N
             marks[i - 1].2 = (n, n);
         }
     }
+    numbered(all, &marks, work, chapters, names)
+}
+
+/// Where each number of a book by chapters is, and which one it is. The ones badly read («IO», «II§», «12.7») are what they look
+/// like, when they come after the one before; and the table of the contents («1–24») has none.
+fn canto_marks(all: &str) -> Vec<(usize, usize, (u32, u32))> {
+    static LABEL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?m)^[#*>\s]*(?:TEXTS?|VERSES?)\s+([0-9IlOo§.]{1,5})(?:\s*[-–—]+\s*([0-9IlOo§.]{1,5}))?[*]*(?:[ :][^\n]{0,40})?$").unwrap()
+    });
+    let number = |s: &str| {
+        let s: String = s.chars().filter_map(|c| match c { 'I' | 'l' => Some('1'), 'O' | 'o' => Some('0'), '§' => Some('5'), '.' => None, c => Some(c) }).collect();
+        s.parse::<u32>().unwrap_or(0)
+    };
+    let found: Vec<(usize, usize, u32, u32)> = LABEL
+        .captures_iter(all)
+        .map(|m| (m.get(0).unwrap().start(), m.get(0).unwrap().end(), number(&m[1]), m.get(2).map_or(0, |b| number(b.as_str()))))
+        .filter(|m| !(m.3 > m.2 + 12 && m.3 < 300))
+        .collect();
+    let mut out: Vec<(usize, usize, (u32, u32))> = vec![];
+    let mut last = 0;
+    for (i, &(start, end, n, to)) in found.iter().enumerate() {
+        let next = found.get(i + 1).map_or(0, |m| m.2);
+        let follows = n > last && n <= last + 12;
+        let begins = (1..=3).contains(&n) && last > 20 && (n + 1..=n + 6).contains(&next);
+        let n = if follows || begins {
+            n
+        } else if next == last + 2 {
+            last + 1
+        } else {
+            continue;
+        };
+        let to = if to > n && to <= n + 12 { to } else { n };
+        last = to;
+        out.push((start, end, (n, to)));
+    }
+    out
+}
+
+/// The verses that are in the letters of India before their own lines, read by a machine that did not know them: «GGS GGTṇḍ-JH] SīTāī».
+/// They are left blank, in the same places, from each number to the word for word of its verse.
+fn without_noise(all: &str, marks: &[(usize, usize, (u32, u32))]) -> String {
+    const SHORT: [&str; 26] = ["ca", "na", "tu", "hi", "te", "me", "vā", "sa", "tā", "sā", "mā", "ye", "ke", "no", "vo", "su", "kā", "yā", "vi", "ni", "ā", "ha", "u", "vai", "sā", "ko"];
+    let noise = |l: &str| {
+        let words: Vec<&str> = l.split([' ', '-']).filter(|w| !w.is_empty()).collect();
+        let bad = |w: &&&str| {
+            let w = w.trim_matches(|c: char| matches!(c, ',' | '.' | '’' | '\'' | '‘' | '“' | '”' | '"'));
+            w.chars().any(|c| !(c.is_lowercase() && !matches!(c, 'f' | 'q' | 'w' | 'x' | 'z' | 'ē' | 'ō' | 'ã') || matches!(c, '’' | '\'' | '‘')))
+                || w.chars().count() < 3 && !SHORT.contains(&w)
+                || syllables(w) == 0
+        };
+        !l.starts_with(":::") && !words.is_empty() && words.iter().filter(bad).count() * 5 >= words.len() * 2
+    };
+    let mut out = String::with_capacity(all.len());
+    let mut at = 0;
+    for (i, m) in marks.iter().enumerate() {
+        let stop = marks.get(i + 1).map_or(all.len(), |m| m.0);
+        let glosses: Vec<usize> = paragraphs(&all[m.1..stop], m.1).into_iter().filter(|p| gloss_at(&bare(&all[p.0..p.1])).is_some()).map(|p| p.0).collect();
+        let (Some(first), Some(&to)) = (glosses.first(), glosses.last()) else { continue };
+        out.push_str(&all[at..m.1]);
+        // (after the first one, only in the boxes of the verses whose number was not read)
+        let mut boxed = false;
+        for l in all[m.1..to].split_inclusive('\n') {
+            boxed = if l.starts_with(":::") { l.contains("verse") } else { boxed };
+            if (out.len() < *first || boxed) && noise(l.trim_end()) {
+                out.push_str(&" ".repeat(l.trim_end_matches('\n').len()));
+                out.push_str(if l.ends_with('\n') { "\n" } else { "" });
+            } else {
+                out.push_str(l);
+            }
+        }
+        at = to;
+    }
+    out.push_str(&all[at..]);
+    out
+}
+
+/// «viprāán gaṅgā-tāáṭe śśrotuṁ Śṛṇu»: a letter read twice, once with another sign.
+fn without_slips(s: &str) -> String {
+    let mut out = s.to_lowercase();
+    for (a, b) in [("á", "ā"), ("à", "ā"), ("â", "ā"), ("í", "ī"), ("ì", "ī"), ("î", "ī"), ("ú", "ū"), ("ù", "ū"), ("û", "ū"), ("āā", "ā"), ("aā", "ā"), ("āa", "ā"), ("īī", "ī"), ("iī", "ī"), ("īi", "ī"), ("ūū", "ū"), ("uū", "ū"), ("ūu", "ū"), ("ssś", "ś"), ("sś", "ś"), ("śś", "ś"), ("ssr", "śr")] {
+        out = out.replace(a, b);
+    }
+    out
+}
+
+/// «… gopīṣu nityam All glories to…»: the last line of a verse, that was left in the paragraph of its translation.
+fn last_line_apart(all: &str, ps: Vec<Part>) -> Vec<Part> {
+    let mut out = Vec::with_capacity(ps.len() + 1);
+    let mut done = false;
+    for p in ps {
+        done |= gloss_at(&p.s).is_some();
+        if !done && in_english(&p.s) {
+            done = true;
+            let cut = p.s.char_indices().zip(p.s.chars().skip(1)).find(|((_, a), b)| *a == ' ' && (b.is_ascii_uppercase() || matches!(b, '“' | '"' | '(' | '[' | '‘' | 'Ś')));
+            if let Some(((i, _), _)) = cut.filter(|((i, _), _)| (7..=22).contains(&syllables(&p.s[..*i])) && !in_english(&p.s[..*i]) && p.s.starts_with(char::is_lowercase)) {
+                let begins: String = p.s[i + 1..].chars().take(8).collect();
+                let at = all[p.from..p.to].find(&begins).map_or(p.to, |k| p.from + k);
+                out.push(Part { from: p.from, to: at, s: p.s[..i].to_string(), head: false });
+                out.push(Part { from: at, to: p.to, s: p.s[i + 1..].to_string(), head: false });
+                continue;
+            }
+        }
+        out.push(p);
+    }
+    out
+}
+
+/// The verses after each one of those numbers.
+fn numbered(all: &str, marks: &[(usize, usize, (u32, u32))], work: &str, chapters: bool, names: &[(&str, &str)]) -> Vec<Numbered> {
     let mut out = vec![];
     let (mut chapter, mut last) = (0, 0);
     let (mut name, mut key) = (work, "");
@@ -480,7 +623,7 @@ fn texts(all: &str, work: &str, chapters: bool, names: &[(&str, &str)]) -> Vec<N
             continue;
         }
         let stop = marks.get(i + 1).map_or(all.len(), |m| m.0);
-        let mut ps = parts(all, from, stop, key);
+        let mut ps = last_line_apart(all, parts(all, from, stop, key));
         // (the title of the next prayer is after this verse)
         if marks.get(i + 1).is_some_and(|m| m.2.0 == 1) && !names.is_empty() {
             if let Some(k) = ps.iter().position(|p| p.s.len() < 160 && names.iter().any(|n| letters(&p.s).contains(n.0)) && !ends(&p.s)).filter(|&k| k > 1) {
@@ -518,16 +661,21 @@ fn texts(all: &str, work: &str, chapters: bool, names: &[(&str, &str)]) -> Vec<N
 }
 
 /// The verses of a play: those that are apart in their lines. What is said in prose has its number too, and is not taken.
-fn acts(all: &str, work: &str) -> Vec<Numbered> {
+/// `pieces`: a play with no scenes, whose texts are in pieces («Text 9 (b)»).
+fn acts(all: &str, work: &str, pieces: bool) -> Vec<Numbered> {
     // («Act To», «Act our»: their letters were lost in the book, and they are counted)
     static HEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^(?:(Act) \S{2,8}|Scene (\d)\b.{0,20}|Epilogue)$").unwrap());
+    // («Act Four Venu-harana Theft of the Flute»: the «## Act Four» of the book comes before the end of the third)
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^(?:(Act) (?:[Oo]ne|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)\b.{0,60}|## Epilogue(\d)?)$").unwrap());
     static LINES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r":{3} ?verse[^\n]*\n([\s\S]+?)\n:{3}").unwrap());
     /// what is done in the middle of a verse: «(ity ardhokte)»
     static ASIDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\([^():]*\)").unwrap());
+    static WHO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\p{L}+: ").unwrap());
+    static ENDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:Act [A-Z][a-z]+\. .{0,40}|Thus ends Act .{0,12})$").unwrap());
     // where each part begins: the act and its scene (the epilogue has no number)
     let mut act = 0;
     let mut heads: Vec<(usize, String)> = vec![];
-    for m in HEAD.captures_iter(all) {
+    for m in (if pieces { &NAMED } else { &HEAD }).captures_iter(all) {
         let part = if m.get(1).is_some() {
             act += 1;
             act.to_string()
@@ -544,13 +692,35 @@ fn acts(all: &str, work: &str) -> Vec<Numbered> {
             marks[i].2 -= 1;
         }
     }
-    let mut out = vec![];
+    // («Text 30» between the 9 and the 10, «Text 9» between the 37 and the 39: a number that was badly read)
+    if pieces {
+        for i in 1..marks.len().saturating_sub(1) {
+            let (a, n, b) = (marks[i - 1].2, marks[i].2, marks[i + 1].2);
+            if n > 1 && (a..=a + 2).contains(&b) && !(a..=b).contains(&n) {
+                marks[i].2 = if b == a + 2 { a + 1 } else { a };
+            }
+        }
+    }
+    let mut texts: Vec<(usize, usize, String)> = vec![];
     for (i, &(start, from, n)) in marks.iter().enumerate() {
         let Some((_, part)) = heads[..heads.partition_point(|h| h.0 <= start)].last() else { continue };
         let stop = marks.get(i + 1).map_or(all.len(), |m| m.0);
         let stop = heads.iter().map(|h| h.0).find(|h| (start..stop).contains(h)).unwrap_or(stop);
         // («### Text», that has lost its number)
         let stop = all[from..stop].find("\n### ").map_or(stop, |k| from + k);
+        let reference = if part.is_empty() { work.to_string() } else { format!("{work} {part}.{n}") };
+        // (a second verse, or prose in lines, after the translation of the first one)
+        let mut from = from;
+        while let Some(cut) = pieces.then(|| second(all, from, stop)).flatten() {
+            texts.push((from, cut, reference.clone()));
+            from = cut;
+        }
+        texts.push((from, stop, reference));
+    }
+    let mut out: Vec<Numbered> = vec![];
+    // (the two lines of a text, that may be the half of a verse whose other half is in the next one)
+    let mut halves: Vec<(String, Vec<String>, Vec<Part>, bool)> = vec![];
+    for (from, stop, reference) in texts {
         // (its two halves may be apart, with what is done between one and the other)
         let mut lines: Vec<String> = vec![];
         let (mut a, mut b) = (0, 0);
@@ -559,16 +729,26 @@ fn acts(all: &str, work: &str) -> Vec<Numbered> {
             (a, b) = (if b == 0 { from + m.get(0).unwrap().start() } else { a }, from + m.get(0).unwrap().end());
         }
         // (who says it, and what is said before it in prose: «kṛṣṇaḥ: sakhe samyag attha. … tathā hi»)
-        let prose = |l: &str| l.contains([':', '(', ')', ';']) || l.trim_end_matches('.').contains('.');
+        let prose = |l: &str| l.contains([':', '(', ')']) || !pieces && l.contains(';') || l.ends_with(';') && l.split(' ').count() < 3 || l.trim_end_matches('.').contains('.');
+        if pieces {
+            // («kṛṣṇaḥ: » and the first line of the verse)
+            if let Some(to) = lines.first().and_then(|l| WHO.find(l)).filter(|m| lines.len() == 4 && syllables(&lines[0][m.end()..]) > 6).map(|m| m.end()) {
+                lines[0].drain(..to);
+            }
+        }
         let said = lines.iter().enumerate().rposition(|(i, l)| prose(l) || l.ends_with('.') && i + 1 < lines.len()).map_or(0, |i| i + 1);
         lines.drain(..said);
+        lines.iter_mut().for_each(|l| *l = l.replace(';', ""));
         if lines.len() == 4 {
             lines[3] = lines[3].trim_end_matches('.').to_string();
         }
-        let (before, mut rest): (Vec<Part>, Vec<Part>) = parts(all, from, stop, "").into_iter().filter(|p| p.from >= b || p.to <= a).partition(|p| p.to <= a);
+        let (before, mut rest): (Vec<Part>, Vec<Part>) = parts(all, from, stop, "").into_iter().filter(|p| (p.from >= b || p.to <= a) && !ENDS.is_match(&p.s)).partition(|p| p.to <= a);
         let before = before.last().map_or("", |p| p.s.as_str());
         // (a line of it that was left out, after it or before it; or its first two, in one)
         let line = |s: &str| (7..=22).contains(&syllables(s)) && !s.contains([':', '—', '(', '.', ';']) && !s.contains(" - ") && !in_english(s);
+        // (only two lines, with nothing that is of them)
+        let mut alone = false;
+        let three = lines.len();
         if lines.len() == 3 {
             if rest.first().is_some_and(|p| line(&p.s)) {
                 lines.push(rest.remove(0).s);
@@ -579,10 +759,31 @@ fn acts(all: &str, work: &str) -> Vec<Numbered> {
             let (l, n) = (before.lines().last().unwrap_or_default(), syllables(&lines.join(" ")));
             if n >= 28 && syllables(l) == n && !l.contains([':', '—', '(', '.', ';']) && !in_english(l) {
                 lines.insert(0, l.to_string());
+            } else if pieces {
+                // (the first one before them and the last one after them; the last two; or two of them, in one)
+                let after = rest.iter().take(2).take_while(|p| line(&p.s)).count();
+                let two = |s: &str| syllables(s).abs_diff(n) <= 3 && !s.contains([':', '—', '(', '.', ';']) && !s.contains(" - ") && !in_english(s);
+                if line(l) && after > 0 {
+                    lines.insert(0, l.to_string());
+                    lines.push(rest.remove(0).s);
+                } else if after == 2 {
+                    lines.extend(rest.drain(..2).map(|p| p.s));
+                } else if n >= 14 && !line(l) && rest.first().is_some_and(|p| two(&p.s)) {
+                    lines.push(rest.remove(0).s);
+                } else if n >= 14 && after == 0 && two(l) {
+                    lines.insert(0, l.to_string());
+                } else {
+                    alone = !line(l) && after == 0 && syllables(&lines[0]) != syllables(&lines[1]);
+                }
             }
         }
         let whole = in_lines(&lines.join(" "));
-        if lines.len() != 4 && (whole.is_none() || syllables(&lines.join(" ")) < 28) {
+        if lines.len() != 4 && !(pieces && three == 2 && lines.len() == 3) && (whole.is_none() || syllables(&lines.join(" ")) < 28) {
+            if let Some(k) = rest.iter().position(|p| gloss_at(&p.s).is_some()).filter(|_| pieces && lines.len() == 2 && lines.iter().all(|l| line(l))) {
+                let mut one = vec![Part { from: a, to: b, s: String::new(), head: false }];
+                one.extend(rest.drain(k..));
+                halves.push((reference, lines, one, alone));
+            }
             continue;
         }
         let Some(k) = rest.iter().position(|p| gloss_at(&p.s).is_some()) else { continue };
@@ -593,13 +794,75 @@ fn acts(all: &str, work: &str) -> Vec<Numbered> {
         if whole.is_none() {
             v.verse = lines.join("\n");
         }
-        // (all that is said in that text, to its end: also «(Vṛndā enters.)» before it. One whose first words were lost begins with «…»)
-        let last = one.iter().rposition(|p| gloss_at(&p.s).is_some()).unwrap_or(0);
-        let t = one[last + 1..].iter().map(|p| p.s.replace('\n', " ")).collect::<Vec<_>>().join(" ");
-        v.translation = in_english(&t).then(|| if t.starts_with(char::is_lowercase) { format!("… {t}") } else { t });
+        v.translation = all_said(&one);
         v.comment = None;
-        v.reference = if part.is_empty() { work.to_string() } else { format!("{work} {part}.{n}") };
+        v.reference = reference;
         out.push(v);
+    }
+    let known: std::collections::HashSet<String> = out.iter().map(|v| v.reference.clone()).collect();
+    halves.retain(|h| !known.contains(&h.0));
+    for of_one in halves.chunk_by(|a, b| a.0 == b.0) {
+        // (two halves; or the two lines of a «gāthā», that are longer)
+        let lines: Vec<String> = of_one.iter().take(2).flat_map(|h| h.1.clone()).collect();
+        if lines.len() == 2 && (!of_one[0].3 || lines.iter().any(|l| syllables(l) < 14)) || of_one.len() > 2 {
+            continue;
+        }
+        let said: Vec<String> = of_one.iter().filter_map(|h| all_said(&h.2)).collect();
+        let words: Vec<String> = of_one.iter().flat_map(|h| &h.2).filter(|p| gloss_at(&p.s).is_some()).map(|p| p.s.trim_end_matches(['.', ' ']).to_string()).collect();
+        let (first, last) = (&of_one[0].2[0], &of_one[of_one.len() - 1].2[0]);
+        out.push(Numbered {
+            reference: of_one[0].0.clone(),
+            at: first.from,
+            verse_to: last.to,
+            verse: lines.join("\n"),
+            synonyms: synonyms(&words.join("; ")),
+            translation: (!said.is_empty()).then(|| said.join(" ")),
+            comment: None,
+        });
+    }
+    out.sort_by_key(|v| v.at);
+    out
+}
+
+/// All that is said in a text of a play, to its end: also «(Vṛndā enters.)» before it. One whose first words were lost begins
+/// with «…».
+fn all_said(ps: &[Part]) -> Option<String> {
+    let gloss: Vec<bool> = ps.iter().map(|p| gloss_at(&p.s).is_some()).collect();
+    let from = gloss.iter().position(|g| *g).map_or(1, |i| i + gloss[i..].iter().take_while(|g| **g).count());
+    // (what is said in prose after it, with a word for word of its own, is another thing)
+    let mut to = gloss[from..].iter().position(|g| *g).map_or(ps.len(), |k| from + k);
+    while to < ps.len() && to > from + 1 && !in_english(&ps[to - 1].s) {
+        to -= 1;
+    }
+    let t = ps[from..to].iter().map(|p| p.s.replace('\n', " ")).collect::<Vec<_>>().join(" ");
+    in_english(&t).then(|| if t.starts_with(char::is_lowercase) { format!("… {t}") } else { t })
+}
+
+/// Where a second box of lines begins in a text of a play, with the lines before it that are not of the translation of the first.
+fn second(all: &str, from: usize, to: usize) -> Option<usize> {
+    let ps = paragraphs(&all[from..to], from);
+    let boxed = |p: &(usize, usize)| all[p.0..].starts_with(":::") && all[p.0..p.1].contains("verse");
+    let first = ps.iter().position(boxed)?;
+    let gloss = first + ps[first..].iter().position(|p| gloss_at(&bare(&all[p.0..p.1])).is_some())?;
+    let mut next = gloss + ps[gloss..].iter().position(boxed)?;
+    while next > gloss + 1 && !in_english(&bare(&all[ps[next - 1].0..ps[next - 1].1])) {
+        next -= 1;
+    }
+    Some(ps[next].0)
+}
+
+/// Of the pieces of a text, the one of its verse: the last one with four lines (the others are prose that was put in lines).
+fn one_each(all: Vec<Numbered>) -> Vec<Numbered> {
+    let mut out: Vec<Numbered> = vec![];
+    for v in all {
+        match out.last_mut() {
+            Some(l) if l.reference == v.reference => {
+                if v.verse.lines().count() >= l.verse.lines().count() {
+                    *l = v;
+                }
+            }
+            _ => out.push(v),
+        }
     }
     out
 }
@@ -1129,6 +1392,73 @@ mod tests {
         let l = said("Śrī Gaura-gaṇoddeśa-dīpikā — English", all);
         assert_eq!(l.len(), 1);
         assert_eq!((l[0].0.as_str(), l[0].2.as_deref()), ("Gaura-gaṇoddeśa-dīpikā 3", Some("Mādhavendra Purī’s disciple was Śrīman Īśvara Purī Svāmī.")));
+    }
+
+    /// A play with its texts in pieces: one verse for each number, though some of its lines are out of the box, or it is in two pieces.
+    #[test]
+    fn a_play_in_pieces() {
+        let g = "nādaḥ—the sound; kadamba—of the kadamba trees; visarpan—spreading; adya—now.\n\n";
+        let all = format!(
+            "## Act One. Veṇu-nāda-vilāsa\n\nAct one Venu-nāda-vilāsa Pastimes of Flute-music\n\nText 1 (a)\n\nkṛṣṇaḥ: sakhe madhumaṅgala, dūram anuyāto 'smi tātena.\n\n{g}Kṛṣṇa: Friend, my father has gone far away.\n\nText 1 (b)\n\nmamāsmin sandarbhe yad api kavitā nātilalitā\n\n::: verse\nmudaṁ dhāsyanty asyāṁ tad api hari-gandhād budha-gaṇāḥ\napaḥ śālagrāmāplavana-garimodgāra-sarasāḥ\n:::\n\nsudhīḥ ko vā kaupīr api namita-mūrdhā na pibati\n\n{g}The wise will take delight in it, for it bears the scent of Lord Hari.\n\n\
+             Text 2 (a)\n\n::: verse\nvitanvānas tanvā marakata-rucīnāṁ ruciratāṁ\npaṭān niṣkrānto 'bhūd dhṛta-śikhi-śikhaṇḍo nava-yuvā\n:::\n\n{g}A teenage boy stepped out of the picture.\n\nText 2 (b)\n\n::: verse\nbhruvaṁ tena kṣiptvā kim api hasatonmādita-mateḥ\nśaśī vṛtto vahniḥ param ahaha vahnir mama śaśī\n:::\n\n{g}The moon has become a fire for Me.\n\n\
+             ## Act Two. Manmatha-lekha\n\nThus ends Act One.\n\nAct Two Manmatha-lekhā The Love-letter\n\n### Text 1\n\n::: verse\nviśākhā: sahi, juttaṁ mantesi.\nakaruṇa mukki-a caṅgaṁ kuraṅga pemmena saṅgadaṁ hariṇīm\nvihalaṁ kūddana-cadulo tumaṁ bañado bāṇaṁ bhamasi\n:::\n\n{g}O merciless deer, you have abandoned your mate, who loved you.\n\n### Text 2\n\n::: verse\nkṛṣṇaḥ: mṛṣāśaṅkini vṛddhe, mā pralāpaṁ kṛthāḥ.\n:::\n\n{g}Kṛṣṇa: Old lady, do not speak in vain.\n"
+        );
+        let l = said("Sri Vidagdha-Madhava", &all);
+        assert_eq!(l.iter().map(|v| v.0.as_str()).collect::<Vec<_>>(), ["Vidagdha-mādhava 1.1", "Vidagdha-mādhava 1.2", "Vidagdha-mādhava 2.1"]);
+        assert!(l[0].1.starts_with("mamāsmin sandarbhe") && l[0].1.ends_with("namita-mūrdhā na pibati") && l[0].1.lines().count() == 4);
+        assert!(l[1].1.starts_with("vitanvānas") && l[1].1.ends_with("vahnir mama śaśī"));
+        assert_eq!(l[1].2.as_deref(), Some("A teenage boy stepped out of the picture. The moon has become a fire for Me."));
+        assert_eq!(l[2].1.lines().count(), 2);
+        assert!(!is_play("Vidagdha-mādhava"));
+    }
+
+    /// The second canto of a work, scanned: its numbers badly read, the verses in the letters of India before their own lines,
+    /// and the ranges of the table of the contents, that are no verses.
+    #[test]
+    fn a_canto_badly_scanned() {
+        let t = |label: &str, v: &str| format!("TEXT {label}\n\n1nṅ 3i ts n Fase ē (\n\n::: verse\nGGS GGTṇḍ-JH] SīTāī JŪĪTÉT fee⁵ |\n{v}\n:::\n\ntena— therefore; idam — this; janma — life; kāmaye— I long for.\n\nI therefore think my life worthless, and I simply want to die.\n\nCOMMENTARY: It was at Prayāga that the brāhmaṇa had reached this point of crisis in his life.\n\n");
+        let v = "tenedam viphalaṁ janma\nmanvānaḥ kāmaye mṛtim\nparaṁ jīvāmi kṛpayā\nśivayor mādhavasya ca";
+        let slips = "tenedam viphalaṁ janma\nmanvāánaḥ kāmaye mṛtim\nparaṁ jīvāmi kṛpayā\nŚśivayor mádhavasya ca";
+        let mut all = "VERSES 1–24\n\nThe king asks.\n\nVERSES 25–53\n\nHe answers.\n\n".to_string();
+        for n in 1..=30 {
+            // («IO», «I2», «2§»; and the 13 that was read as «153»)
+            let n = match n { 10 => "IO".to_string(), 12 => "I2".to_string(), 13 => "153".to_string(), 25 => "2§".to_string(), n => n.to_string() };
+            all += &t(&n, if n == "7" { slips } else { v });
+        }
+        all += &format!("{}{}", t("I", &format!("śrī-brāhmaṇa uvāca\n{v}")), t("2", v));
+        let l = read("Sri Brihad Bhagavatamrtam, Canto 2, Part 2: The Glories of Goloka", &all);
+        let refs: Vec<&str> = l.iter().map(|v| v.reference.as_str()).collect();
+        assert_eq!(refs, (1..=30).map(|n| format!("Bṛhad-bhāgavatāmṛta 2.5.{n}")).chain((1..=2).map(|n| format!("Bṛhad-bhāgavatāmṛta 2.6.{n}"))).collect::<Vec<_>>());
+        assert!(l.iter().all(|x| x.verse.ends_with(v) && x.comment.is_some_and(|c| all[c.0..].starts_with("It was at Prayāga"))));
+        assert_eq!((l[0].verse.as_str(), l[30].verse.lines().next()), (v, Some("śrī-brāhmaṇa uvāca")));
+        assert_eq!(read("Sri Brihad Bhagavatamrtam, Canto 2, Part 1: The Search of Gopakumāra", &all)[0].reference, "Bṛhad-bhāgavatāmṛta 2.1.1");
+        assert_eq!(read("Sri Brhad Bhagavatamrtam, Part 1", &all)[0].reference, "Bṛhad-bhāgavatāmṛta 1.1.1");
+    }
+
+    /// «… gopīṣu nityam All glories to…»: the last line of a verse is not of its translation.
+    #[test]
+    fn the_last_line_beside_the_translation() {
+        let all = "### TEXT 1\n\njayati nija-padābja-prema-dānāvatīrṇo\n\n::: verse\nvividha-madhurimābdhiḥ ko ’pi kaiśora-gandhiḥ\ngata-parama-daśāntaṁ yasya caitanya-rūpād\n:::\n\nanubhava-padam āptaṁ prema gopīṣu nityam All glories to the Supreme Personality, Śrī Kṛṣṇa, who is ever-youthful.\n\n### TEXT 2\n\n[…]\n\n::: verse\nśrī-uttarovāca— yac chukenopadiṣṭaṁ te vatsa niṣkṛṣya tasya me sāraṁ prakāśaya kṣipraṁ kṣīrāmbhodher ivāmṛtam\n:::\n\nŚrī Uttarā said: O son, tell me the essence of what Śrī Śukadeva has said to you.\n\n";
+        let l = said("Sri Brhad Bhagavatamrtam, Part 1", all);
+        assert_eq!(l.len(), 2);
+        assert!(l[0].1.ends_with("anubhava-padam āptaṁ prema gopīṣu nityam"));
+        assert_eq!(l[0].2.as_deref(), Some("All glories to the Supreme Personality, Śrī Kṛṣṇa, who is ever-youthful."));
+        assert_eq!(l[1].1.lines().collect::<Vec<_>>(), ["śrī-uttarovāca", "yac chukenopadiṣṭaṁ te", "vatsa niṣkṛṣya tasya me", "sāraṁ prakāśaya kṣipraṁ", "kṣīrāmbhodher ivāmṛtam"]);
+    }
+
+    /// What is read of a book of a copy of the library: BIO_DB, and BIO_BOOK with its number.
+    #[test]
+    #[ignore]
+    fn book_real() {
+        let conn = crate::db::open(std::path::Path::new(&std::env::var("BIO_DB").unwrap())).unwrap();
+        let doc: i64 = std::env::var("BIO_BOOK").unwrap().parse().unwrap();
+        let title: String = conn.query_row("SELECT title FROM docs WHERE id = ?1", [doc], |r| r.get(0)).unwrap();
+        let mut q = conn.prepare("SELECT text FROM sections WHERE doc_id = ?1 ORDER BY ordinal").unwrap();
+        let all = q.query_map([doc], |r| r.get::<_, String>(0)).unwrap().map(|t| t.unwrap()).collect::<Vec<_>>().join("\n\n");
+        for v in read(&title, &all) {
+            let short = |s: &Option<String>, n: usize| s.as_deref().map_or("-".to_string(), |t| format!("[{}] {}", t.len(), t.chars().take(n).collect::<String>()));
+            println!("{}\t{}\t{}\t{}\t{}", v.reference, v.verse.replace('\n', " / "), short(&v.synonyms, 60), short(&v.translation, 240), v.comment.map_or("-".to_string(), |c| (c.1 - c.0).to_string()));
+        }
     }
 
     #[test]

@@ -13,6 +13,8 @@ Ver DESARROLLO.md §7 «Método por grupos». Nunca sobre la BD real sin copia p
 
 - **Fichas ordenadas** (27-12-2026), en `fichas/`: `plan-notas-y-lugares.mjs` y `plan-dos-notas.mjs` sacan los planes (`notas-y-lugares.json`, `dos-notas.json`) y `sobre-la-ficha.mjs` los pone; los 117 textos
   principales, en `fichas/textos/loteN.md` («@@ <ficha> <nombre>» empieza cada uno): `lote.mjs` los comprueba y parte, `textoprincipal.mjs` los pone, y `citas.mjs` busca cada frase entre comillas en la ficha y en los libros.
+- **Gurus y obras que no eran suyos** (27-12-2026): `fichas/gurus-y-obras.mjs <puerto>`, nueve fichas, el Árbol y la fecha de dos charlas; mira primero lo que había, y la segunda vez no hace nada.
+- **Grabaciones sin canción** (27-12-2026): `canciones/colocar.mjs <puerto> <plan.json> [--pon]` las pone en su canción o en un grupo, con las mismas funciones de la app; no toca lo que ya se puso a mano, y la segunda vez no cambia nada.
 - **Títulos de las charlas escritas** (27-12-2026), en `charlas/`: `titulos.txt` (número y título entero, a mano), `titulos-plan.mjs <biodata.db>` → `titulos.json`, y `titulos-pon.mjs <puerto>`. La segunda vez no cambia nada.
 
 - **Rellenar huecos** (25-12-2026): `node campos-vacios.mjs <plan.json> [puerto]`, plan `[{ id, name, set: { campo: texto } }]`. Solo

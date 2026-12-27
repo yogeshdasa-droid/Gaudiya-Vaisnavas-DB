@@ -12,7 +12,7 @@ import type { VerseKey } from "../verseRefs";
 import { inTheirs, usePreparing } from "./useVerses";
 import { useAudioData } from "../audioData";
 import { formatLecDate } from "./Anthology";
-import { coverHidden, NoPhoto } from "./Logo";
+import { NoPhoto } from "./Logo";
 import { namesOf, NO_TALKS, TalkRows, Talks, talksAbout } from "./Talks";
 import { VerseCard } from "./VerseCard";
 
@@ -144,8 +144,6 @@ export function Today({ t, lang, persons, places, docs, reload, onPerson, onPlac
           <span className="today-photo">
             {who.hasPhoto ? (
               <img src={fileUrl("photo", who.id)} alt="" />
-            ) : who.coverDoc && !coverHidden.has(who.id) ? (
-              <img src={fileUrl("cover", who.coverDoc)} alt="" />
             ) : (
               <NoPhoto name={who.name} />
             )}

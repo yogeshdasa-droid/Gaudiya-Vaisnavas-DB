@@ -1,0 +1,23 @@
+{
+  "singers": { "Gita": "Vanraj Bhatia" },
+  "songs": {
+    "Krishna das/Krishna dasa/Gurudeva doya koro ke.Mp3": ["Gurudeva, Kṛpā Karke"],
+    "Gour govinda bajams/Radhastami 1994 09 12 radhe jaya jaya kothaya.Mp3": ["Rādhe! Jaya Jaya Mādhava-dayite!", "Kothāy Go Premamayi?"],
+    "Gour govinda bajams/Doya koro more nitai haribolo bhai re nitai ki.Mp3": ["Dayā Kara More Nitā-i Dayā Kara More", "Nitai Ki Nāma Eneche Re"],
+    "Srila gurudeva/Part4/Nrisimha jaya jaya.Mp3": ["More Prayers to Nṛsiṁha"],
+    "Srila gurudeva/Other/Hari hari kabe mora iii.Mp3": ["Hari Hari! Kabe Mora Hôibe Sudina?"],
+    "Aranya maharaja/Gauranga bolite radha krsna.Mp3": ["‘Gaurāṅga’ Bôlite Ha’be"],
+    "Sudarshan prabhu/Hari hari kabe mora.Mp3": ["Hari Hari! Kabe Mora Habe Henô Dina"]
+  },
+  "groups": {
+    "*gita": ["Muni maharaja/Kartika 2004/Nibhrta nikunja grham.Mp3"],
+    "*maha": ["Tamal krsna/Tamal hk with prabhuji.Mp3", "Pramode puri maharaja/Japa.Mp3"],
+    "*kirtan": ["Jagait singh/Jay prabhupad.Mp3", "Srila gurudeva/Part1/Jaya prabhupada*", "Aindra prabhu/01 - Mystic bhajana aindra.Mp3", "Karnamrita/He natha narayana vasudeva.Mp3", "Gour govinda bajams/Anande bolo hari hari.Mp3", "Gour govinda bajams/Sri sri krsna astottara sata nama   haribolo.Mp3", "Vayasaki/Bhaja mana radhe govinda.Mp3", "Bhajans/Sri vinoda bihari baba varsana.Mp3"],
+    "*prayers": ["Radha krsna temple/Shri ishopanishad.Mp3", "Gour govinda bajams/Radhastami gadeigiri 1995 09 02 verses from padma .Mp3", "Gour govinda bajams/Jagatguru krsna save karena raksana mukunda mala.Mp3", "Karnamrita/Krsnaya vasudevaya devakinandanaya ca.Mp3", "Karnamrita/Aho mame vividhatin.Mp3", "Karnamrita/Munaichor munayor deva.Mp3", "Bhakti caru swami/Sri advaitastakam.Mp3", "Bhajans/Sri gadadharastakam/Sri gadadharastakam.Mp3", "Vayasaki/Om namo bhagavate.Mp3", "Others/Smaratu manu niravadhi radham.Mp3"],
+    "Hindi and Braj songs": ["Acyutananda swami/Krsna jinlka.Mp3", "Bhakti caru swami/Thumaka thumaka paga.Mp3", "Classic iskcon tapes/Jai madhav madan murari.Mp3", "Classic iskcon tapes/Krishna jin ka naam hai.Mp3", "Classic iskcon tapes/Sab se oonchi prem sagai.Mp3", "Damodara/Ali vrndavan ko jaungi.Mp3", "Damodara/Ja gujri nelayi.Mp3", "Damodara/Kahu ne mero syam dekho.Mp3", "Damodara/Mukut more.Mp3", "Damodara/Murli te bol hari.Mp3", "Jagait singh/Jab murli.Mp3", "Jagait singh/Man mandir mein.Mp3", "Jagait singh/Manko lagake dekho.Mp3", "Jagait singh/Nirbal ke pran.Mp3", "Janaki/Julam kara dare ri.Mp3", "Janaki/Kaun si ne mar diyo ri tona.Mp3", "Janaki/Mohan hamare madhuvan mein.Mp3", "Janaki/Radharaman meri kuti mein.Mp3", "Krishna das/Braja ras dhara/Hamaro dhana radha.Mp3", "Krishna das/Braja ras dhara/Krishnadas braja ras dhara 06 manro lage na sakhi.Mp3", "Krishna das/Braja ras dhara/Sakhi kah do sawaria se.Mp3", "Krishna das/Krishna dasa/Hamaro jay radhe jay radhe.Mp3", "Krishna das/Studio/Kanhaiya phirse.Mp3", "Sudarshan prabhu/Meera nachi re.Mp3", "Sudarshan prabhu/Radhe tere caranon ki.Mp3", "Vayasaki/Rajrani mira.Mp3", "Various/Hamare kanaiya.Mp3"],
+    "Bengali songs of other books": ["Gour govinda bajams/Are bhai nitai amar doyara avadhi 1.Mp3", "Gour govinda bajams/Are bhai nitai amar doyara avadhi 2.Mp3", "Gour govinda bajams/Are bhai nitai amar doyara avadhi 3.Mp3", "Gour govinda bajams/E mana ki lagi aile bhabe explanation.Mp3", "Gour govinda bajams/Nacare nacare mora rama damodara.Mp3", "Gour govinda bajams/Nacare nacare mora rama damodara 2.Mp3", "Gour govinda bajams/Vrtha dina yaya more sri bhajana rahasya.Mp3", "Gour govinda bajams/Yugala carana priti papa na koriho mana.Mp3", "Gour govinda bajams/Uchalila prema vanya verses from cc and cb.Mp3", "Vakreshvar/Dharma pathe thaki koro.Mp3"],
+    "The Bhagavad Gītā (opera)": ["Gita/*"],
+    "Several songs in one": ["Sanskrit and kartika/Kartik songs.Mp3", "Bhajans/Kartik songs2.Mp3", "Tamal krsna/Astakams session.Mp3", "Pramode puri maharaja/Bhajans.Mp3"],
+    "Spoken, not sung": ["Srila gurudeva/Gopi gita/Pastimes surrounding gopi-gita.Mp3", "Srila gurudeva/Gopi gita/The glory of srimati radhika, hidden in sb.Mp3", "Others/Bsst appearance.Mp3", "Srila gurudeva/Blessings.Mp3"]
+  }
+}

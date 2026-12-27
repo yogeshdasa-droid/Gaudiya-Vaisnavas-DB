@@ -772,8 +772,6 @@ pub struct PersonListItem {
     pub name: String,
     pub aka: String,
     pub docs: i64,
-    /// a document with a cover image
-    pub cover_doc: Option<i64>,
     /// a picture chosen for the record (served at /photo/<id>)
     pub has_photo: bool,
     /// place in the Guru Paramparā: None = not in it ("Other Vaiṣṇavas")
@@ -819,8 +817,6 @@ pub fn list_persons(conn: &Connection) -> rusqlite::Result<Vec<PersonListItem>> 
     let mut st = conn.prepare(
         "SELECT p.id, p.name, p.aka,
                 (SELECT COUNT(*) FROM docs d WHERE d.person_id = p.id AND d.deleted IS NULL),
-                (SELECT f.doc_id FROM files f JOIN docs d ON d.id = f.doc_id
-                 WHERE d.person_id = p.id AND d.deleted IS NULL AND f.role = 'cover' ORDER BY d.title LIMIT 1),
                 EXISTS(SELECT 1 FROM person_photos ph WHERE ph.person_id = p.id),
                 t.person_id IS NOT NULL, t.parent_id, t.pos,
                 COALESCE((SELECT group_concat(tag, ', ') FROM person_tags g WHERE g.person_id = p.id), ''),
@@ -829,14 +825,14 @@ pub fn list_persons(conn: &Connection) -> rusqlite::Result<Vec<PersonListItem>> 
          ORDER BY p.name COLLATE NOCASE",
     )?;
     let rows = st.query_map([], |r| {
-        let tree = if r.get::<_, bool>(6)? {
+        let tree = if r.get::<_, bool>(5)? {
             Some(TreeNode {
-                parent: r.get(7)?,
-                pos: r.get(8)?,
-                kind: r.get(10)?,
-                group: r.get(11)?,
-                note: r.get(12)?,
-                disputed: r.get(13)?,
+                parent: r.get(6)?,
+                pos: r.get(7)?,
+                kind: r.get(9)?,
+                group: r.get(10)?,
+                note: r.get(11)?,
+                disputed: r.get(12)?,
             })
         } else {
             None
@@ -846,10 +842,9 @@ pub fn list_persons(conn: &Connection) -> rusqlite::Result<Vec<PersonListItem>> 
             name: r.get(1)?,
             aka: r.get(2)?,
             docs: r.get(3)?,
-            cover_doc: r.get(4)?,
-            has_photo: r.get(5)?,
+            has_photo: r.get(4)?,
             tree,
-            tags: r.get(9)?,
+            tags: r.get(8)?,
             links: links.get(&r.get::<_, i64>(0)?).cloned().unwrap_or_default(),
         })
     })?;

@@ -4,7 +4,7 @@
 // double click: its ficha; «+»: the gurus or disciples of that person, there and then. It always fits in the width of
 // the window, in rows (lineageGraph.ts, rowLayout.ts; 24-12-2026).
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { GitFork, Network, UserRound } from "lucide-react";
+import { GitFork, Network, Pencil, UserRound } from "lucide-react";
 import { isSpouse, PersonListItem } from "../api";
 import { BoxName, BoxPhoto, BoxPlus, boxMeasure } from "./boxes";
 import { lineWords, LIST_PHOTO, PHOTO } from "./boxText";
@@ -49,6 +49,7 @@ export function Lineage({
   focus,
   onPlace,
   onTreePp,
+  onLines,
 }: {
   /** Linaje, the Tree and Vaṁśa, in place of the name of the screen */
   tabs: ReactNode;
@@ -58,6 +59,8 @@ export function Lineage({
   onPerson: (id: number) => void;
   /** «Resaltar en el árbol»: the Paramparā Tree with that paramparā lit */
   onTreePp: (id: string) => void;
+  /** what is said on the line that comes to `id` from `guru`, to change it */
+  onLines: (id: number, guru: number) => void;
   /** «Ver linaje» from a ficha, or a step back: that person or paramparā; n: a new request */
   focus?: LineagePlace & { n: number };
   /** someone else is being looked at: the back arrow returns to the one before */
@@ -316,12 +319,20 @@ export function Lineage({
                       <title>{`${byId.get(l.rel.from)?.name}${l.also === undefined ? "" : ` ═ ${byId.get(l.also)?.name}`} → ${byId.get(l.rel.to)?.name} · ${l.rel.list ? t.lineagePpListLine : kindName(l.rel.kind)}${l.rel.disputed ? ` · ${t.treeDisputed}` : ""}${l.rel.note ? `\n${l.rel.note}` : ""}`}</title>
                     </path>
                   ))}
+                  {/* a line is thin to be clicked: a wide one over it, that is not seen (not those of the lists, which are of several) */}
+                  {graph.lines
+                    .filter((l) => !l.rel.list && l.to === `P${l.rel.to}`)
+                    .map((l) => (
+                      <path key={`h${l.key}`} className="lin-hit" d={l.d} onClick={() => onLines(l.rel.to, l.rel.from)}>
+                        <title>{`${byId.get(l.rel.from)?.name} → ${byId.get(l.rel.to)?.name} · ${kindName(l.rel.kind)}${l.rel.disputed ? ` · ${t.treeDisputed}` : ""}${l.rel.note ? `\n${l.rel.note}` : ""}\n${t.lines.click}`}</title>
+                      </path>
+                    ))}
                   {/* the notes and doubts: their number (and, if wished, a short word) on the line */}
                   {graph.lines
                     .filter((l) => l.n)
                     .map((l) => (
-                      <g key={`n${l.key}`} className={`lin-note${hot === l.n ? " hot" : ""}`} onMouseEnter={() => setHot(l.n!)} onMouseLeave={() => setHot(null)}>
-                        <title>{(l.rel.disputed ? `${t.treeDisputed}. ` : "") + (l.rel.note || "")}</title>
+                      <g key={`n${l.key}`} className={`lin-note${hot === l.n ? " hot" : ""}`} onMouseEnter={() => setHot(l.n!)} onMouseLeave={() => setHot(null)} onClick={() => onLines(l.rel.to, l.rel.from)}>
+                        <title>{(l.rel.disputed ? `${t.treeDisputed}. ` : "") + (l.rel.note || "") + `\n${t.lines.click}`}</title>
                         <circle cx={l.mx} cy={l.my} r={8} className={l.rel.disputed ? "disputed" : ""} />
                         <text x={l.mx} y={l.my + 3.5} textAnchor="middle">
                           {l.n}
@@ -453,6 +464,9 @@ export function Lineage({
                       </div>
                       {rel.note && <div className="small">{rel.note}</div>}
                     </div>
+                    <button className="icon-btn" title={t.lines.click} onClick={() => onLines(rel.to, rel.from)}>
+                      <Pencil size={13} />
+                    </button>
                   </div>
                 ))}
               </aside>

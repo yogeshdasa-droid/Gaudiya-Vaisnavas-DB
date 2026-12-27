@@ -188,12 +188,34 @@ const LAHARIS = [
   ["Śānta-rasa", "Prīta-rasa", "Preyo-rasa", "Vatsala-rasa", "Madhura-rasa"],
   ["Hāsya-rasa", "Adbhuta-rasa", "Vīra-rasa", "Karuṇa-rasa", "Raudra-rasa", "Bhayānaka-rasa", "Bībhatsa-rasa", "Maitrī-vaira-sthiti", "Rasābhāsa"],
 ];
+/** the chapters of two works that are whole in the index, as their author called them */
+const CHAPTER_NAMES: Record<string, Record<string, string>> = {
+  "Bṛhad-bhāgavatāmṛta": {
+    "1.1": "Bhauma",
+    "1.2": "Divya",
+    "1.3": "Prapañcātīta",
+    "1.4": "Bhakta",
+    "1.5": "Priya",
+    "1.6": "Priyatama",
+    "1.7": "Pūrṇa",
+    "2.1": "Vairāgya",
+    "2.2": "Jñāna",
+    "2.3": "Bhajana",
+    "2.4": "Vaikuṇṭha",
+    "2.5": "Prema",
+    "2.6": "Abhīṣṭa-lābha",
+    "2.7": "Jagad-ānanda",
+  },
+  "Vidagdha-mādhava": { "1": "Veṇu-nāda-vilāsa", "2": "Manmatha-lekha", "3": "Rādhā-saṅga", "4": "Veṇu-haraṇa", "5": "Rādhā-prasādana", "6": "Śarad-vihāra", "7": "Gaurī-tīrtha-vihāra" },
+};
 /** the chapter of a reference: «Capítulo 8»; in the Bhakti-rasāmṛta-sindhu its part and its wave, «1.2» → «Pūrva-vibhāga · Sādhana-bhakti» */
 export function chapterName(work: string, n: string, chapter: (n: number) => string): string {
   if (work === "BRS") {
     const [part, wave] = n.split(".").map(Number);
     if (VIBHAGAS[part - 1]) return [`${VIBHAGAS[part - 1]}-vibhāga`, LAHARIS[part - 1][wave - 1]].filter(Boolean).join(" · ");
   }
+  const named = CHAPTER_NAMES[work]?.[n];
+  if (named) return isPlay(work) ? `${chapter(Number(n))} · ${named}` : named;
   // (the great part and the short one)
   if (work === "Rādhā-kṛṣṇa-gaṇoddeśa-dīpikā" && /^[12]$/.test(n)) return n === "1" ? "Bṛhad-bhāga" : "Laghu-bhāga";
   return Number(n) ? chapter(Number(n)) : n;
@@ -205,7 +227,7 @@ export function chapterOf(reference: string): { work: string; chapter?: string }
   const m = /^(.*?)\s*(\d[\d.]*)?(?:-\d+)?$/.exec(reference);
   const work = m?.[1] ?? "";
   const nums = m?.[2]?.split(".") ?? [];
-  return { work, chapter: nums.length < 2 ? undefined : work === "BRS" && nums.length > 2 ? nums.slice(0, 2).join(".") : nums[0] };
+  return { work, chapter: nums.length < 2 ? undefined : (work === "BRS" || work === "Bṛhad-bhāgavatāmṛta") && nums.length > 2 ? nums.slice(0, 2).join(".") : nums[0] };
 }
 /** the numbers of a reference, as they are on the arrows of the page of a verse: «SB 5.13.2-3» → «5.13.2-3» */
 export const refNumbers = (reference: string): string => /\d[\d.]*(?:-\d+)?$/.exec(reference)?.[0] ?? "";

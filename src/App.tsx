@@ -14,6 +14,7 @@ import {
   GitFork,
   FolderOpen,
   GitMerge,
+  MessageSquareText,
   Highlighter,
   History,
   UserCheck,
@@ -86,7 +87,7 @@ import { prefNow, setPref, setPrefsError } from "./prefs";
 import { stored, usePersisted } from "./persisted";
 import { showsResults, useSidePanel } from "./sidePanel";
 import { enterGoes } from "./enter";
-import { EditDialog, GuruDialog, LinkNameDialog, MoveTextDialog, NameSpot, RelateDialog, ImportDialog, MergeDialog, PersonDialog, PlaceDialog, TrashDialog, VersionsDialog } from "./components/Dialogs";
+import { EditDialog, GuruDialog, LinkNameDialog, MoveTextDialog, NameSpot, LinesDialog, RelateDialog, ImportDialog, MergeDialog, PersonDialog, PlaceDialog, TrashDialog, VersionsDialog } from "./components/Dialogs";
 import { PlaceView } from "./components/PlaceView";
 import { Home, RecentDoc } from "./components/Home";
 import { EMPTY_FILTERS, Filters, hasFilter, Results } from "./components/Results";
@@ -161,6 +162,7 @@ type Dialog =
   | { kind: "duplicates" }
   | { kind: "guru"; person: Person }
   | { kind: "relate"; id: number; place: NonNullable<TreePlace>; as?: TreeKind }
+  | { kind: "lines"; id: number; guru?: number }
   | { kind: "moveText"; docId: number; fragment: string; from: string }
   | { kind: "linkName"; spot: NameSpot; create: boolean }
   | null;
@@ -1163,6 +1165,8 @@ export default function App() {
           { label: t.searchInPerson, icon: TextSearch, onClick: withPerson(id, searchInPerson) },
           { label: t.findMentions, icon: Search, onClick: withPerson(id, findMentions) },
           { label: t.guruTitle + "…", icon: ListTree, onClick: withPerson(id, (person) => setDialog({ kind: "guru", person })) },
+          // what is said on its lines, and its group (27-12-2026)
+          ...(p && (p.tree || p.links.length || p.family.length) ? [{ label: t.lines.title, icon: MessageSquareText, onClick: () => setDialog({ kind: "lines", id }) }] : []),
           { label: t.mergePersons, icon: GitMerge, onClick: withPerson(id, (person) => setDialog({ kind: "merge", person, suggested: [] })) },
           { label: t.versions, icon: History, onClick: () => p && setDialog({ kind: "versions", what: "person", target: p.id, label: p.name }) },
           { label: t.importFiles, icon: Upload, onClick: () => p && pickImport({ id: p.id, name: p.name }) },
@@ -1720,7 +1724,7 @@ export default function App() {
             />
           )}
           {main.kind === "lineage" && (
-            <Lineage tabs={lineTabs("lineage")} t={t} lang={lang} persons={persons} onPerson={openPerson} focus={main.focus} onPlace={(at) => setMain({ kind: "lineage", focus: { ...at, n: Date.now() } })} onTreePp={(id) => setMain({ kind: "tree", pp: { id, n: Date.now() } })} />
+            <Lineage tabs={lineTabs("lineage")} t={t} lang={lang} persons={persons} onPerson={openPerson} focus={main.focus} onPlace={(at) => setMain({ kind: "lineage", focus: { ...at, n: Date.now() } })} onTreePp={(id) => setMain({ kind: "tree", pp: { id, n: Date.now() } })} onLines={(id, guru) => setDialog({ kind: "lines", id, guru })} />
           )}
           {main.kind === "panorama" && (
             <Panorama t={t} lang={lang} reload={dataTick} persons={persons} onPerson={openPerson} places={places} onPlace={openPlace} map={main.map} focus={main.place} journey={main.journey} status={status} onPlacesChanged={() => api.listPlaces().then(setPlaces).catch(fail)} onToast={showToast} />
@@ -1882,6 +1886,21 @@ export default function App() {
           id={dialog.id}
           place={dialog.place}
           as={dialog.as}
+          persons={persons}
+          onClose={() => setDialog(null)}
+          onDone={(msg) => {
+            setDialog(null);
+            showToast(msg);
+            reloadPerson();
+            refreshAll();
+          }}
+        />
+      )}
+      {dialog?.kind === "lines" && (
+        <LinesDialog
+          t={t}
+          id={dialog.id}
+          guru={dialog.guru}
           persons={persons}
           onClose={() => setDialog(null)}
           onDone={(msg) => {

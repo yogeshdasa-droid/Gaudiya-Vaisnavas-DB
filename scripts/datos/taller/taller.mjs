@@ -34,7 +34,14 @@ try {
 fs.writeFileSync(H(".vivo"), String(process.pid));
 setInterval(() => fs.utimesSync(H(".vivo"), new Date(), new Date()), 30000).unref();
 // Whisper, 25-12-2026: «prioridad media», and «voy a usar el pc, ponlo en baja»: the lowest one while somebody is at the computer
-const { PRIORITY_LOW: LOW, PRIORITY_BELOW_NORMAL: MEDIUM } = os.constants.priority;
+const { PRIORITY_LOW: LOW, PRIORITY_BELOW_NORMAL: MEDIUM, PRIORITY_HIGH: HIGH } = os.constants.priority;
+// and the file RITMO (27-12-2026: «ponlo en alta, que salgo», «en baja, que voy a jugar»): «alta», the highest one with nobody there; «baja»,
+// always the lowest, and two readers: the pad of a game does not count for Windows as somebody at the computer; «media», always the middle one
+// (the third reader, only with nobody there). Without it, by itself
+const pace = (still) => {
+  let r = ""; try { r = fs.readFileSync(H("RITMO"), "utf8").trim().toLowerCase(); } catch { /* by itself */ }
+  return r === "baja" ? LOW : r === "media" ? MEDIUM : r === "alta" ? (still > 120 ? HIGH : LOW) : still > 300 ? MEDIUM : LOW;
+};
 let level = LOW, readers = [];
 const gear = (p) => { level = p; for (const pid of [process.pid, ...readers]) try { os.setPriority(pid, p); } catch { /* it has just ended */ } }; // (those that they start have it too)
 gear(LOW);
@@ -47,9 +54,10 @@ if (process.argv.includes("--arranque")) for (let i = 0; i < 18; i++) await slee
 const eye = spawn("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", `Add-Type -Namespace W -Name S -MemberDefinition '[DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s); [StructLayout(LayoutKind.Sequential)] public struct L { public uint n; public uint t; } [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref L l); [StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; } [StructLayout(LayoutKind.Sequential)] public struct M { public int n; public R m; public R w; public int f; } [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int f); [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr h, ref M m); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); public static int Front() { IntPtr h = GetForegroundWindow(); if (h == IntPtr.Zero) return 0; var c = new System.Text.StringBuilder(99); GetClassName(h, c, 99); if (c.ToString() == "Progman" || c.ToString() == "WorkerW") return 0; R r; GetWindowRect(h, out r); var m = new M(); m.n = Marshal.SizeOf(m); GetMonitorInfo(MonitorFromWindow(h, 2), ref m); return r.l <= m.m.l && r.t <= m.m.t && r.r >= m.m.r && r.b >= m.m.b ? 1 : 0; }'; $l = New-Object W.S+L; $l.n = 8; while ($true) { $s = 0; [void][W.S]::SHQueryUserNotificationState([ref]$s); [void][W.S]::GetLastInputInfo([ref]$l); [Console]::Out.WriteLine("$s/" + [int](([uint32][Environment]::TickCount - $l.t) / 1000) + "/" + [W.S]::Front()); [Console]::Out.Flush(); Start-Sleep 15 }`], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
 let playing = false;
 eye.stdout.on("data", (b) => {
-  const [s, still, front] = String(b).trim().split(/\s+/).at(-1).split("/").map(Number), now = (s === 3 || ((s === 2 || s === 4) && front === 1)) && still < 7200;
-  if (level !== (still > 300 ? MEDIUM : LOW)) gear(still > 300 ? MEDIUM : LOW);
-  if (still > 300) fs.writeFileSync(H(".solo"), ""); else fs.rmSync(H(".solo"), { force: true });
+  const [s, still, front] = String(b).trim().split(/\s+/).at(-1).split("/").map(Number), want = pace(still);
+  const now = (s === 3 || ((s === 2 || s === 4) && front === 1)) && (still < 7200 || want === LOW); // (in «baja», a long game with the pad)
+  if (level !== want) gear(want);
+  if (want === HIGH || (want === MEDIUM && still > 300)) fs.writeFileSync(H(".solo"), ""); else fs.rmSync(H(".solo"), { force: true });
   if (now !== playing) { playing = now; if (now) fs.writeFileSync(H(".pausa"), ""); else fs.rmSync(H(".pausa"), { force: true }); log(now ? "en pausa: hay algo a pantalla completa" : "sigo"); }
 });
 const end = (code = 0) => { eye.kill(); for (const f of [".pausa", ".solo"]) fs.rmSync(H(f), { force: true }); fs.rmSync(H(".vivo"), { force: true }); process.exit(code); };

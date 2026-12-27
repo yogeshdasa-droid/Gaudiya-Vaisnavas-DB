@@ -1,0 +1,5 @@
+// How many books the workshop still has to read, and which ones (it only reads): node quedan.mjs   (27-12-2026)
+import fs from "node:fs"; import path from "node:path"; import { HOME } from "./cambia.mjs"; import { books } from "./libro.mjs";
+const rd = (f) => JSON.parse(fs.readFileSync(path.join(HOME, f), "utf8")), state = rd("estado.json"), all = books();
+const list = Object.entries(rd("lista.json")).filter(([id, kind]) => kind === "foto" && all.get(+id)?.pdf && !state[id]?.done).map(([id]) => ({ id: +id, title: all.get(+id).title, mb: fs.statSync(all.get(+id).pdf).size / 1e6, read: fs.existsSync(path.join(HOME, "paginas", id)) ? fs.readdirSync(path.join(HOME, "paginas", id)).filter((f) => /^\d+\.json$/.test(f)).length : 0, pages: state[id]?.pages }));
+console.log(`quedan ${list.length} libros; leídos ${Object.values(state).filter((b) => b.done).length}`); for (const b of list.sort((a, c) => a.mb - c.mb)) console.log(`#${b.id} ${b.title.slice(0, 70)} · ${b.mb.toFixed(1)} MB${b.read ? ` · leídas ${b.read}${b.pages ? ` de ${b.pages}` : ""}` : ""}`);

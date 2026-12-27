@@ -14,7 +14,7 @@ export const isOurs = (group: string): group is Group => (GROUPS as readonly str
 const NAMES = new Set("bala balarama bhaja bhajan bol bolo caitanya chaitanya deva gaur gaura gauranga giridhari gopal gopala govinda gour gouranga hari haribol hare jai jay jaya kesava krishna krsna krisna madhava nama narayana nitai nitay nityananda radha radhe rama raman ramana ram shri shyam shyama sita sri syam syama vasudeva yugala".split(" "));
 /** how the songs of the Gīta-govinda begin, or their refrain, when the file does not say the book (the first two are in the song
  *  books: «Pralaya-payodhi-jale», «Śrita-kamalā») */
-const GITA = /^(lalitalabang|candancarcit|sancaradadar|raseharimiha|nibritnikunj|mamijamcalit|nindaticandan|stanbinihit|bahatimalaj|ratisukasar|kati?tasamaj|smarasamar|samuditmadan|aniltaral|rajanijanit|jahimadab|harirabisar|badasijadi|prijecarusil|biracitcatu|manjutarkunj|kurujadunandan)/;
+const GITA = /^(lalitalabang|candancarcit|sancaradadar|raseharimiha|nibri?tnikunj|mamijamcalit|nindaticandan|stanbinihit|bahatimalaj|ratisukasar|kati?tasamaj|smarasamar|samuditmadan|aniltaral|rajanijanit|jahimadab|harirabisar|badasijadi|prijecarusil|biracitcatu|manjutarkunj|kurujadunandan)/;
 
 /** The group of a recording by its name; null: its name does not say it. */
 export function groupOf(rel: string): Group | null {

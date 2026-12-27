@@ -10,7 +10,7 @@ import { isStale } from "../edit";
 import type { ReaderStyle } from "./Reader";
 import { SectionView } from "./reader/SectionView";
 import { boldPerson, type NameIndex } from "../personLinks";
-import { coverHidden, NoPhoto } from "./Logo";
+import { NoPhoto } from "./Logo";
 import { vamsaKeysOf } from "./Vamsa";
 import type { Term } from "../fold";
 import { foldName } from "./Sidebar";
@@ -405,7 +405,6 @@ export function PersonView(p: Props) {
         const buf = new Uint8Array(await file.arrayBuffer());
         const ext = (file.type.split("/")[1] ?? "png").replace("jpeg", "jpg");
         await api.setPersonPhotoBytes(r.id, Array.from(buf), ext);
-        coverHidden.remove(r.id);
         r.onPhotoChanged();
         r.onToast(r.msg);
       } catch (err) {
@@ -691,12 +690,6 @@ export function PersonView(p: Props) {
   });
   if (!person || person.id !== p.id) return <div className="reader" />;
 
-  // (a text's cover stands in for the photo, unless it was taken away: a printed page is not a picture of him)
-  const cover = coverHidden.has(person.id) ? undefined : person.docs.find((d) => d.hasCover);
-  const hideCover = () => {
-    coverHidden.add(person.id);
-    p.onPhotoChanged();
-  };
   const searchPhoto = () => {
     const q = person.name.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
     p.onOpenWeb(`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}`, t.searchPhotoTitle(q));
@@ -1070,13 +1063,11 @@ export function PersonView(p: Props) {
                 </div>
               )}
                 {/* with no picture, only a small portrait: the details at once (24-12-2026) */}
-                <div className={person.hasPhoto || cover ? "" : "portrait-line"}>
+                <div className={person.hasPhoto ? "" : "portrait-line"}>
                 <div className="person-cover-wrap">
                   <button className="person-cover" title={t.choosePhoto} onClick={choosePhoto}>
                     {person.hasPhoto ? (
                       <img src={`${fileUrl("photo", person.id)}?v=${encodeURIComponent(person.modified)}`} alt="" />
-                    ) : cover ? (
-                      <img src={fileUrl("cover", cover.id)} alt="" />
                     ) : (
                       <NoPhoto name={person.name} />
                     )}
@@ -1085,16 +1076,10 @@ export function PersonView(p: Props) {
                       {person.hasPhoto ? t.changePhoto : t.choosePhoto}
                     </span>
                   </button>
-                  {person.hasPhoto ? (
+                  {person.hasPhoto && (
                     <button className="icon-btn cover-remove" title={t.removePhoto} onClick={removePhoto}>
                       <X size={14} />
                     </button>
-                  ) : (
-                    cover && (
-                      <button className="icon-btn cover-remove" title={t.hideCover} onClick={hideCover}>
-                        <X size={14} />
-                      </button>
-                    )
                   )}
                 </div>
                 {!person.hasPhoto && (

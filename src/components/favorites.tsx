@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { fileUrl, isFavorite, PersonListItem } from "../api";
 import { usePref } from "../prefs";
-import { coverHidden, NoPhoto } from "./Logo";
+import { NoPhoto } from "./Logo";
 
 const NO_ORDER: number[] = [];
 
@@ -42,8 +42,6 @@ export function FavFace({ p }: { p: PersonListItem }) {
       <span className="fav-photo">
         {p.hasPhoto ? (
           <img src={fileUrl("photo", p.id)} alt="" loading="lazy" />
-        ) : p.coverDoc && !coverHidden.has(p.id) ? (
-          <img src={fileUrl("cover", p.coverDoc)} alt="" loading="lazy" />
         ) : (
           <NoPhoto name={p.name} />
         )}
