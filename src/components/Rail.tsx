@@ -4,7 +4,7 @@ import { T } from "../i18n";
 import type { SideTab } from "./Sidebar";
 import { APP_NAME, LogoMark } from "./Logo";
 
-export type RailView = "home" | "calendar" | "timeline" | "lineage" | "panorama" | "anthology" | "audios" | "verses";
+export type RailView = "home" | "calendar" | "timeline" | "lineage" | "panorama" | "lectures" | "anthology" | "audios" | "verses";
 
 interface Props {
   t: T;
@@ -76,7 +76,7 @@ export function railEntries(t: T): Record<string, Entry> {
     calendar: { icon: CalendarDays, label: t.calendarShort, view: "calendar" },
     timeline: { icon: Clock3, label: t.timeline, view: "timeline" },
     panorama: { icon: BarChart3, label: t.panorama, view: "panorama" },
-    lectures: { icon: Mic, label: t.lecturesGurudeva, side: "lectures" },
+    lectures: { icon: Mic, label: t.lecturesGurudeva, view: "lectures" },
     anthology: { icon: BookCopy, label: t.anthology, view: "anthology" },
     audios: { icon: Headphones, label: t.audiosVideos, view: "audios", also: ["videos", "songs"] },
     library: { icon: Archive, label: t.library, side: "library" },

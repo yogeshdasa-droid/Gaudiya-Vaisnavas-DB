@@ -75,6 +75,7 @@ import {
   Underline,
   TreePlace,
   TreeKind,
+  MAIN_TEXT,
 } from "./api";
 import { dicts, Lang } from "./i18n";
 import { buildNameIndex } from "./personLinks";
@@ -90,7 +91,7 @@ import { PlaceView } from "./components/PlaceView";
 import { Home, RecentDoc } from "./components/Home";
 import { EMPTY_FILTERS, Filters, hasFilter, Results } from "./components/Results";
 import { Reader, ReaderStyle, ReaderTarget, tidyStyle } from "./components/Reader";
-import type { Colour, Piece } from "./components/reader/SelectBar";
+import type { Colour, Mark, PlacedLine } from "./components/reader/SelectBar";
 import type { TitleFont } from "./components/Settings";
 import { lotusMiniUrl, templeMandalaUrl } from "./components/TempleMandala";
 import { PersonView } from "./components/PersonView";
@@ -106,6 +107,8 @@ import { AudioBar, PersonLibrary } from "./components/PersonLibrary";
 import { WebPage } from "./components/WebPage";
 import { Rail, railLayout, RailLayout } from "./components/Rail";
 import { HariKatha, KathaTab, KathaTabs } from "./components/HariKatha";
+import { LectureList, LecturesAt, LecturesHome } from "./components/Lectures";
+import { around as neighbours, lecturesOf, looseTexts, READ_PREF, ReadOnes } from "./lectures";
 import { ScreenTabs } from "./components/ScreenTabs";
 import { Verses } from "./components/Verses";
 import { findRef, prepareVerses, useVerses } from "./components/useVerses";
@@ -142,9 +145,9 @@ try {
 const sameVamsa = (a?: VamsaPlace, b?: VamsaPlace) => !a || !b || vamsaChart(a) === vamsaChart(b);
 /** «Versos», on the same chapter (another verse of it is not a step) */
 /** the tab where the results begin, by the screen where the words are typed */
-const firstTab = (page: Main["kind"]): ResultTab => (page === "verses" ? "verses" : page === "katha" || page === "anthology" || page === "audios" || page === "videos" ? "talks" : "all");
+const firstTab = (page: Main["kind"]): ResultTab => (page === "verses" ? "verses" : page === "katha" || page === "lectures" || page === "anthology" || page === "audios" || page === "videos" ? "talks" : "all");
 const sameLineage = (a?: LineagePlace, b?: LineagePlace) => !a || !b || (a.pp ?? a.id) === (b.pp ?? b.id);
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "katha" } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
@@ -193,7 +196,8 @@ export default function App() {
   const [sideTab, setSideTab] = usePersisted<SideTab>("sideTab", "persons");
   // «Books» is no longer a panel of its own (17-11-2026): the books are in the Library
   useEffect(() => {
-    if (sideTab === "books") setSideTab("library");
+    // nor the written lectures (27-12-2026): they have their page (Lectures.tsx)
+    if (sideTab === "books" || (sideTab as string) === "lectures") setSideTab("library");
   }, [sideTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sideW, setSideW] = usePersisted("sideW", 280);
   const [resW, setResW] = usePersisted("resW", 430);
@@ -202,7 +206,7 @@ export default function App() {
   const [sidePinned, setSidePinned] = usePersisted("sidePinned", false);
   const t = dicts[lang];
   // the collections' names on screen in this language (CollectionChip, the search's chips)
-  setCollectionLabels({ "Lectures Gurudeva": t.lecturesGurudeva, Anthology: t.anthology });
+  setCollectionLabels({ "Lectures Gurudeva": t.lecturesGurudeva, Anthology: t.anthology, [MAIN_TEXT]: t.mainText, "Mis textos": t.myTexts, Libros: t.books, Versos: t.verses, Fichas: t.railRecords });
 
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
@@ -283,10 +287,18 @@ export default function App() {
     });
   const [update, setUpdate] = useState<Update | null>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
-  // a tab of Hari-kathā: the written lectures are a panel on the left, the rest pages
-  const openKatha = (k: KathaTab) => {
-    if (k !== "lectures") return setMain({ kind: k });
-    openSide("lectures");
+  const openKatha = (kind: KathaTab) => setMain({ kind });
+  // the written lectures one after another, and their list beside the one that is read (Lectures.tsx)
+  const lectures = useMemo(() => lecturesOf(docs), [docs]);
+  const looseLectures = useMemo(() => looseTexts(docs), [docs]);
+  const lectureIds = useRef(new Set<number>());
+  lectureIds.current = useMemo(() => new Set([...lectures, ...looseLectures].map((l) => l.id)), [lectures, looseLectures]);
+  const [lecList, setLecList] = usePersisted("lecList", true);
+  const [lecW, setLecW] = usePersisted("lecW", 330);
+  const [lecAt, setLecAt] = useState<LecturesAt>();
+  const lectureRead = (id: number) => {
+    const read = prefNow<ReadOnes>(READ_PREF, {});
+    if (!read[id]) setPref(READ_PREF, { ...read, [id]: Date.now() });
   };
   const revealIn = (kind: Reveal["kind"], id: number) => {
     sideByHand();
@@ -367,14 +379,23 @@ export default function App() {
       : m.kind === "place"
         ? !places.length || places.some((p) => p.id === m.id)
         : m.kind !== "doc" || !docs.length || docs.some((d) => d.id === m.target.docId);
-  const travel = useCallback((dir: "back" | "fwd") => {
+  // `over`: the places passed over (they are still there to go forward to)
+  const travel = useCallback((dir: "back" | "fwd", over?: (m: Main) => boolean) => {
     const from = dir === "back" ? backStack : fwdStack;
     const to = dir === "back" ? fwdStack : backStack;
-    while (from.current.length && !stillThere.current(from.current[from.current.length - 1])) from.current = from.current.slice(0, -1);
+    const passed: Main[] = [];
+    for (let last; (last = from.current[from.current.length - 1]); from.current = from.current.slice(0, -1)) {
+      if (!stillThere.current(last)) continue;
+      if (!over?.(last)) break;
+      passed.push(last);
+    }
     const m = from.current[from.current.length - 1];
-    if (!m) return setNavTick((n) => n + 1);
+    if (!m) {
+      from.current = passed.reverse();
+      return setNavTick((n) => n + 1);
+    }
     from.current = from.current.slice(0, -1);
-    to.current = [...to.current, withPosition(prevMain.current)];
+    to.current = [...to.current, withPosition(prevMain.current), ...passed];
     travelling.current = true;
     setMain(m.kind === "doc" ? { ...m, target: { ...m.target, nonce: Date.now() } } : m);
     setNavTick((n) => n + 1);
@@ -443,7 +464,7 @@ export default function App() {
   useEffect(() => {
     const r = document.documentElement;
     if (lotusPortrait) {
-      r.style.setProperty("--temple-frame", templeMandalaUrl(1));
+      r.style.setProperty("--temple-frame", templeMandalaUrl(1, true));
       r.style.setProperty("--lotus-mini", lotusMiniUrl());
       r.dataset.portrait = "lotus";
     } else delete r.dataset.portrait;
@@ -683,6 +704,12 @@ export default function App() {
     },
     [foldSide],
   );
+  /** «Back» in a lecture: to where the first one was opened from, however many were read since; if from nowhere, to their page */
+  const leaveLectures = () => {
+    const isLecture = (m: Main) => m.kind === "doc" && lectureIds.current.has(m.target.docId);
+    if (backStack.current.some((m) => !isLecture(m) && stillThere.current(m))) travel("back", isLecture);
+    else setMain({ kind: "lectures" });
+  };
   /** a list of the panel on the left, opened by hand */
   const openSide = useCallback(
     (tab: SideTab) => {
@@ -813,16 +840,31 @@ export default function App() {
     }
   };
   /** underlines what is selected in the reader (one line for each part of the text it is in); the number of the first */
-  const underline = async (docId: number, pieces: Piece[], colour: Colour): Promise<number | null> => {
+  const underline = async (docId: number, marks: Mark[], colour: Colour): Promise<number | null> => {
     try {
       let first: number | null = null;
-      for (const x of pieces) first ??= await api.addBookmark(docId, x.ordinal, "", { quote: x.quote, nth: x.nth, colour });
+      for (const m of marks) {
+        if (m.id !== null) await api.updateBookmark(m.id, m.note, colour);
+        const id = m.id ?? (await api.addBookmark(docId, m.ordinal, m.note, { quote: m.quote, nth: m.nth, colour }));
+        for (const g of m.gone) await api.deleteBookmark(g);
+        first ??= id;
+      }
       await readBookmarks();
       return first;
     } catch (e) {
       fail(e);
       return null;
     }
+  };
+  /** takes away what is underlined (it can be undone: with their notes) */
+  const unline = async (docId: number, lines: PlacedLine[]) => {
+    for (const l of lines) await api.deleteBookmark(l.id);
+    await readBookmarks();
+    const back = async () => {
+      for (const l of lines) await api.addBookmark(docId, l.ordinal, l.note, { quote: l.quote, nth: l.nth, colour: l.colour });
+      await readBookmarks();
+    };
+    showToast(t.rd.unlined, () => void back().catch(fail));
   };
 
   const pickImport = async (person?: { id: number; name: string }) => {
@@ -1278,6 +1320,12 @@ export default function App() {
   } as React.CSSProperties;
 
   if (fatal) return <Rescue t={t} lang={lang} problem={fatal} />;
+  // the written lectures: their list beside the text if there is room for both
+  const inLectures = main.kind === "lectures" || (main.kind === "doc" && lectureIds.current.has(main.target.docId));
+  const paneW = winW - railW - (sideOpen ? side + 5 : 0) - (resultsOpen ? res + 5 : 0);
+  const lecFits = paneW >= MAIN_MIN + 245;
+  const lecShown = main.kind === "lectures" || (lecList && lecFits);
+  const lecWidth = Math.max(240, Math.min(lecW, paneW - MAIN_MIN - 5));
   // Linaje, the Tree and Vaṁśa are one button of the bar
   const lineTabs = (on: "lineage" | "tree" | "vamsa") => (
     <ScreenTabs
@@ -1311,6 +1359,57 @@ export default function App() {
   // what is on the page, for the guards: a view that failed is tried again when it changes
   const at = `${main.kind}:${"id" in main ? main.id : main.kind === "doc" ? main.target.docId : ""}`;
 
+  const reader = main.kind === "doc" && (
+    <Reader
+      key={main.target.docId}
+      target={main.target}
+      t={t}
+      lang={lang}
+      fontSize={fontSize}
+      readerStyle={readerStyle}
+      names={nameIndex}
+      onFontSize={setFontSize}
+      onReaderStyle={setReaderStyle}
+      onOpenDoc={openDoc}
+      onPerson={openPerson}
+      onBack={inLectures ? leaveLectures : backStack.current.length ? () => travel("back") : undefined}
+      lecture={
+        inLectures
+          ? {
+              ...neighbours(lectures, main.target.docId),
+              onPage: () => setMain({ kind: "lectures" }),
+              onList: lecFits && !lecList ? () => setLecList(true) : undefined,
+              onEnd: () => lectureRead(main.target.docId),
+            }
+          : undefined
+      }
+      onLoaded={onDocLoaded}
+      onPlace={(docId, at) => readingAt.current.set(docId, at)}
+      onSearchInDoc={(doc) => {
+        setFilters((f) => ({ ...f, doc: { id: doc.id, title: doc.title } }));
+        searchRef.current?.focus();
+      }}
+      onBookmark={onBookmark}
+      bookmarks={bookmarks}
+      onUnderline={underline}
+      onLineChange={(id, note, colour) => api.updateBookmark(id, note, colour).then(readBookmarks).catch(fail)}
+      onLineDelete={(docId, lines) => void unline(docId, lines).catch(fail)}
+      onCopy={copyText}
+      onEdit={(doc, section) => setDialog({ kind: "edit", doc, section })}
+      onTrash={(doc) => setDialog({ kind: "trash", doc })}
+      onVersions={(doc) => setDialog({ kind: "versions", what: "doc", target: doc.id, label: doc.title })}
+      onSaveOriginal={saveOriginal}
+      onExport={exportDoc}
+      libraryOf={(d) => {
+        const id = [...booksByPerson].find(([, l]) => l.some((b) => b.id === d.id))?.[0];
+        return id === undefined ? null : { id, name: persons.find((x) => x.id === id)?.name ?? "" };
+      }}
+      onLibrary={(id) => setMain({ kind: "library", id })}
+      onReveal={(d) => (inLectures && lecFits ? setLecList(true) : revealIn("doc", d.id))}
+      onToast={showToast}
+    />
+  );
+
   return (
     <div className="app">
       {skin === "fluent" && (
@@ -1318,7 +1417,7 @@ export default function App() {
           t={t}
           compact={railCompact}
           // (the map opened from «Tīrthas» is theirs, not the Panorama)
-          view={main.kind === "panorama" && main.map ? "places" : main.kind}
+          view={main.kind === "panorama" && main.map ? "places" : inLectures ? "lectures" : main.kind}
           sideTab={sideTab}
           sideOpen={sideOpen}
           layout={railLay}
@@ -1455,46 +1554,36 @@ export default function App() {
             <Splitter onDrag={(dx) => setResW((w) => Math.min(760, Math.max(300, w + dx)))} onDoubleClick={() => setResW(430)} />
           </>
         )}
-        <ViewGuard key={main.kind} at={at} message={t.viewFailed} back={t.viewFailedBack} onBack={() => setMain({ kind: "home" })}>
-        {main.kind === "doc" && (
-          <Reader
-            key={main.target.docId}
-            target={main.target}
-            t={t}
-            lang={lang}
-            fontSize={fontSize}
-            readerStyle={readerStyle}
-            names={nameIndex}
-            onFontSize={setFontSize}
-            onReaderStyle={setReaderStyle}
-            onOpenDoc={openDoc}
-            onPerson={openPerson}
-            onBack={backStack.current.length ? () => travel("back") : undefined}
-            onLoaded={onDocLoaded}
-            onPlace={(docId, at) => readingAt.current.set(docId, at)}
-            onSearchInDoc={(doc) => {
-              setFilters((f) => ({ ...f, doc: { id: doc.id, title: doc.title } }));
-              searchRef.current?.focus();
-            }}
-            onBookmark={onBookmark}
-            bookmarks={bookmarks}
-            onUnderline={underline}
-            onLineChange={(id, note, colour) => api.updateBookmark(id, note, colour).then(readBookmarks).catch(fail)}
-            onLineDelete={(id) => api.deleteBookmark(id).then(readBookmarks).catch(fail)}
-            onCopy={copyText}
-            onEdit={(doc, section) => setDialog({ kind: "edit", doc, section })}
-            onTrash={(doc) => setDialog({ kind: "trash", doc })}
-            onVersions={(doc) => setDialog({ kind: "versions", what: "doc", target: doc.id, label: doc.title })}
-            onSaveOriginal={saveOriginal}
-            onExport={exportDoc}
-            libraryOf={(d) => {
-              const id = [...booksByPerson].find(([, l]) => l.some((b) => b.id === d.id))?.[0];
-              return id === undefined ? null : { id, name: persons.find((x) => x.id === id)?.name ?? "" };
-            }}
-            onLibrary={(id) => setMain({ kind: "library", id })}
-            onReveal={(d) => revealIn("doc", d.id)}
-            onToast={showToast}
-          />
+        <ViewGuard key={inLectures ? "lectures" : main.kind} at={at} message={t.viewFailed} back={t.viewFailedBack} onBack={() => setMain({ kind: "home" })}>
+        {!inLectures && reader}
+        {inLectures && (
+          <div className="lec-split" style={{ gridTemplateColumns: lecShown && lecFits ? `${lecWidth}px 5px minmax(0, 1fr)` : "minmax(0, 1fr)" }}>
+            {lecShown && (
+              <LectureList
+                t={t}
+                lang={lang}
+                lectures={lectures}
+                loose={looseLectures}
+                docId={target?.docId ?? null}
+                at={lecAt}
+                onOpen={openDoc}
+                onFold={main.kind === "doc" ? () => setLecList(false) : undefined}
+              />
+            )}
+            {lecShown && lecFits && <Splitter onDrag={(dx) => setLecW((w) => Math.min(560, Math.max(240, Math.min(w, lecWidth) + dx)))} onDoubleClick={() => setLecW(330)} />}
+            {main.kind === "doc"
+              ? reader
+              : lecFits && (
+                  <LecturesHome
+                    t={t}
+                    lang={lang}
+                    lectures={lectures}
+                    onOpen={openDoc}
+                    onMonth={(month) => setLecAt({ month, n: Date.now() })}
+                    tabs={!kathaInBar && <KathaTabs t={t} on="lectures" onTab={openKatha} />}
+                  />
+                )}
+          </div>
         )}
         {main.kind === "person" && (
           <PersonView

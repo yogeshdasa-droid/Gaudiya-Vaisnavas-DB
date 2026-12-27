@@ -193,7 +193,7 @@ pub fn same_verse(a: &str, b: &str) -> bool {
 }
 
 /// how the index is made: another number when it changes, and the one made before is made again
-const MADE: &str = "12";
+const MADE: &str = "13";
 
 #[derive(Default)]
 struct Out {
@@ -642,18 +642,23 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
         quoted_by.entry(groups[&with][0]).or_default().extend(l.into_iter().flat_map(|g| g.1));
     }
 
+    // (always in the same order: of two editions that are worth the same, it was now the one and now the other)
+    let mut groups: Vec<Vec<usize>> = groups.into_values().collect();
+    groups.sort_unstable();
     clock("the groups");
     let books: HashMap<&str, &str> = items.iter().filter(|x| x.1.sure == 2).filter_map(|x| Some((x.1.reference.as_deref()?, x.0.as_str()))).collect();
     let mut outs: Vec<Out> = vec![];
     // (how many texts write it so)
     let texts = |x: &Entry| x.places.iter().map(|p| p.0).filter(|d| x.photo || !photos.contains(d)).collect::<HashSet<_>>().len();
-    for (_, members) in groups {
+    for members in groups {
         let photo = members.iter().all(|&m| items[m].1.photo);
         if photo && members.iter().all(|&m| items[m].1.reference.is_none() && !readable(&items[m].1.best, &known, 6)) {
             continue;
         }
         let mut places: HashSet<(i64, i64)> = HashSet::new();
-        let quotes: HashSet<usize> = members.iter().filter_map(|m| quoted_by.get(m)).flatten().copied().collect();
+        let mut quotes: Vec<usize> = members.iter().filter_map(|m| quoted_by.get(m)).flatten().copied().collect();
+        quotes.sort_unstable();
+        quotes.dedup();
         for m in members.iter().chain(&quotes) {
             places.extend(items[*m].1.places.iter().copied());
         }
@@ -762,9 +767,10 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
     // a verse that the books say is one of «Versos», and it looks like it (another spelling, or cut off): it is that one
     let home: HashMap<String, usize> = outs.iter().enumerate().filter(|(_, o)| o.sure == 2).map(|(i, o)| (o.reference.clone().unwrap_or_default(), i)).collect();
     // (and one of a book that numbers its verses, that others quote with the same number and with some letters changed)
-    // (the one of «Versos»; if there is none, of the books that have it, the one with all its syllables and its signs)
+    // (the one of «Versos»; if there is none, of the books that have it, the one with all its syllables and its signs, and no
+    // letter lost: «sāṅghātika», and not «sāṇgātik»)
     let mut numbered: HashMap<String, usize> = HashMap::new();
-    let worth = |o: &Out| (o.sure, in_metre(&o.best), dia_count(&o.best) * 100 / letters(&o.best).len().max(1), o.docs);
+    let worth = |o: &Out| (o.sure, in_metre(&o.best), dia_count(&o.best) * 100 / letters(&o.best).len().max(1), o.docs, letters(&o.best).len());
     for (i, o) in outs.iter().enumerate().filter(|(_, o)| o.sure > 0) {
         let best = numbered.entry(o.reference.clone().unwrap_or_default()).or_insert(i);
         if worth(o) > worth(&outs[*best]) {
@@ -2294,6 +2300,27 @@ mod tests {
         assert_eq!(all.iter().map(|v| v.reference.as_deref().unwrap()).collect::<Vec<_>>(), ["Saṅkalpa-kalpavṛkṣa 1.1", "Saṅkalpa-kalpavṛkṣa 1.2", "Saṅkalpa-kalpavṛkṣa 1.3"]);
         assert!(all.iter().zip(1..).all(|(v, n)| v.translation.as_deref().unwrap().ends_with(&format!("number {n}."))));
         assert_eq!(steps(&conn, all[2].id).unwrap().0.unwrap().reference, "Saṅkalpa-kalpavṛkṣa 1.2");
+    }
+
+    /// Two editions write a verse otherwise and are worth the same: always the same one of them, the one with all its letters.
+    #[test]
+    fn two_editions_that_are_worth_the_same() {
+        let one = |v: &str, n: u32| format!("::: verse\n{v} ||{n}||\n:::\n\n**What it says, for the number {n}, is said here.**\n\n");
+        let (before, after) = ("krīḍan-mīna-dvayākṣyāḥ vahala-hari-mahā-prema pīyūṣa-sindhoḥ |\nśrī-rādhāyāḥ padāmbhoruha-paricaraṇe yogyatām eva mṛgye", "surarṣe vihitā śāstre harim uddiśya yā kriyā |\nsaiva bhaktir iti proktā tayā bhaktiḥ parā bhavet");
+        let of = |a: &str, b: &str| {
+            let mut conn = library();
+            for (id, title, v) in [(7, "Sankalpa Kalpavrksa", a), (8, "Sankalpa Kalpavrksa v.2", b)] {
+                conn.execute("INSERT INTO docs(id, collection, dir, title, stem, kind) VALUES (?1, 'Libros', 'Libros', ?2, ?2, 'md')", params![id, title]).unwrap();
+                conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (?1, 0, '', ?2)", params![id, [one(before, 1), one(v, 2), one(after, 3)].concat()]).unwrap();
+            }
+            build(&mut conn).unwrap();
+            let l: Vec<String> = conn.prepare("SELECT best FROM verse_index WHERE reference = 'Saṅkalpa-kalpavṛkṣa 1.2'").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+            l.join(" + ")
+        };
+        let (slip, good) = ("catuḥṣaṣṭiḥ pṛthak sāṇgātik-abhedāt kramādināḥ", "catuḥṣaṣṭiḥ pṛthak sāṅghātika-bhedāt kramādināḥ");
+        let (b, v) = ("kleśās tu pāpaṁ tad-bījam avidyā ceti te tridhā", "kleśāstu pāpaṁ tad vījam avidyā ceti te tridhā");
+        let all: HashSet<[String; 4]> = (0..8).map(|_| [of(slip, good), of(good, slip), of(b, v), of(v, b)]).collect();
+        assert_eq!(all, HashSet::from([[good, good, b, b].map(String::from)]));
     }
 
     #[test]

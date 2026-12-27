@@ -10,7 +10,7 @@ import { ConvertorPane } from "./Convertor";
 import { checkUpdate, installUpdate } from "../update";
 import { getVersion } from "@tauri-apps/api/app";
 import { Lang, T } from "../i18n";
-import { ask, Kbd, Modal } from "./ui";
+import { ask, collectionLabel, Kbd, Modal } from "./ui";
 import type { ReaderStyle } from "./Reader";
 import { STYLES } from "./reader/AaMenu";
 import { Letter, LETTERS, setReading, useReading } from "../reading";
@@ -627,7 +627,7 @@ export function Settings(p: Props) {
                       <div key={s.path} className={`lib-item ${s.exists ? "" : "stale"}`}>
                         <FolderInput size={20} />
                         <div className="lib-info">
-                          <strong>{s.collection}</strong>
+                          <strong>{collectionLabel(s.collection)}</strong>
                           <code title={s.path}>{s.path}</code>
                           {!s.exists && <span className="muted small">{t.missing}</span>}
                         </div>
@@ -692,7 +692,7 @@ export function Settings(p: Props) {
                           <div className="lib-info">
                             <strong>{x.title}</strong>
                             <code>
-                              {x.collection}
+                              {collectionLabel(x.collection)}
                               {x.person ? ` · ${x.person}` : ""}
                             </code>
                             <span className="muted small">{x.deleted}</span>

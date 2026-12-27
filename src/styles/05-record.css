@@ -356,10 +356,11 @@ body.dragging-person * {
 }
 .cover-remove {
   position: absolute;
-  top: -8px;
-  right: -8px;
-  width: 26px;
-  height: 26px;
+  /* inside the picture's corner: outside it lay over «Pictures» and «Library» (27-12-2026) */
+  top: 7px;
+  right: 7px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--surface);
   border: 1px solid var(--border-strong);

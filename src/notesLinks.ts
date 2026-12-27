@@ -48,6 +48,28 @@ export function joinNotes(body: string, links: NoteLink[]): string {
   return `${text}${text ? "\n\n" : ""}${MARK}\n${kept.map((l) => `- [${l.label}](<${l.target}>)`).join("\n")}`;
 }
 
+/** The history of the record itself («The record also held …, now in a record of its own»), which says nothing of the
+ *  person: a paragraph of the notes under a line «About this record:». The record shows it small and folded, at the end
+ *  (27-12-2026). Plain words, so that the notes read well anywhere else; what is written after an empty line is notes. */
+export const ABOUT = "About this record:";
+export function splitAbout(body: string): { body: string; about: string } {
+  const parts = body.split(/\r?\n(?:[ \t]*\r?\n)+/);
+  const own = parts.filter((p) => p.trimStart().startsWith(ABOUT));
+  if (!own.length) return { body, about: "" };
+  return {
+    body: parts.filter((p) => !own.includes(p)).join("\n\n"),
+    about: own.map((p) => p.trimStart().slice(ABOUT.length).trim()).filter(Boolean).join("\n"),
+  };
+}
+
+/** A fact in pieces, what is between brackets apart: the source, the date in another calendar, the district. */
+export function asides(value: string): { text: string; aside: boolean }[] {
+  return value
+    .split(/(\([^()]*(?:\([^()]*\)[^()]*)*\))/)
+    .map((text, i) => ({ text, aside: i % 2 === 1 }))
+    .filter((x) => x.text);
+}
+
 /** What a link opens: a web page, a folder or a file. */
 export function linkKind(target: string): "web" | "folder" | "file" {
   if (/^(https?:|mailto:|www\.)/i.test(target)) return "web";

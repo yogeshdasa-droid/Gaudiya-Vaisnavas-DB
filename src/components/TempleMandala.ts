@@ -44,15 +44,18 @@ export function lotusMiniUrl(): string {
 }
 
 let cached: Record<string, string> = {};
-export function templeMandalaUrl(opacity: number): string {
-  const k = String(opacity);
+/** `tight`: the frame of a portrait, its golden square close to the lotus — without the empty border the photo keeps its
+ *  size in a frame a fifth smaller, and the facts of the record are seen without going down (27-12-2026). */
+export function templeMandalaUrl(opacity: number, tight = false): string {
+  const k = `${opacity}${tight}`;
+  const [half, side] = tight ? [525, 509] : [700, 660];
   if (cached[k]) return cached[k];
   const ink = "#23262a";
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-700 -700 1400 1400" width="1400" height="1400">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-half} ${-half} ${half * 2} ${half * 2}" width="${half * 2}" height="${half * 2}">` +
     `<g opacity="${opacity}" stroke-linejoin="round">` +
     // the golden square
-    `<rect x="-660" y="-660" width="1320" height="1320" fill="none" stroke="#c98a2e" stroke-width="16"/>` +
+    `<rect x="${-side}" y="${-side}" width="${side * 2}" height="${side * 2}" fill="none" stroke="#c98a2e" stroke-width="16"/>` +
     [45, 135, 225, 315].map(bud).join("") +
     // the red circle
     `<circle r="455" fill="none" stroke="#a8322a" stroke-width="9"/>` +

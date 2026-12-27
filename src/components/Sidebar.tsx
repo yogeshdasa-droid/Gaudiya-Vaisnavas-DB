@@ -1,11 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { usePref } from "../prefs";
 import { usePersisted } from "../persisted";
-import { BookMarked, ChevronRight, ChevronsDownUp, ChevronsUpDown, Flower2, MapPin, Mic, Pin, PinOff, Plus, FileText, Folder, FolderOpen, History, Library as LibIcon, Search, Star, Trash2, Upload, UserPlus, Users, X } from "lucide-react";
+import { BookMarked, ChevronRight, ChevronsDownUp, ChevronsUpDown, Flower2, MapPin, Pin, PinOff, Plus, FileText, Folder, FolderOpen, History, Library as LibIcon, Search, Star, Trash2, Upload, UserPlus, Users, X } from "lucide-react";
 import { GAUDA_AREAS, placeZone, VRAJA_AREAS, ZONES } from "../places";
 import { api, Bookmark, DocListItem, fileUrl, hueOf, isBhagavatam, isDeity, isPoet, Marks, OverviewPerson, Person, PersonListItem, Place, sortDisciples, TreeKind, TreePlace } from "../api";
 import { NoPhoto } from "./Logo";
-import { splitNotes } from "../notesLinks";
+import { splitAbout, splitNotes } from "../notesLinks";
 import { foldName, foldWord } from "../fold";
 
 export { foldName };
@@ -14,11 +14,10 @@ import { byLetter, centuriesOf, fewBeside, fewDetails, FolderKind, folderKey, fo
 import { possibleRepeats } from "./Review";
 import { Lang, T } from "../i18n";
 
-export type SideTab = "persons" | "places" | "deities" | "library" | "bookmarks" | "history" | "books" | "lectures";
+export type SideTab = "persons" | "places" | "deities" | "library" | "bookmarks" | "history" | "books";
 
-/** The two collections with a panel of their own, at the foot of the left bar (Whisper, 17-11-2026). */
-// (the «Books» button went away on 17-11-2026: the books are shown in the Library)
-const COLLECTION_OF: Partial<Record<SideTab, string>> = { lectures: "Lectures Gurudeva" };
+// (the «Books» button went away on 17-11-2026: the books are shown in the Library; the written lectures have their own
+// page since 27-12-2026: Lectures.tsx)
 
 /** A text or record to show in its tree (`n` tells two requests apart). */
 export type Reveal = { kind: "doc" | "person"; id: number; n: number };
@@ -1174,7 +1173,7 @@ function PersonCard({
   top: number;
   left: number;
 }) {
-  const notes = splitNotes(p.notes)
+  const notes = splitAbout(splitNotes(p.notes).body)
     .body.replace(/\*\*?([^*]+)\*\*?/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/\s+/g, " ")
@@ -1517,8 +1516,7 @@ export function Sidebar(p: Props) {
       parts.forEach((_, i) => n.add(parts.slice(0, i + 1).join("/")));
       return n;
     });
-    const own = (Object.keys(COLLECTION_OF) as SideTab[]).find((k) => d.dir.split("/")[0] === COLLECTION_OF[k]);
-    if (p.tab !== (own ?? "library")) p.onTab(own ?? "library");
+    if (p.tab !== "library") p.onTab("library");
     scrollToRow(`[data-ctx="doc"][data-id="${d.id}"]`);
   }, [p.reveal]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -1548,23 +1546,7 @@ export function Sidebar(p: Props) {
     ["library", LibIcon, t.library],
     ["bookmarks", Star, t.bookmarks],
     ["history", History, t.history],
-    ["lectures", Mic, t.lecturesGurudeva],
   ];
-  const coll = COLLECTION_OF[p.tab];
-  const collTree = useMemo(() => {
-    if (!coll) return null;
-    const words = foldName(libFilter).split(" ").filter(Boolean);
-    const docs = p.docs
-      .filter((d) => d.dir.split("/")[0] === coll)
-      .filter((d) => !words.length || words.every((w) => ` ${foldName(`${d.title} ${d.dir.split("/").join(" ")}`)}`.includes(` ${w}`)))
-      .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" }));
-    const root = buildTree(docs)[0];
-    const keys = new Set<string>();
-    const all = (ns: Node[]) => ns.forEach((n) => (keys.add(n.key), all(n.folders)));
-    if (root && words.length) all(root.folders);
-    return { root, keys: words.length ? keys : null };
-  }, [coll, libFilter, p.docs]);
-
   return (
     <aside className="sidebar">
       <nav className="tabs four">
@@ -1621,38 +1603,6 @@ export function Sidebar(p: Props) {
               onDoc={(id) => p.onDoc(id)}
               lang={p.lang}
             />
-          </div>
-        )}
-
-        {coll && collTree && (
-          <div className="fade-in">
-            <div className="person-filter">
-              <Search size={14} />
-              <input value={libFilter} placeholder={t.filterLibrary} title={t.filterLibraryHint} spellCheck={false} onChange={(e) => setLibFilter(e.target.value)} />
-              {libFilter && (
-                <button className="icon-btn" onClick={() => setLibFilter("")}>
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-            {!collTree.root && <div className="side-empty">{t.noLibMatches}</div>}
-            {collTree.root && (
-              <>
-                {/* its own texts first («Daily Quotes»), then a folder per year or book */}
-                <Tree nodes={[]} docs={collTree.root.docs} depth={0} open={open} toggle={toggle} activeDir={p.activeDir} activeDocId={p.activeDocId} onFolder={p.onFolder} onDoc={(id) => p.onDoc(id)} lang={p.lang} />
-                <Tree
-                  nodes={collTree.root.folders}
-                  depth={1}
-                  open={collTree.keys ?? open}
-                  toggle={collTree.keys ? () => {} : toggle}
-                  activeDir={p.activeDir}
-                  activeDocId={p.activeDocId}
-                  onFolder={p.onFolder}
-                  onDoc={(id) => p.onDoc(id)}
-                  lang={p.lang}
-                />
-              </>
-            )}
           </div>
         )}
 

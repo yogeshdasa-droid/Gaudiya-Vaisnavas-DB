@@ -1004,8 +1004,8 @@ button.au-chip:hover {
 /* ── Portraits in the lotus of a temple floor (Ajustes › General › Retratos; 18-11-2026). The frame is the mandala of
    TempleMandala.ts (--temple-frame), the photo a circle over its middle with the white petals around it. ── */
 :root[data-portrait="lotus"] .person-view .person-cover {
-  width: 172px;
-  height: 172px;
+  width: 132px;
+  height: 132px;
   aspect-ratio: 1 / 1;
   max-height: none;
   border-radius: 0;
@@ -1014,15 +1014,15 @@ button.au-chip:hover {
   color: var(--muted);
 }
 :root[data-portrait="lotus"] .person-view .ency .infobox .person-cover {
-  width: 100%;
+  width: 196px;
   height: auto;
   background: var(--temple-frame) center / 100% 100% no-repeat;
 }
 :root[data-portrait="lotus"] .person-view .person-cover > img,
 :root[data-portrait="lotus"] .person-view .person-cover > .no-photo,
 :root[data-portrait="lotus"] .person-view .person-cover > .cover-overlay {
-  width: 47%;
-  height: 47%;
+  width: 62.5%;
+  height: 62.5%;
   place-self: center;
   border-radius: 50%;
 }

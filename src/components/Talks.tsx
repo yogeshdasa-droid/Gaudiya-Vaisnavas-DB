@@ -2,6 +2,7 @@
 import { BookOpen, Headphones, Pause, Play } from "lucide-react";
 import { api, AUDIOS_LIB, DocListItem, libUrl } from "../api";
 import { Lang, T } from "../i18n";
+import { LECTURES } from "../lectures";
 import { foldName } from "../fold";
 import { ANTHOLOGY, formatLecDate } from "./Anthology";
 import { langShown, Rec, scanAudios, Written, writtenByDate } from "./Audios";
@@ -9,7 +10,6 @@ import { titleOfRec } from "./recordings";
 import { player, Track, usePlayer } from "../audioPlayer";
 import { audioKey, useAudioData } from "../audioData";
 
-const LECTURES = "Lectures Gurudeva";
 /** the words in front of a name that the lectures and titles often leave out */
 const HONOURS = new Set(["sri", "srila", "srimati", "sriman", "lord", "bhakta", "om", "visnupada", "paramahamsa", "jagad-guru", "jagadguru"].map(foldName));
 

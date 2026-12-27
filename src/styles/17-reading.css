@@ -510,6 +510,15 @@ p.contents:has(+ p.contents) {
 .sb-row button.on {
   background: var(--hover);
 }
+.sb-row .sb-off {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 13px;
+}
 .sb-colour::before {
   content: "";
   width: 19px;
@@ -607,11 +616,11 @@ p.contents:has(+ p.contents) {
   grid-template-rows: minmax(0, 1fr);
 }
 :root.reading-full .app > :is(.rail, .topbar, .statusbar, .lotus-deco, .back-to),
-:root.reading-full .panes > :not(.reader),
+:root.reading-full :is(.panes, .lec-split) > :not(.reader, .lec-split),
 :root.reading-full .kindle-brand {
   display: none !important;
 }
-:root.reading-full .panes {
+:root.reading-full :is(.panes, .lec-split) {
   grid-template-columns: minmax(0, 1fr) !important;
 }
 :root.reading-full .reader .reader-stage,

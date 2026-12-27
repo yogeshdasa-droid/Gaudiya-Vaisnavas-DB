@@ -2,6 +2,7 @@ import { BookCopy, Film, Headphones, Mic, Music, Search } from "lucide-react";
 import { PageHead } from "./PageHead";
 import { DocListItem } from "../api";
 import { Lang, T } from "../i18n";
+import { LECTURES } from "../lectures";
 import { ANTHOLOGY } from "./Anthology";
 import { useRecordings } from "./recordings";
 import { useSongs } from "./Songs";
@@ -9,7 +10,6 @@ import { useSongs } from "./Songs";
 /** «Hari-kathā» (Whisper, 21-11-2026): Gurudeva's written lectures, the Anthology, the audios, the videos and the songs as one place.
  *  This page, from its door on Home, opens each one; to look in the four at once, the search box on top with its tab
  *  «Charlas» (25-12-2026: there was one more search box here). */
-export const LECTURES = "Lectures Gurudeva";
 export type KathaTab = "lectures" | "anthology" | "audios" | "videos" | "songs";
 
 /** the row of tabs over the parts of Hari-kathā: only when one of them is not in the bar (Ajustes › «Barra de botones»),

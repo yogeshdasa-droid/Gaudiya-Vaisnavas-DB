@@ -203,6 +203,8 @@ src/                                 (React: la interfaz)
   reading.ts        cómo se leen los textos («Aa»: letra, papel, márgenes…) y dónde se dejó cada uno (pref `reading`)
   pages.ts, textpos.ts, quotes.ts, langOf.ts   cuentas del lector por páginas; la letra que está a la vista; encontrar
                     una frase subrayada aunque el texto haya cambiado; idioma de un trozo (para partir palabras)
+  lectures.ts       las charlas escritas en orden: fecha y nombre de cada título, la de antes y la de después, por meses, buscarlas (con pruebas)
+  notesLinks.ts     los enlaces de las notas de una ficha, juntos en una línea (con pruebas)
   chapters.ts, pdfjs.ts   capítulos de los libros guardados por páginas («pp. 73–78»)
   leaders.ts        los índices impresos («Preface ........ xxiii»): cada entrada en su línea, sin cambiar ni una letra del texto
   api.ts            tipos y llamadas al backend; fileUrl() para bio://
@@ -212,7 +214,8 @@ src/                                 (React: la interfaz)
   fold.ts           plegado (igual que fold.rs) para resaltar en el lector
   styles.css        la lista de los estilos, en su orden (el orden manda): están en styles/, uno por zona
   components/
-    Sidebar.tsx     pestañas Fichas / Tīrthas / Deidades / Charlas / Biblioteca / Marcadores
+    Sidebar.tsx     pestañas Fichas / Tīrthas / Deidades / Biblioteca / Marcadores
+    Lectures.tsx    las charlas escritas: su lista al lado del texto (`LectureList`) y la página sin ninguna abierta (`LecturesHome`)
     recordRows.ts   la lista de Fichas sin la ventana, con pruebas: qué filas tiene el árbol y dónde va cada una, nombres por letra, filtros
     PersonView.tsx  la ficha: imagen, datos, textos (uno → se muestra dentro), parecidas
     Reader.tsx      lector de un texto (barra, capítulos, pie, F11) y visor del PDF original
@@ -259,7 +262,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 | Vaiṣṇavas | Fichas (barra lateral) y Linaje, con tres pestañas: Linaje, Árbol Paramparā, Vaṁśa (genealogías de los Purāṇas) | `Sidebar`, `PersonView`, `Lineage`, `TreeView`, `Vamsa` |
 | Dhāma | Tīrthas (lugares, por zonas) y Deidades (etiqueta fija) | `Sidebar`, `PlaceView`, `places.rs` |
 | Tiempo | Calendario, Línea de tiempo, Panorama (estado, mapa con viajes, ramas, año, obras) | `Calendar`, `Timeline`, `Panorama`, `journeys.ts` |
-| Hari-kathā | Charlas escritas, Antología, y Audios con dos pestañas: Audios, Vídeos (buscar en todo es el buscador de arriba) | `HariKatha`, `Anthology`, `Audios`, `audioPlayer.ts` |
+| Hari-kathā | Charlas escritas, Antología, y Audios con dos pestañas: Audios, Vídeos (buscar en todo es el buscador de arriba) | `HariKatha`, `Lectures`, `Anthology`, `Audios`, `audioPlayer.ts` |
 | Biblioteca | Textos y libros, Versos, Marcadores | `Sidebar`, `Reader`, `Verses`, `verse_index.rs` |
 
 - **Ficha**: datos, notas, enlaces (van en las notas tras `<!-- links -->`: `notesLinks.ts`), foto con marco de loto y
@@ -371,12 +374,13 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   - **La traducción escrita por el usuario** (`verse_own.rs`, tabla `verse_own`, formato 12): en la página de un verso, «Escribir la traducción» o «Añadir la
     tuya». Va antes que las de los libros, que se quedan. El índice se rehace y sus números cambian: un verso encuentra la suya por sus letras, en
     cualquiera de las formas en que lo escriben los libros (`keys`), o por su referencia. Sale también en las tarjetas (`inTheirs`).
-  - **Al juntar los versos parecidos** (`verse_index.rs`, `MADE` 12): se enseña la forma que más textos escriben igual (`ways`, `choose`), entre las que tienen casi todos los signos. Un grupo
+  - **Al juntar los versos parecidos** (`verse_index.rs`, `MADE` 13): se enseña la forma que más textos escriben igual (`ways`, `choose`), entre las que tienen casi todos los signos. Un grupo
     no se va con otro si sus versos principales no se parecen (`related`): así se perdía «oṁ ajñāna-timirāndhasya…». Una estrofa, y la misma con media de otra detrás, son dos (`with_another`).
     Los textos de un cancionero se leen aunque no lleven ni un signo, y sus estrofas nunca se toman por inglés (`is_named` en `verse_read.rs`).
   - **Libros leídos de una foto** (los del taller; `photo` en `Entry`, `DocRead` y `Out`): sus orígenes están en la preferencia `photoBooks`, que escribe `cargar-uno.mjs`. Traen erratas, así
     que se leen los últimos y no votan cómo se escribe un verso: a uno que ya tienen otros solo le añaden sitio y traducción (y los signos, si nadie los tenía). Un verso que solo está en
     ellos entra si se lee bien (`readable`: 6 de cada 10 palabras, vistas en otros versos), y la referencia que solo dicen ellos se quita si ya es de otro verso.
+    Los grupos van siempre en el mismo orden (`groups.sort_unstable()`): de dos ediciones que valían lo mismo salía unas veces una y otras la otra. Un `HashMap` nunca decide qué se enseña.
   - Si cambia la forma de hacerlo: subir `MADE`. El índice viejo se da por caducado y se rehace solo al buscar un verso (también a las 24 h
     si cambió la biblioteca). No es `DATA_VERSION`: es una tabla derivada.
   - Los títulos de los capítulos: `src/data/verse-chapters.json` (`scripts/datos/versos/capitulos.mjs`). SB 11.3–31 y 12 no los tienen.
@@ -457,7 +461,8 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Capítulos** de los libros por páginas: el índice del PDF → el índice impreso → las líneas «Chapter…» → las que cierran cada
   capítulo («Thus ends the First Chapter…», `fromEnds`); se guardan en `doc_chapters` con el número de `FINDER`: si se cambia la forma de
   buscarlos, subirlo y se buscan otra vez. 189 de 308 libros los tienen; en los demás no hay de dónde sacarlos y se ven las páginas.
-- **Subrayar** guarda la frase y cuál de sus repeticiones es (`quote`, `nth`), no su posición.
+- **Subrayar** guarda la frase y cuál de sus repeticiones es (`quote`, `nth`), no su posición. Nada se subraya dos veces (`underlineOver` en `quotes.ts`, y `add_bookmark`): las mismas palabras
+  cambian de color; las del mismo color que se tocan se hacen una, con las notas de las dos. Al pulsar lo subrayado, o al seleccionarlo otra vez, la barra tiene «Quitar», que se puede deshacer.
 - Dorado solo para lo importante; botones y etiquetas, neutros. El loto, solo en Inicio.
 - **Imprimir una ficha**: `styles/18-print.css`, el último. Un botón nuevo en la ficha con otra clase saldría en el papel: añadirlo a su lista.
   Para verlo sin gastar papel: `Page.printToPDF` por CDP en la app de pruebas.
@@ -544,6 +549,26 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.38.0 (27-12-2026): las charlas escritas con su lista, y las fichas ordenadas
+- **Charlas escritas** (`main.kind: "lectures"`; antes, una pestaña de la lista de la izquierda que se plegaba al abrir una). Whisper: «after I select a lecture it does not take me back… next to the kindle there is
+  space for the list». Página y charla comparten sitio en `App.tsx` (`.lec-split`, el mismo `ViewGuard`), así la lista no se vuelve a montar al pasar de una a otra y guarda el año, lo escrito y dónde estaba.
+  - La lista necesita 245 px más de los 560 del texto (`lecFits`); si no caben, el texto va solo y «Volver» lleva a la lista. Se esconde con «‹‹» (`lecList`) y vuelve con el botón «Lista».
+  - **«Volver»** de una charla (`leaveLectures`) se salta las demás charlas y va a donde se abrió la primera: la página, una ficha, los resultados. Las flechas de arriba siguen yendo una a una.
+  - «Anterior» y «Siguiente» (Ctrl + ← / →, y al acabar, en el pie): el orden es el de `lecturesOf`. Las que solo dicen el año van al final de él; «May-…» en el nombre cuenta como mayo.
+  - Leídas hasta el final: pref `lecturesRead` (id → cuándo); el tanto por ciento es el de `reading`.
+- **La ficha**: el mandala y la foto ya no dejan un hueco arriba, el sello de la paramparā no tapa el nombre, las etiquetas dicen lo que son («Mis textos», «Texto principal») y los enlaces de las notas van juntos en
+  una línea (`notesLinks.ts`).
+- **Datos** (`scripts/datos/fichas/` y `scripts/datos/charlas/`, ver su LEEME): lo que las notas decían de la propia ficha, a «Sobre la ficha»; los lugares de aparición y desaparición que solo estaban en las notas, a
+  su campo; 117 textos principales; y los títulos de las charlas, que venían cortados y sin «am» ni «pm» («The Fily»), como los dice cada charla.
+- El formato de los datos no cambia (12). 167 pruebas de Rust + 11 «ignored», 260 de la interfaz.
+
+### 0.37.1 (27-12-2026): subrayar y quitar, y los versos siempre iguales
+- **Subrayar**: §5, Lector. Whisper lo tenía tres veces, una encima de otra: al seleccionar lo ya subrayado solo salían los colores. Además, de un trozo que estaba en dos partes del texto solo se
+  guardaba la primera.
+- **La base de versos** sale igual cada vez que se hace (§5, Versos); se rehace sola (`MADE` 13).
+- **19 libros más del taller** en la biblioteca (127 en total). En cinco se dejó el texto de la app con «Hari» y «Kali», que decía «Haṁ» y «Kaḥ» (`taller/hari.mjs`).
+- El formato de los datos no cambia (12). 167 pruebas de Rust + 11 «ignored», 248 de la interfaz.
 
 ### 0.37.0 (26-12-2026), los libros del taller, y las grabaciones sin canción
 - **103 libros leídos otra vez por el taller**, puestos en la biblioteca con su «sí» (Whisper: «pon en la app los libros que ya leyó el taller»): `taller/pone.mjs <carpeta> [fichas]` hace

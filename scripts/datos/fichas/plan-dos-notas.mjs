@@ -1,0 +1,8 @@
+// node plan-dos-notas.mjs <db>  → dos-notas.json (campos-fechas.mjs) and textos/lote9.md
+// Two records had their whole life inside the notes (#122, #2071): it goes to the main text and the notes keep the rest.
+import { DatabaseSync } from "node:sqlite"; import fs from "node:fs"; const db = new DatabaseSync(process.argv[2], { readOnly: true }); const get = (id) => db.prepare("SELECT id,name,notes FROM persons WHERE id=?").get(id); const out = []; const set = (p, to) => { if (to !== p.notes) out.push({ id: p.id, name: p.name, set: { notes: { from: p.notes, to } } }); };
+const cut = (n, h) => { const i = n.search(new RegExp(`^(?:## )?${h}\\s*$`, "m")); return i < 0 ? [n.trim(), ""] : [n.slice(0, i).trim(), n.slice(i).trim()]; };
+{ const p = get(122); const [keep, life] = cut(p.notes, "In short"); if (life) { console.log("#122 leaves the notes:", life.length); set(p, keep); } }
+{ const p = get(2071); const [keep, life] = cut(p.notes, "In short"); if (life) { const stray = "An unknown mahānta of Gaṅgāmātā's line (mantra by the Yamunā); Śrī Rādhā herself (the record)"; const tail = life.match(/^In the tree under Gaṅgāmātā[^\n]*$/m)[0]; if (!keep.includes(stray)) throw new Error("stray");
+  const text = life.replace(tail, "").trim(); set(p, `${keep.replace(stray, "").replace(/\n{3,}/g, "\n\n").trim()}\n\nAbout this record:\n${tail}\nThe guru field also said: ${stray}.`); fs.writeFileSync("textos/lote9.md", `@@ 2071 ${p.name}\n${text}\n\n## Sources\nThe life of Siddha Madhusūdana dāsa Bābājī in this record; the record of Jagannātha dāsa Bābājī.\n`); } }
+fs.writeFileSync("dos-notas.json", JSON.stringify(out, null, 1)); console.log(out.length, "records"); for (const o of out) console.log(`--- #${o.id}\n${o.set.notes.to}`);

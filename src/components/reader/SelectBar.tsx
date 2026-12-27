@@ -1,21 +1,25 @@
 // What appears over a piece of text that has just been selected in the reader: underline it in a colour, write a note on it,
-// copy it; and over a line already underlined, to change it (24-12-2026).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+// copy it; and over a line already underlined (pressed, or selected again), to change it or to take it away (24-12-2026).
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Copy, NotebookPen, Trash2 } from "lucide-react";
 import type { T } from "../../i18n";
-import { nthOf } from "../../quotes";
+import { linesAt, underlineOver, type Underlining } from "../../quotes";
 import { offsetIn } from "../../textpos";
 import type { Line } from "./SectionView";
 
 export const COLOURS = ["yellow", "green", "blue", "pink"] as const;
 export type Colour = (typeof COLOURS)[number];
-/** a piece selected in one part of the text */
+/** a piece selected in one part of the text: its letters a–b */
 export interface Piece {
   ordinal: number;
-  quote: string;
-  nth: number;
+  text: string;
+  at: [number, number];
 }
+/** what is to be underlined in one part of the text */
+export type Mark = Underlining & { ordinal: number };
+/** a line, with the part it is in */
+export type PlacedLine = Line & { ordinal: number };
 
 /** the pieces of the selection, one for each part it touches, without the blanks around them */
 export function piecesOf(root: HTMLElement, range: Range): Piece[] {
@@ -27,7 +31,7 @@ export function piecesOf(root: HTMLElement, range: Range): Piece[] {
     let b = s.contains(range.endContainer) ? offsetIn(s, range.endContainer, range.endOffset) : text.length;
     while (a < b && /\s/.test(text[a])) a++;
     while (b > a && /\s/.test(text[b - 1])) b--;
-    if (b - a > 1) out.push({ ordinal: Number(s.dataset.ord), quote: text.slice(a, b), nth: nthOf(text, text.slice(a, b), a) });
+    if (b - a > 1) out.push({ ordinal: Number(s.dataset.ord), text, at: [a, b] });
   });
   return out;
 }
@@ -37,12 +41,13 @@ type Open = { pieces: Piece[]; id: null; text: string; r: DOMRect } | { id: numb
 interface Props {
   t: T;
   root: React.RefObject<HTMLElement>;
-  lines: Line[];
+  /** what is underlined, by part */
+  lines: Map<number, Line[]>;
   /** changes when the page is turned: it goes away */
   at: string;
-  onAdd: (pieces: Piece[], colour: Colour) => Promise<number | null>;
+  onAdd: (marks: Mark[], colour: Colour) => Promise<number | null>;
   onChange: (id: number, note: string, colour?: Colour) => void;
-  onDelete: (id: number) => void;
+  onDelete: (lines: PlacedLine[]) => void;
   onCopy: (text: string) => void;
 }
 
@@ -50,7 +55,18 @@ export function SelectBar({ t, root, lines, at, onAdd, onChange, onDelete, onCop
   const [open, setOpen] = useState<Open | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const bar = useRef<HTMLDivElement>(null);
-  const line = open?.id != null ? (lines.find((l) => l.id === open.id) ?? null) : null;
+  const busy = useRef(false);
+  // the lines that are there: the one that was pressed (and any other that is just the same), or those that the selection touches
+  const over = useMemo((): PlacedLine[] => {
+    if (!open) return [];
+    if (open.id === null) return open.pieces.flatMap((x) => linesAt(x.text, x.at, lines.get(x.ordinal) ?? []).map((l) => ({ ...l, ordinal: x.ordinal })));
+    const all = [...lines].flatMap(([ordinal, l]) => l.map((x) => ({ ...x, ordinal })));
+    const it = all.find((l) => l.id === open.id);
+    return it ? [it, ...all.filter((l) => l.id !== it.id && l.ordinal === it.ordinal && l.quote === it.quote && l.nth === it.nth)] : [];
+  }, [open, lines]);
+  const line = open?.id != null ? (over[0] ?? null) : null;
+  // the colour that all of it has
+  const has = over.length && over.every((l) => l.colour === over[0].colour) ? over[0].colour : null;
 
   const close = useCallback(() => {
     // (a note half written is kept)
@@ -115,12 +131,15 @@ export function SelectBar({ t, root, lines, at, onAdd, onChange, onDelete, onCop
 
   if (!open || (open.id !== null && !line)) return null;
   const add = async (colour: Colour, writing: boolean) => {
-    if (open.id !== null) return;
-    const id = await onAdd(open.pieces, colour);
+    // (pressed twice in a hurry, once)
+    if (open.id !== null || busy.current) return;
+    busy.current = true;
+    const marks = open.pieces.map((x) => ({ ordinal: x.ordinal, ...underlineOver(x.text, x.at, lines.get(x.ordinal) ?? [], colour) }));
+    const id = await onAdd(marks, colour).finally(() => (busy.current = false));
     window.getSelection()?.removeAllRanges();
     if (writing && id !== null) {
       setOpen({ id, r: open.r });
-      setNote("");
+      setNote(marks[0].note);
     } else setOpen(null);
   };
   // (on the page itself: inside the reader, «fixed» would be measured from it)
@@ -130,22 +149,23 @@ export function SelectBar({ t, root, lines, at, onAdd, onChange, onDelete, onCop
         {COLOURS.map((c) => (
           <button
             key={c}
-            className={`sb-colour ${c}${line?.colour === c ? " on" : ""}`}
+            className={`sb-colour ${c}${has === c ? " on" : ""}`}
             title={t.rd.colours[c]}
             aria-label={t.rd.colours[c]}
             onClick={() => (line ? (onChange(line.id, note?.trim() ?? line.note, c), note === null && setOpen(null)) : void add(c, false))}
           />
         ))}
         <span className="sb-sep" />
-        <button className={note !== null ? "on" : ""} title={t.rd.note} onClick={() => (line ? setNote((n) => (n === null ? line.note : n)) : void add("yellow", true))}>
+        <button className={note !== null ? "on" : ""} title={t.rd.note} onClick={() => (line ? setNote((n) => (n === null ? line.note : n)) : void add((has as Colour | null) ?? "yellow", true))}>
           <NotebookPen size={16} />
         </button>
         <button title={t.copy} onClick={() => (onCopy(line ? line.quote : open.id === null ? open.text : ""), setOpen(null))}>
           <Copy size={16} />
         </button>
-        {line && (
-          <button title={t.rd.unline} onClick={() => (setNote(null), setOpen(null), onDelete(line.id))}>
+        {over.length > 0 && (
+          <button className="sb-off" title={t.rd.unline} onClick={() => (window.getSelection()?.removeAllRanges(), setNote(null), setOpen(null), onDelete(over))}>
             <Trash2 size={16} />
+            {t.rd.unlineShort}
           </button>
         )}
       </div>

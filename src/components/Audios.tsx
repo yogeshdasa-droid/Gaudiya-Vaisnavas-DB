@@ -9,6 +9,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, ListMusic, ListPlus, Plus, Tra
 import { PageHead } from "./PageHead";
 import { api, searchIn, AUDIOS_LIB, VIDEOS_LIB, AudioMark, AudioTexts, DocListItem, fileUrl, libUrl, Place, SectionText } from "../api";
 import { Lang, T } from "../i18n";
+import { LECTURES } from "../lectures";
 import { LectureGrid } from "./LectureGrid";
 import { anthologyVolumes, ANTHOLOGY, formatLecDate } from "./Anthology";
 import { foldName } from "./Sidebar";
@@ -42,7 +43,6 @@ function readBg(): Bg {
 }
 
 const DEFAULT_FOLDERS = ["O:\\Gaudiya Vaisnavas DB\\Biblioteca\\Srila Gurudeva mp3"];
-const LECTURES = "Lectures Gurudeva";
 
 // ------------------------------------------------------------------ written lectures
 

@@ -11,6 +11,10 @@ Ver DESARROLLO.md §7 «Método por grupos». Nunca sobre la BD real sin copia p
   ficha antes de tocarla y no cambian nada si se ejecutan dos veces.
 - `mapa-make.js`: genera `src/components/mapData.ts` a partir de Natural Earth 10m.
 
+- **Fichas ordenadas** (27-12-2026), en `fichas/`: `plan-notas-y-lugares.mjs` y `plan-dos-notas.mjs` sacan los planes (`notas-y-lugares.json`, `dos-notas.json`) y `sobre-la-ficha.mjs` los pone; los 117 textos
+  principales, en `fichas/textos/loteN.md` («@@ <ficha> <nombre>» empieza cada uno): `lote.mjs` los comprueba y parte, `textoprincipal.mjs` los pone, y `citas.mjs` busca cada frase entre comillas en la ficha y en los libros.
+- **Títulos de las charlas escritas** (27-12-2026), en `charlas/`: `titulos.txt` (número y título entero, a mano), `titulos-plan.mjs <biodata.db>` → `titulos.json`, y `titulos-pon.mjs <puerto>`. La segunda vez no cambia nada.
+
 - **Rellenar huecos** (25-12-2026): `node campos-vacios.mjs <plan.json> [puerto]`, plan `[{ id, name, set: { campo: texto } }]`. Solo
   escribe en campos vacíos, comprueba el nombre y la segunda pasada no cambia nada. Planes: `campos-notas1.json` (124 fichas, de sus
   propias notas) y `campos-libros2.json` (25, de Digdarśanī, Navadvīpa-dhāma y la guía de Purī).

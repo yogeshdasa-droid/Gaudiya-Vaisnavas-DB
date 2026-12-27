@@ -78,15 +78,18 @@
   font-size: 13.5px;
   line-height: 1.45;
 }
+/* as wide as its picture, and in the middle: the ✕ stays on it */
 .person-view .ency .infobox .person-cover-wrap {
   position: relative;
-  margin: 0 0 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 10px;
 }
 .person-view .ency .infobox .person-cover {
-  width: 100%;
+  width: 186px;
+  max-width: 100%;
   height: auto;
   aspect-ratio: 3 / 4;
-  max-height: 340px;
   border-radius: 2px;
   box-shadow: none;
   background: var(--sunken);
@@ -104,6 +107,16 @@
 }
 .ib-row:first-child {
   border-top: 0;
+}
+/* what is between brackets in a fact: its source, the district, the date of another calendar */
+.fact-aside {
+  color: var(--muted);
+  font-size: 0.86em;
+}
+.about-record > div {
+  white-space: pre-line;
+  line-height: 1.6;
+  padding: 4px 0 2px;
 }
 .ib-row dt {
   font-size: 12px;
@@ -263,6 +276,22 @@
   }
   .person-view .ency .infobox .person-cover {
     max-width: 200px;
+  }
+}
+/* …and there the facts go beside the picture, not below it (27-12-2026); not on paper: 18-print.css has its own way */
+@media screen {
+  @container (max-width: 860px) {
+    .person-view .ency .infobox {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: 20px;
+      align-items: start;
+    }
+    .person-view .ency .infobox > .infobox-tools,
+    .person-view .ency .infobox > .portrait-line,
+    .person-view .ency .infobox > .portrait-line ~ * {
+      grid-column: 1 / -1;
+    }
   }
 }
 /* the index of the text: a line above it, as in an encyclopedia (beside it there is no room with the infobox) */
@@ -1216,6 +1245,10 @@
 :root[data-title-font="script"] .person-view .person-name {
   font-size: 1.55em;
   line-height: 1.15;
+}
+/* its capitals and their accents (Ś) go up over the line: room below «Guru Paramparā» */
+:root[data-title-font="script"] .person-view .parampara-seal + h1 {
+  margin-top: 14px;
 }
 :root[data-title-font="classic"] .person-view .person-name,
 .title-font-opt.classic {

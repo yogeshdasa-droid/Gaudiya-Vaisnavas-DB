@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { BookOpenText, CalendarDays, Clock, Database, Headphones, Library, MapPin, FileText, HardDrive, Star, Upload, UserRound, Users, X } from "lucide-react";
 import { Bookmark, DocListItem, hueOf, PersonListItem, Place, SearchResult, Status } from "../api";
 import { Lang, T } from "../i18n";
-import { AnimatedNumber } from "./ui";
+import { AnimatedNumber, collectionLabel } from "./ui";
 import { LotusDivider, LotusMandala } from "./Logo";
 import { Calendar } from "./Calendar";
 import { Today } from "./Today";
@@ -171,10 +171,10 @@ export function Home({ t, lang, status, persons, recent, bookmarks, onPerson, on
                     <span>{persons.find((p) => p.id === r.personId)?.name ?? r.title}</span>
                   </button>
                 ) : (
-                  <button key={`d${r.docId}`} onClick={() => onRecent(r)} title={`${r.title}\n${r.collection}`} style={{ "--h": hueOf(r.collection) } as React.CSSProperties}>
+                  <button key={`d${r.docId}`} onClick={() => onRecent(r)} title={`${r.title}\n${collectionLabel(r.collection)}`} style={{ "--h": hueOf(r.collection) } as React.CSSProperties}>
                     <i className="dot" />
                     <span>{r.title}</span>
-                    <em>{r.collection}</em>
+                    <em>{collectionLabel(r.collection)}</em>
                   </button>
                 ),
               )}

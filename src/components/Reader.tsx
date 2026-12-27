@@ -14,6 +14,7 @@ import {
   BookOpenText,
   FolderOpen,
   LibraryBig,
+  ListTree,
   LocateFixed,
   Maximize2,
   Minimize2,
@@ -34,6 +35,7 @@ import { chapterAt, pagesOf } from "../chapters";
 import type { Term } from "../fold";
 import { toFind } from "../find";
 import { formatDate, Lang, T } from "../i18n";
+import type { Lecture } from "../lectures";
 import { flows, goesOn, minutesFor, paperPage, placeOfPage, readUpTo } from "../pages";
 import type { Near } from "../pdfFind";
 import { usePersisted } from "../persisted";
@@ -43,7 +45,7 @@ import { CollectionChip } from "./ui";
 import { Mandala } from "./Mandala";
 import { AaMenu } from "./reader/AaMenu";
 import { around, Here, ReaderText, Spot, TextHandle } from "./reader/ReaderText";
-import { Colour, Piece, SelectBar } from "./reader/SelectBar";
+import { Colour, Mark, PlacedLine, SelectBar } from "./reader/SelectBar";
 import type { Line } from "./reader/SectionView";
 import { useChapters } from "./reader/useChapters";
 
@@ -80,6 +82,8 @@ interface Props {
   onPerson: (id: number) => void;
   /** back to where the text was opened from (the record, the results…) */
   onBack?: () => void;
+  /** one of the written lectures (27-12-2026): the one before and the one after, their page, and their list if it is folded */
+  lecture?: { prev?: Lecture; next?: Lecture; onPage: () => void; onList?: () => void; /** read to the end */ onEnd: () => void };
   onLoaded: (doc: DocInfo) => void;
   /** where one is (to come back to it with "Back") */
   onPlace: (docId: number, at: { ordinal: number; c: number }) => void;
@@ -87,9 +91,9 @@ interface Props {
   onBookmark: (docId: number, ordinal: number, line?: Underline) => void;
   /** the bookmarks and what is underlined, of all the texts */
   bookmarks: Bookmark[];
-  onUnderline: (docId: number, pieces: Piece[], colour: Colour) => Promise<number | null>;
+  onUnderline: (docId: number, marks: Mark[], colour: Colour) => Promise<number | null>;
   onLineChange: (id: number, note: string, colour?: Colour) => void;
-  onLineDelete: (id: number) => void;
+  onLineDelete: (docId: number, lines: PlacedLine[]) => void;
   onCopy: (text: string) => void;
   onEdit: (doc: DocInfo, section: SectionText) => void;
   onTrash: (doc: DocInfo) => void;
@@ -120,6 +124,8 @@ function useLines(bookmarks: Bookmark[], docId: number | null): Map<number, Line
         now.get(b.ordinal)?.push(l) ?? now.set(b.ordinal, [l]);
       }
     for (const [ord, l] of now) {
+      // (the longest first: a word underlined inside another line is seen, and pressed, over it)
+      l.sort((x, y) => y.quote.length - x.quote.length || x.id - y.id);
       const was = kept.current.get(ord);
       if (was && JSON.stringify(was) === JSON.stringify(l)) now.set(ord, was);
     }
@@ -271,7 +277,6 @@ export function Reader(p: Props) {
   );
 
   const lines = useLines(p.bookmarks, doc?.id ?? null);
-  const allLines = useMemo(() => [...lines.values()].flat(), [lines]);
 
   const read = here && doc ? (here.end ? 1 : readUpTo(toc, here.ord, here.frac)) : 0;
   // how many times it has moved since it was opened
@@ -288,6 +293,7 @@ export function Reader(p: Props) {
       const n = moved.current.n;
       if (n > 3) setResumed(null);
       p.onPlace(doc.id, { ordinal: ord, c });
+      if (h.end) p.lecture?.onEnd();
       // a word found or a bookmark, only looked at, does not take the place of where one is reading
       const glance = target.terms.length > 0 || !!target.line || target.c !== undefined;
       if (n > (glance ? 2 : 0)) keepPlace(doc.id, { o: ord, c, p: h.end ? 1 : readUpTo(toc, ord, h.aim.frac), t: Date.now() });
@@ -318,6 +324,8 @@ export function Reader(p: Props) {
     const typing = !!on && (/^(INPUT|TEXTAREA|SELECT)$/.test(on.tagName) || on.isContentEditable);
     if (e.key === "F3") return e.preventDefault(), text.current?.hit(e.shiftKey ? -1 : 1);
     if (e.key === "Escape") return menu || where || aa ? shut() : typing ? undefined : setFull(false);
+    const other = !typing && e.ctrlKey && !e.shiftKey && (e.key === "ArrowRight" ? p.lecture?.next : e.key === "ArrowLeft" ? p.lecture?.prev : undefined);
+    if (other) return e.preventDefault(), onOpenDoc(other.id);
     if (typing || e.ctrlKey || view !== "text") return;
     const turn = (d: 1 | -1) => (e.preventDefault(), text.current?.turn(d));
     if (e.key === "PageDown" || (reading.pages && (e.key === "ArrowRight" || e.key === "ArrowDown"))) turn(1);
@@ -445,7 +453,13 @@ export function Reader(p: Props) {
   const foot = here && doc.size >= 50 && (
     <div className="page-foot">
       <i className="pf-line" style={{ transform: `scaleX(${read})` }} />
-      <span className="pf-chapter">{found.length > 0 ? (chapters[chapter]?.title ?? "") : multi && !flowing ? (toc[here.ord]?.heading ?? "") : ""}</span>
+      {/* at the end of a lecture, the one after it */}
+      {here.end && p.lecture?.next && (
+        <button className="pf-next" onClick={() => onOpenDoc(p.lecture!.next!.id)} title={t.lects.nextHint(p.lecture.next.title)}>
+          <b>{t.lects.nextOne}</b> <span>{p.lecture.next.title}</span> <ChevronRight size={13} />
+        </button>
+      )}
+      <span className="pf-chapter" hidden={here.end && !!p.lecture?.next}>{found.length > 0 ? (chapters[chapter]?.title ?? "") : multi && !flowing ? (toc[here.ord]?.heading ?? "") : ""}</span>
       {resumed !== null && !here.start && (
         <span className="resumed">
           {t.rd.resumed(Math.round(resumed * 100))}
@@ -480,16 +494,34 @@ export function Reader(p: Props) {
                 <ArrowLeft size={14} /> {t.backToRecord}
               </button>
             )}
-            <CollectionChip name={doc.collection} />
+            {p.lecture && (
+              <span className="lec-steps">
+                {p.lecture.onList && (
+                  <button className="btn ghost small" onClick={p.lecture.onList} title={t.lects.show}>
+                    <ListTree size={14} /> {t.lects.list}
+                  </button>
+                )}
+                <button className="btn ghost small" disabled={!p.lecture.prev} onClick={() => onOpenDoc(p.lecture!.prev!.id)} title={p.lecture.prev && t.lects.prevHint(p.lecture.prev.title)}>
+                  <ChevronLeft size={14} /> {t.lects.prev}
+                </button>
+                <button className="btn ghost small" disabled={!p.lecture.next} onClick={() => onOpenDoc(p.lecture!.next!.id)} title={p.lecture.next && t.lects.nextHint(p.lecture.next.title)}>
+                  {t.lects.next} <ChevronRight size={14} />
+                </button>
+              </span>
+            )}
+            <CollectionChip name={doc.collection} onClick={p.lecture?.onPage} />
             {doc.person && doc.personId && (
               <button className="person-chip" onClick={() => p.onPerson(doc.personId!)} title={t.openPerson}>
                 <UserRound size={12} /> {doc.person}
               </button>
             )}
             {doc.date && <span>{formatDate(doc.date, lang)}</span>}
-            <span className="path" title={doc.source ? `${t.importedFrom}: ${doc.source}` : undefined}>
-              {doc.dir.split("/").slice(1).join(" › ")}
-            </span>
+            {/* (the year of a lecture is in its label) */}
+            {!p.lecture && (
+              <span className="path" title={doc.source ? `${t.importedFrom}: ${doc.source}` : undefined}>
+                {doc.dir.split("/").slice(1).join(" › ")}
+              </span>
+            )}
           </div>
           <h1>{doc.title}</h1>
           {doc.tags.some((tg) => tg !== ALWAYS_ORIGINAL) && (
@@ -740,11 +772,11 @@ export function Reader(p: Props) {
           <SelectBar
             t={t}
             root={stage}
-            lines={allLines}
+            lines={lines}
             at={`${here?.ord}:${here?.c}`}
-            onAdd={(pieces, colour) => p.onUnderline(doc.id, pieces, colour)}
+            onAdd={(marks, colour) => p.onUnderline(doc.id, marks, colour)}
             onChange={p.onLineChange}
-            onDelete={p.onLineDelete}
+            onDelete={(l) => p.onLineDelete(doc.id, l)}
             onCopy={p.onCopy}
           />
         </div>

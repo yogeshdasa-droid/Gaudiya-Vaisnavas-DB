@@ -21,9 +21,11 @@ interface Props {
   onMonth: (m: string) => void;
   onYear: (y: string) => void;
   onOpenDoc: (docId: number, ordinal?: number) => void;
+  /** in «Written lectures» there are no recordings: what it says there */
+  only?: { cell: (n: number) => string; hint: string; year: (y: string) => string };
 }
 
-export function LectureGrid({ t, lang, recs, written, countWritten, month, year, onMonth, onYear, onOpenDoc }: Props) {
+export function LectureGrid({ t, lang, recs, written, countWritten, month, year, onMonth, onYear, onOpenDoc, only }: Props) {
   const G = t.au.grid;
   const loc = lang === "es" ? "es-ES" : "en-GB";
   const monthNames = useMemo(() => Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString(loc, { month: "long" })), [loc]);
@@ -68,7 +70,7 @@ export function LectureGrid({ t, lang, recs, written, countWritten, month, year,
         {years.map((y) => {
           let total = 0;
           return [
-            <button key={y} className={`lg-year${year === y ? " on" : ""}`} onClick={() => onYear(year === y ? "" : y)} title={G.yearHint(y)}>
+            <button key={y} className={`lg-year${year === y ? " on" : ""}`} onClick={() => onYear(year === y ? "" : y)} title={(only?.year ?? G.yearHint)(y)}>
               {y}
             </button>,
             ...Array.from({ length: 12 }, (_, i) => {
@@ -84,7 +86,7 @@ export function LectureGrid({ t, lang, recs, written, countWritten, month, year,
                   style={{ "--lv": level } as CSSProperties}
                   disabled={!n}
                   onClick={() => onMonth(month === ym ? "" : ym)}
-                  title={n ? `${monthNames[i]} ${y}\n${G.cell(c!.a, c!.w)}` : `${monthNames[i]} ${y}`}
+                  title={n ? `${monthNames[i]} ${y}\n${only ? only.cell(n) : G.cell(c!.a, c!.w)}` : `${monthNames[i]} ${y}`}
                 >
                   {n > 0 && <span>{n}</span>}
                 </button>
@@ -101,7 +103,7 @@ export function LectureGrid({ t, lang, recs, written, countWritten, month, year,
         {[0.18, 0.4, 0.6, 0.8, 1].map((l) => (
           <i key={l} className="lg-cell" style={{ "--lv": l } as CSSProperties} />
         ))}
-        {G.more} · {G.hint}
+        {G.more} · {only?.hint ?? G.hint}
       </div>
       {month && (
         <div className="lg-month">

@@ -1054,7 +1054,22 @@ pub fn list_bookmarks(conn: &Connection) -> rusqlite::Result<Vec<Bookmark>> {
     rows.collect()
 }
 
+/// Keeps a place of a text, or a line underlined in it. The same words underlined again are the same line, with its new colour
+/// (Whisper, 27-12-2026: one was there three times, one over the other); its note stays, if there is no other.
 pub fn add_bookmark(conn: &Connection, doc_id: i64, ordinal: i64, note: &str, line: &Underline) -> rusqlite::Result<i64> {
+    if !line.quote.is_empty() && !line.colour.is_empty() {
+        let there: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM bookmarks WHERE doc_id = ?1 AND ordinal = ?2 AND quote = ?3 AND nth = ?4 AND colour <> '' ORDER BY id LIMIT 1",
+                params![doc_id, ordinal, line.quote, line.nth],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(id) = there {
+            conn.execute("UPDATE bookmarks SET colour = ?2, note = CASE WHEN ?3 = '' THEN note ELSE ?3 END WHERE id = ?1", params![id, line.colour, note])?;
+            return Ok(id);
+        }
+    }
     let title: String = conn.query_row("SELECT title FROM docs WHERE id = ?1", [doc_id], |r| r.get(0))?;
     let heading: Option<String> = conn
         .query_row(
@@ -1074,6 +1089,24 @@ pub fn add_bookmark(conn: &Connection, doc_id: i64, ordinal: i64, note: &str, li
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_words_are_underlined_once() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        conn.execute("INSERT INTO docs(id, collection, dir, title, stem, kind) VALUES (1, 'Libros', 'Libros', 'Libro', 'libro', 'md')", []).unwrap();
+        let line = |colour: &str, nth: i64| Underline { quote: "kurvan mañju latā".into(), colour: colour.into(), nth };
+        let id = add_bookmark(&conn, 1, 0, "mi nota", &line("pink", 0)).unwrap();
+        assert_eq!(add_bookmark(&conn, 1, 0, "", &line("pink", 0)).unwrap(), id);
+        assert_eq!(add_bookmark(&conn, 1, 0, "", &line("blue", 0)).unwrap(), id);
+        let all = list_bookmarks(&conn).unwrap();
+        assert_eq!((all.len(), all[0].colour.as_str(), all[0].note.as_str()), (1, "blue", "mi nota"));
+        // the second time that the words come, in another part, and the page kept with the star, are others
+        for (ordinal, line) in [(0, line("pink", 1)), (1, line("pink", 0)), (0, line("", 0)), (0, Underline::default())] {
+            assert_ne!(add_bookmark(&conn, 1, ordinal, "", &line).unwrap(), id);
+        }
+        assert_eq!(list_bookmarks(&conn).unwrap().len(), 5);
+    }
 
     #[test]
     fn a_number_and_the_exact_name_go_first() {

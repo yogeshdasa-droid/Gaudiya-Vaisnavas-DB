@@ -17,7 +17,7 @@ import { foldName } from "./Sidebar";
 import { plainText } from "../markdown";
 import { placesOfPerson } from "../places";
 import { journeysOf } from "./journeys";
-import { linkKind, linkLabel, linkOpenTarget, splitNotes } from "../notesLinks";
+import { asides, linkKind, linkLabel, linkOpenTarget, splitAbout, splitNotes } from "../notesLinks";
 import { moveId, useReorder } from "./reorder";
 import { usePref } from "../prefs";
 
@@ -542,7 +542,7 @@ export function PersonView(p: Props) {
   // …but a record with no texts, or only short ones, shows its notes open: all of it at once
   // (14-11-2026, Whisper: «si tienen notas y los textos no son muy largos, que se vea todo del tirón»)
   const shortRecord =
-    !!person && person.id === p.id && splitNotes(person.notes).body.trim() !== "" && person.docs.reduce((n, d) => n + (d.size ?? 0), 0) < NOTES_OPEN_BELOW;
+    !!person && person.id === p.id && splitAbout(splitNotes(person.notes).body).body.trim() !== "" && person.docs.reduce((n, d) => n + (d.size ?? 0), 0) < NOTES_OPEN_BELOW;
   useEffect(() => {
     setShowNotes(shortRecord);
   }, [p.id, shortRecord]);
@@ -763,9 +763,23 @@ export function PersonView(p: Props) {
         </span>
       ),
     );
+  // what is between brackets (the source, the district…) smaller, so that the fact itself is read first (27-12-2026)
+  const fact = (value: string) => (
+    <span>
+      {asides(value).map((x, i) =>
+        x.aside ? (
+          <span key={i} className="fact-aside">
+            {x.text}
+          </span>
+        ) : (
+          x.text
+        ),
+      )}
+    </span>
+  );
   const dated = (value: string, lunar: string | null) => (
     <>
-      {value}
+      {fact(value)}
       {lunar && <span className="lunar">{lunar}</span>}
     </>
   );
@@ -782,7 +796,7 @@ export function PersonView(p: Props) {
       [t.disappearance, dated(person.disappearance, person.disappearanceDay), !!person.disappearance.trim()],
     ],
     [
-      [t.place, person.place, !!person.place.trim()],
+      [t.place, fact(person.place), !!person.place.trim()],
       [
         t.placesOfPerson,
         myPlaces.map(({ place, roles }) => (
@@ -793,10 +807,11 @@ export function PersonView(p: Props) {
         )),
         myPlaces.length > 0,
       ],
-      [t.works, person.works, !!person.works.trim()],
+      [t.works, fact(person.works), !!person.works.trim()],
     ],
   ];
-  const notes = splitNotes(person.notes);
+  const { links, body } = splitNotes(person.notes);
+  const notes = { links, ...splitAbout(body) };
   const discTotal = disciples.reduce((n, [, l]) => n + l.length, 0);
   const hasFacts = facts.flat().some(([, , show]) => show) || person.notes.trim() || disciples.length > 0;
   const allTags = person.tags
@@ -1420,6 +1435,16 @@ export function PersonView(p: Props) {
               </details>
             )}
             <PersonAudios t={t} lang={lang} name={person.name} aka={person.aka} docs={p.docs} onAudio={p.onAudio} onOpenDoc={p.onOpenLecture} />
+          {notes.about && (
+            <details className="ency-sec contemporaries about-record">
+              <summary>
+                <dt>{t.aboutRecord}</dt>
+              </summary>
+              <div className="muted small">
+                <WebLinks text={notes.about} onError={p.onToast} names={p.names} self={person.id} onPerson={p.onPerson} />
+              </div>
+            </details>
+          )}
           {notes.links.length > 0 && (
             <section className="ency-sec">
               <h2>{t.linksSection}</h2>
