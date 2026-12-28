@@ -15,11 +15,13 @@ const db = new DatabaseSync(path.join(process.env.APPDATA, "com.whispers.biodata
 const put = new Set(JSON.parse(db.prepare("SELECT value FROM meta WHERE key = 'pref:photoBooks'").get()?.value ?? "[]"));
 const doc = db.prepare("SELECT title, source FROM docs WHERE id = ? AND deleted IS NULL"), secs = db.prepare("SELECT text FROM sections WHERE doc_id = ? ORDER BY ordinal"), marks = db.prepare("SELECT count(*) n FROM bookmarks WHERE doc_id = ?");
 const state = rd("estado.json"), arg = process.argv[2];
+// the pages that Tesseract failed on (28-12-2026: 4 in 244 books; read again, all of them went well): without them the book would lose them in the app
+const failed = (id) => { const d = `${HOME}/paginas/${id}`, l = fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /^\d+\.json$/.test(f) && fs.statSync(`${d}/${f}`).size < 600 && JSON.parse(fs.readFileSync(`${d}/${f}`, "utf8")).error) : []; return l.length ? ` · ¡FALTAN PÁGINAS: ${l.map((f) => +f.slice(0, 5)).join(", ")}! (borrar su .json y pasar lee.mjs otra vez)` : ""; };
 const all = Object.entries(state).map(([id, b]) => ({ id: +id, ...b, doc: doc.get(+id) })).filter((b) => b.doc && !put.has(b.doc.source) && !LEFT.includes(b.id) && !BEFORE.includes(b.id));
 const ready = all.filter((b) => b.done && !b.error);
 if (arg === "--fichas") console.log(ready.map((b) => b.id).join());
 else if (!arg) {
-  for (const b of ready) console.log(`#${b.id} «${b.doc.title}» · ${b.pages} páginas · calidad ${b.quality?.toFixed(2)}${marks.get(b.id).n ? ` · ¡${marks.get(b.id).n} MARCADORES SUYOS!` : ""}`);
+  for (const b of ready) console.log(`#${b.id} «${b.doc.title}» · ${b.pages} páginas · calidad ${b.quality?.toFixed(2)}${marks.get(b.id).n ? ` · ¡${marks.get(b.id).n} MARCADORES SUYOS!` : ""}${failed(b.id)}`);
   for (const b of all.filter((b) => !b.done)) console.log(`(a medias #${b.id} «${b.doc.title}»: ${b.read} de ${b.pages})`);
   console.log(`${ready.length} leídos y sin poner; puestos ${put.size + BEFORE.length}, dejados a propósito ${LEFT.length}`);
 } else {

@@ -27,8 +27,20 @@ export function title(raw, times) {
 
 // the books whose titles are all there and well read; the rest, by pages: a list with half of its chapters says of the others what they are not
 const TITLED = new Set([6008, 6501, 6505, 6507, 6518, 6620, 6775]);
-// those that are read by their chapters, said by hand: [page, title]
+// printed with worn letters: many «c» were read as «e» («whieh», «erown»). A word that is none, and is one with its «c» back (and only one), is that one
+const WORN_C = new Set([6304]);
+const withC = (text) => text.replace(/[\p{L}\p{M}]{3,}/gu, (w) => {
+  if (!/e/i.test(w) || c.has(w)) return w;
+  const at = [...w.matchAll(/e/gi)].map((m) => m.index), put = (s, i) => s.slice(0, i) + (s[i] === "E" ? "C" : "c") + s.slice(i + 1);
+  const can = [...new Set(at.flatMap((i) => [put(w, i), ...at.filter((j) => j > i).map((j) => put(put(w, i), j))]))].filter((x) => c.has(x) > 2);
+  return can.length === 1 ? can[0] : w;
+});
 const drop = /^\W*(?:(?:chapter|appendix) \p{L}+|act \p{L}+|(?:january|february|march|april|may|june|july|august|september|october|november|december)(?:, 19\d\d)?|19\d\d|preface|foreword|introduction|conclusion|glossary|index)\W*$|^(?:the pastimes of (?:nityananda prabhu|lord k.*)|the glories of .*|pastimes in .*garden|mahaprabhu.s water sports.*|in narendra.*|descriptions? of.*|vaikun.ha|the \p{L}+ shower of .*|considerations|achievement of the|characteristics of|direct and indirect|putana|batsasur|the serpent k.*|manmatha.*|r.dh.-(?:sa.ga|pras.d.*)|ve.u-.*|.arad-vi.*|gaur.-t.rtha.*|varieties of planetary systems|antimaterial worlds)$/iu;
+// a Bhakti-rasāmṛta-sindhu with the number of each verse before it («||1.2.221||»); the base of verses reads it after its verse, as the whole
+// edition has it (verse_brs.rs), and took what was before, a commentary, for the verse. Here it is «[1.2.221]»: it is there, and says nothing else
+const BEFORE = new Set([6066]);
+const before = (text) => text.replace(/\|\|\s*\*?\s*(\d)\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,3}(?:\s*[-–,]\s*\d{1,3})?)\s*\*?\s*\|\|\*?/g, "[$1.$2.$3]");
+// those that are read by their chapters, said by hand: [page, title]
 const months = (year, l) => l.map(([page, m, at]) => [page, `${m} ${year}`, at]);
 const CHAPTERS = {
   6021: [[1, "Letters from Śrīla Prabhupāda, volume II"], ...months(1969, [[5, "January"], [34, "February"], [89, "March"], [134, "April"], [154, "May", /^69-5-1/], [196, "June"], [239, "July"], [296, "August"], [329, "September", /^69-9-1/], [360, "October"], [391, "November"], [422, "December"]]), ...months(1970, [[442, "January"], [487, "February"], [544, "March"], [588, "April"], [640, "May", /^70-5-1/], [670, "June"]])],
@@ -50,7 +62,8 @@ for (const id of ids ? ids.split(",").map(Number) : Object.keys(state).filter((k
   const name = b.title.replace(/ · \d+$/, "").replace(/\.pdf\b/i, "").trim();
   const byHand = CHAPTERS[id], how = byHand ? "capítulos" : TITLED.has(id) ? "títulos" : "páginas";
   const r = shape(pages, c.has, byHand ? { chapters: byHand.map(([page, title, at]) => ({ page, title, at, drop })) } : { title, by: how === "páginas" ? "pages" : undefined });
-  const clean = cleaner(c, BARE.has(id)), sections = r.sections.map((s) => ({ ...s, heading: s.heading.replace(/^…/, name), text: clean.text(s.text) }));
+  const put = WORN_C.has(id) ? withC : BEFORE.has(id) ? before : (text) => text;
+  const clean = cleaner(c, BARE.has(id)), sections = r.sections.map((s) => ({ ...s, heading: s.heading.replace(/^…/, name), text: put(clean.text(s.text)) }));
   fs.writeFileSync(path.join(out, `${id}.json`), JSON.stringify({ id, title: b.title, source: b.source, quality: r.quality, photo: true, sections }, null, 1));
   console.log(`#${id} ${name.slice(0, 50)} [${total} p.] ${how}${how === "páginas" ? "" : ": " + sections.map((s) => s.heading).join(" | ")}`);
 }
