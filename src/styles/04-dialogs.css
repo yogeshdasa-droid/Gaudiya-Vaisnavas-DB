@@ -99,7 +99,7 @@
   border-radius: 11px;
   border: 1px solid var(--border-strong);
   background: var(--sunken);
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.6;
   resize: vertical;

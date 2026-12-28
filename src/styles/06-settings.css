@@ -14,7 +14,7 @@
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: 6px;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 .rep-sample {
@@ -93,7 +93,7 @@
   height: 15px;
 }
 .dia-word {
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
 .dia-new {

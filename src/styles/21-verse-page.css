@@ -644,6 +644,30 @@
 .place-same {
   margin: 0 0 10px;
 }
+/* how a recording is called, and who sings it */
+.song-name form {
+  display: grid;
+  gap: 14px;
+}
+.song-name label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.song-name p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.song-name-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.song-pick > .icon-btn:last-child,
+.song-pick.on > .icon-btn:last-child {
+  color: var(--muted);
+}
 /* who sings it, in its sheet */
 .song-sounds {
   display: flex;

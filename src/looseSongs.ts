@@ -56,6 +56,8 @@ export function nearSongs(rel: string, songs: Known[], most = 3, not: string[] =
   const rank = new Map(songs.map((s) => [s.key, s.rank ?? 0]));
   return [...found].sort((a, b) => a[1] - b[1] || rank.get(a[0])! - rank.get(b[0])!).slice(0, most).map(([k]) => k);
 }
+/** a recording as the user calls it, to look for what sounds like it: «Unknown bhajan», once it has a title, is like that song */
+export const heardAs = (choices: SongChoices, rel: string): string => choices.called?.[rel]?.title?.replace(/\//g, " ") ?? rel;
 /** the user's own groups, to look for them by how they sound: «Krsna jinka nama hai» is said of «Krishna jin ka naam hai» too */
 export const ownGroups = (choices: SongChoices): string[] => [...new Set(Object.values(choices.groups ?? {}))].filter((g) => g && !isOurs(g)).sort((a, b) => foldName(a).localeCompare(foldName(b)));
 export const nearGroups = (rel: string, own: string[]): string[] => nearSongs(rel, own.map((g) => ({ key: g, sounds: knownBy(g, "") })), 1);

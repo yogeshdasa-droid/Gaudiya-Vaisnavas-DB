@@ -1,0 +1,38 @@
+/* ================================================================ the marks of Sanskrit, shown or not (28-12-2026; marks.ts)
+   «Plain …» are the same letters with «ā» drawn as «a»: they are there only while the marks are off, and the browser goes on
+   to the usual one (--own-…) when they are not. */
+:root {
+  --font-ui: "Plain ui", var(--own-ui);
+  --font-serif: "Plain serif", var(--own-serif);
+  --font-mono: "Plain mono", var(--own-mono);
+  --font-script: "Plain script", "Great Vibes";
+  --font-classic: "Plain classic", "Cormorant Garamond";
+  /* the letter of the texts, the one chosen in «Aa» (reading.ts) */
+  --font-text: var(--font-mono);
+}
+:root[data-letter="serif"] {
+  --font-text: var(--font-serif);
+}
+:root[data-letter="sans"] {
+  --font-text: var(--font-ui);
+}
+/* where something is written, always as it is: a name corrected without seeing its marks would lose them */
+:root[data-marks="off"] input {
+  font-family: var(--own-ui) !important;
+}
+:root[data-marks="off"] input::placeholder {
+  font-family: var(--font-ui);
+}
+:root[data-marks="off"] textarea {
+  font-family: var(--own-mono) !important;
+}
+/* the switch: like the one of the language, and the letter as it will be read */
+.marks-btn {
+  min-width: 30px;
+  font-size: 14px;
+  line-height: 1;
+  letter-spacing: 0;
+}
+:root[data-marks="off"] .marks-btn {
+  opacity: 0.75;
+}

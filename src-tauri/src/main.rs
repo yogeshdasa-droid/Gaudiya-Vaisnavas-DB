@@ -1536,6 +1536,21 @@ async fn library_add_audio(state: State<'_, AppState>, id: i64, files: Vec<Strin
     tauri::async_runtime::spawn_blocking(move || files.iter().map(|x| library::add_audio(&f, x, &singer)).collect()).await.map_err(err)?
 }
 
+/// The letters of Windows the app is written with, for the names without marks («Krsna»: src/marks.ts). Only these files:
+/// the first that is there.
+#[tauri::command]
+async fn system_font(kind: String) -> CmdResult<tauri::ipc::Response> {
+    let files: &[&str] = match kind.as_str() {
+        "ui" => &["SegUIVar.ttf", "segoeui.ttf"],
+        "mono" => &["CascadiaCode.ttf", "CascadiaMono.ttf", "consola.ttf"],
+        _ => return Err(format!("system_font: {kind}")),
+    };
+    let dir = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join("Fonts");
+    let read = move || files.iter().find_map(|f| std::fs::read(dir.join(f)).ok());
+    let bytes = tauri::async_runtime::spawn_blocking(read).await.map_err(err)?.ok_or("sin letra")?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// The records that have a library (for the button on their ficha).
 #[tauri::command]
 async fn library_ids(state: State<'_, AppState>) -> CmdResult<Vec<i64>> {
@@ -2125,6 +2140,7 @@ fn main() {
             get_library,
             set_library_folder,
             library_ids,
+            system_font,
             library_index,
             library_search,
             audio_durations,

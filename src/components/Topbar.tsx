@@ -9,6 +9,9 @@ export function Topbar(p: {
   t: T;
   lang: Lang;
   onLang: () => void;
+  /** the marks of Sanskrit (ā, ṣ) shown or not */
+  marks: boolean;
+  onMarks: () => void;
   isDark: boolean;
   onTheme: () => void;
   onSettings: () => void;
@@ -72,6 +75,9 @@ export function Topbar(p: {
       <div className="top-actions">
         <button className="lang-btn" onClick={p.onLang} title={t.language}>
           {p.lang.toUpperCase()}
+        </button>
+        <button className="lang-btn marks-btn" onClick={p.onMarks} title={p.marks ? t.marksOff : t.marksOn} aria-pressed={p.marks}>
+          {p.marks ? "ā" : "a"}
         </button>
         <button className="icon-btn" onClick={p.onTheme} title={t.theme}>
           {p.isDark ? <Sun size={18} /> : <Moon size={18} />}

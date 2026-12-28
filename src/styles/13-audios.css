@@ -480,7 +480,7 @@ button.au-chip:hover {
 }
 .au-written-head h2,
 .au-text.au-temple h2 {
-  font-family: "Great Vibes", var(--font-serif), cursive;
+  font-family: var(--font-script), var(--font-serif), cursive;
   font-weight: 400;
   font-size: 34px;
   line-height: 1.1;

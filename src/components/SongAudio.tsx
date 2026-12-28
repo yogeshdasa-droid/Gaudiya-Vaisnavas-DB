@@ -11,10 +11,11 @@ import { clock, player, Track, useNow } from "../audioPlayer";
 import { foldName } from "../fold";
 import type { T } from "../i18n";
 import { usePref } from "../prefs";
-import { bySound, choose, fileName, folderOf, pageOf, Recording, singerOf, SongChoices, whoSings, withLink, withoutLink } from "../songAudio";
+import { bySound, choose, fileName, folderOf, pageOf, Recording, SongChoices, whoIn, whoSings, withLink, withoutLink } from "../songAudio";
 import { AllSongs, allSongs } from "../songs";
 import type { SetAt } from "../verseSets";
 import { useMenu } from "./audios/Transport";
+import { NamePencil, useNamer } from "./SongName";
 import { ask, Modal } from "./ui";
 
 const FOLDER = "O:\\Gaudiya Vaisnavas DB\\_resources";
@@ -97,8 +98,10 @@ export async function changeFolder(t: T, audio: SongAudio) {
 }
 
 export const singer = (t: T, r: { singer: string }) => r.singer || t.song.other;
+/** what tells it from the others: how the user calls it, and its disc */
+const noteOf = (r: Recording) => [r.title, r.note].filter(Boolean).join(" · ");
 const tracks = (t: T, list: Recording[], name: string, at: SetAt): Track[] =>
-  list.filter((r) => !r.url).map((r) => ({ rel: r.rel, url: libUrl(SONGS_LIB, r.rel), title: name, sub: [singer(t, r), r.note].filter(Boolean).join(" · "), song: { at } }));
+  list.filter((r) => !r.url).map((r) => ({ rel: r.rel, url: libUrl(SONGS_LIB, r.rel), title: r.title ?? name, sub: [singer(t, r), r.note].filter(Boolean).join(" · "), song: { at } }));
 
 /** one of those of a song: it is played, or its page opened */
 function hear(t: T, list: Recording[], r: Recording, name: string, at: SetAt) {
@@ -144,7 +147,7 @@ export function SongPlay({ t, audio, list, name, at, now, onAdd }: { t: T; audio
               <Sign r={r} now={now} size={13} />
               <span>
                 {singer(t, r)}
-                {r.note && <em> · {r.note}</em>}
+                {noteOf(r) && <em> · {noteOf(r)}</em>}
               </span>
               {audio.lengths[r.rel] > 0 && <em>{clock(audio.lengths[r.rel])}</em>}
             </button>
@@ -182,7 +185,7 @@ export function SongSounds({ t, audio, name, at }: { t: T; audio: SongAudio; nam
           <button key={r.rel} className={`pick${on ? " on" : ""}`} aria-pressed={r.url ? undefined : on && now.playing} title={r.url ?? fileName(r.rel)} onClick={() => hear(t, list, r, name, at)}>
             <Sign r={r} now={now} size={14} />
             {singer(t, r)}
-            {r.note && <small>{r.note}</small>}
+            {noteOf(r) && <small>{noteOf(r)}</small>}
             {audio.lengths[r.rel] > 0 && <small>{clock(audio.lengths[r.rel])}</small>}
           </button>
         );
@@ -210,9 +213,10 @@ function SongPicker({ t, audio, name, songKey: key, at, onClose }: { t: T; audio
   const [link, setLink] = useState("");
   const [told, setTold] = useState("");
   const { auto, choices } = audio;
+  const namer = useNamer(t, audio);
   const links = choices.links?.[key] ?? [];
   const page = pageOf(link);
-  const singers = useMemo(() => [...new Set([...auto.keys()].map((rel) => singerOf(rel, choices.singers)))].filter(Boolean).sort((a, b) => foldName(a).localeCompare(foldName(b))), [auto, choices.singers]);
+  const singers = useMemo(() => [...new Set([...auto.keys()].map((rel) => whoIn(rel, choices)))].filter(Boolean).sort((a, b) => foldName(a).localeCompare(foldName(b))), [auto, choices]);
   const addFiles = async () => {
     if (!audio.folder || audio.missing) return changeFolder(t, audio);
     const files = await openFolder({ multiple: true, title: `${t.song.file} ${name}`, filters: [{ name: "Audio", extensions: AUDIO }] });
@@ -238,87 +242,93 @@ function SongPicker({ t, audio, name, songKey: key, at, onClose }: { t: T; audio
   const all = useMemo(
     () =>
       [...auto.keys()]
-        .map((rel) => ({ rel, singer: singerOf(rel, choices.singers), file: fileName(rel), songs: (choices.of?.[rel] ?? auto.get(rel) ?? []).map((k) => audio.names.get(k) ?? k) }))
+        .map((rel) => ({ rel, file: fileName(rel), songs: (choices.of?.[rel] ?? auto.get(rel) ?? []).map((k) => audio.names.get(k) ?? k) }))
         // those that are of no song yet, before
         .sort((a, b) => Number(a.songs.length > 0) - Number(b.songs.length > 0) || a.file.localeCompare(b.file)),
     [auto], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const words = foldName(typed).split(" ").filter(Boolean);
+  // (its title and who sings it, as they are now: they may have just been changed)
+  const called = (rel: string, file: string) => choices.called?.[rel]?.title ?? file;
   const mine = all.filter((r) => had.has(r.rel));
-  const others = all.filter((r) => !had.has(r.rel) && (!words.length || has(`${r.file} ${r.rel} ${r.singer} ${r.songs.join(" ")}`, words)));
+  const others = all.filter((r) => !had.has(r.rel) && (!words.length || has(`${called(r.rel, r.file)} ${r.rel} ${whoIn(r.rel, choices)} ${r.songs.join(" ")}`, words)));
   const row = (r: (typeof all)[number]) => {
-    const on = r.rel === now.rel;
+    const on = r.rel === now.rel, title = called(r.rel, r.file), who = whoIn(r.rel, choices);
     const elsewhere = songsOf(r.rel).filter((k) => k !== key).map((k) => audio.names.get(k) ?? k);
     return (
       <div key={r.rel} className={`song-pick${on ? " on" : ""}`}>
-        <button className="icon-btn" title={t.song.listen} onClick={() => player.play(tracks(t, [{ rel: r.rel, singer: r.singer, note: "" }], r.file, at), 0)}>
+        <button className="icon-btn" title={t.song.listen} onClick={() => player.play(tracks(t, [{ rel: r.rel, singer: who, note: "" }], title, at), 0)}>
           {on && now.playing ? <Pause size={14} /> : <Play size={14} />}
         </button>
         <label>
           <input type="checkbox" checked={songsOf(r.rel).includes(key)} onChange={(e) => audio.setChoices(choose(choices, auto, r.rel, key, e.target.checked))} />
           <span>
-            {r.file}
-            <small>{[singer(t, r), ...r.rel.split("/").slice(1, -1), elsewhere.length ? `→ ${elsewhere.join(" · ")}` : ""].filter(Boolean).join(" · ")}</small>
+            {title}
+            <small>{[singer(t, { singer: who }), ...r.rel.split("/").slice(1, -1), elsewhere.length ? `→ ${elsewhere.join(" · ")}` : ""].filter(Boolean).join(" · ")}</small>
           </span>
           {audio.lengths[r.rel] > 0 && <em>{clock(audio.lengths[r.rel])}</em>}
         </label>
+        <NamePencil t={t} onClick={() => namer.open(r.rel)} />
       </div>
     );
   };
   return (
-    <Modal
-      title={name}
-      icon={<ListMusic size={18} />}
-      wide
-      className="song-picker"
-      onClose={onClose}
-      footer={
-        <button className="btn ghost" title={t.song.folder} onClick={() => void changeFolder(t, audio)}>
-          <FolderOpen size={15} /> {audio.folder ?? t.song.folder}
-        </button>
-      }
-    >
-      {mine.map(row)}
-      {links.map((l) => (
-        <div key={l.url} className="song-pick">
-          <button className="icon-btn" title={t.song.openPage} onClick={() => hear(t, [], { rel: l.url, url: l.url, singer: l.singer, note: "" }, name, at)}>
-            <Globe size={14} />
+    <>
+      <Modal
+        title={name}
+        icon={<ListMusic size={18} />}
+        wide
+        className="song-picker"
+        onClose={onClose}
+        footer={
+          <button className="btn ghost" title={t.song.folder} onClick={() => void changeFolder(t, audio)}>
+            <FolderOpen size={15} /> {audio.folder ?? t.song.folder}
           </button>
-          <span className="song-link">
-            {l.singer || t.song.link}
-            <small>{l.url}</small>
-          </span>
-          <button className="icon-btn" title={t.song.removeLink} onClick={async () => (await ask(t.song.removeLinkAsk(l.url))) && audio.setChoices(withoutLink(choices, key, l.url))}>
-            <X size={14} />
+        }
+      >
+        {mine.map(row)}
+        {links.map((l) => (
+          <div key={l.url} className="song-pick">
+            <button className="icon-btn" title={t.song.openPage} onClick={() => hear(t, [], { rel: l.url, url: l.url, singer: l.singer, note: "" }, name, at)}>
+              <Globe size={14} />
+            </button>
+            <span className="song-link">
+              {l.singer || t.song.link}
+              <small>{l.url}</small>
+            </span>
+            <button className="icon-btn" title={t.song.removeLink} onClick={async () => (await ask(t.song.removeLinkAsk(l.url))) && audio.setChoices(withoutLink(choices, key, l.url))}>
+              <X size={14} />
+            </button>
+          </div>
+        ))}
+        <h3>{t.song.new}</h3>
+        <div className="song-new">
+          <input value={who} placeholder={t.song.whoNew} list="song-singers" spellCheck={false} onChange={(e) => setWho(e.target.value)} />
+          <datalist id="song-singers">
+            {singers.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
+          <button className="btn ghost" title={t.song.fileHint} onClick={() => void addFiles()}>
+            <FileMusic size={15} /> {t.song.file}
+          </button>
+          <input value={link} placeholder={t.song.linkHint} spellCheck={false} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addLink()} />
+          <button className="btn ghost" disabled={!link.trim()} onClick={addLink}>
+            <Link2 size={15} /> {t.song.addLink}
           </button>
         </div>
-      ))}
-      <h3>{t.song.new}</h3>
-      <div className="song-new">
-        <input value={who} placeholder={t.song.whoNew} list="song-singers" spellCheck={false} onChange={(e) => setWho(e.target.value)} />
-        <datalist id="song-singers">
-          {singers.map((s) => (
-            <option key={s} value={s} />
-          ))}
-        </datalist>
-        <button className="btn ghost" title={t.song.fileHint} onClick={() => void addFiles()}>
-          <FileMusic size={15} /> {t.song.file}
-        </button>
-        <input value={link} placeholder={t.song.linkHint} spellCheck={false} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addLink()} />
-        <button className="btn ghost" disabled={!link.trim()} onClick={addLink}>
-          <Link2 size={15} /> {t.song.addLink}
-        </button>
-      </div>
-      {told && <p className="muted small">{told}</p>}
-      <h3>{t.song.those}</h3>
-      <p className="muted small">{t.song.hint}</p>
-      <div className="person-filter">
-        <Search size={14} />
-        <input autoFocus value={typed} placeholder={t.song.find} spellCheck={false} onChange={(e) => setTyped(e.target.value)} />
-      </div>
-      {others.slice(0, MOST).map(row)}
-      {!others.length && <p className="muted">{t.song.nothing}</p>}
-      {others.length > MOST && <p className="muted">{t.song.more(others.length - MOST)}</p>}
-    </Modal>
+        {told && <p className="muted small">{told}</p>}
+        <h3>{t.song.those}</h3>
+        <p className="muted small">{t.song.hint}</p>
+        <div className="person-filter">
+          <Search size={14} />
+          <input autoFocus value={typed} placeholder={t.song.find} spellCheck={false} onChange={(e) => setTyped(e.target.value)} />
+        </div>
+        {others.slice(0, MOST).map(row)}
+        {!others.length && <p className="muted">{t.song.nothing}</p>}
+        {others.length > MOST && <p className="muted">{t.song.more(others.length - MOST)}</p>}
+      </Modal>
+      {namer.dialog}
+    </>
   );
 }

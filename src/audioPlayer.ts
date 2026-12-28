@@ -264,6 +264,12 @@ export const player = {
     }
     begin(list, index, at);
   },
+  /** a recording of the list is called another way: the bar at the bottom says it at once */
+  rename(rel: string, f: (tr: Track) => Track) {
+    if (!st.list.some((tr) => tr.rel === rel)) return;
+    set({ list: st.list.map((tr) => (tr.rel === rel ? f(tr) : tr)) });
+    if (cur()?.rel === rel) tell(cur()!);
+  },
   toggle() {
     if (!el?.src) return;
     if (el.paused) {

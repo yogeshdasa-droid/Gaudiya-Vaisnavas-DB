@@ -201,6 +201,7 @@ src/                                 (React: la interfaz)
   prefs.ts          órdenes hechos a mano, en la base de datos (metas `pref:…`); persisted.ts, los ajustes de esta ventana
   edit.ts           guardar sin pisar lo que cambió mientras tanto
   reading.ts        cómo se leen los textos («Aa»: letra, papel, márgenes…) y dónde se dejó cada uno (pref `reading`)
+  marks.ts          los nombres con signos o sin ellos (botón «ā» y tecla D): cambia el dibujo de las letras, nunca el texto (con pruebas)
   pages.ts, textpos.ts, quotes.ts, langOf.ts   cuentas del lector por páginas; la letra que está a la vista; encontrar
                     una frase subrayada aunque el texto haya cambiado; idioma de un trozo (para partir palabras)
   lectures.ts       las charlas escritas en orden: fecha y nombre de cada título, la de antes y la de después, por meses, buscarlas (con pruebas)
@@ -353,6 +354,10 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
       cuatro; de `songsOf` se diferencia en que dice también las que no son seguras y las que empiezan igual). «Poner en…»: buscar la canción, un grupo de los cuatro o uno suyo, con las
       otras de su carpeta si quiere. Lo puesto se queda en su fila con «Deshacer» hasta que se mira otro grupo (`usePlacer`, `done`). Los grupos, en `songAudio.groups` (`"*maha"`…, o el
       nombre del suyo; `""`: sacada del que dice su nombre); lo que ya dice el nombre no se escribe.
+    - **El lápiz de una grabación** (`SongName.tsx`, `useNamer`; Whisper, 28-12-2026: «¿de qué manera puedo cambiar el título?»): su título y quién la canta, cuando el archivo o su carpeta lo dicen mal.
+      Está en las filas de «Por cantante» y «Sin canción», y en el diálogo de una canción. Se guarda en `songAudio.called` (por archivo; `callIt`, `asItIs`) y el archivo no se toca. Lo que se llamaría de todos modos
+      no se escribe; el cantante que ya existe es ese, lo escriba como lo escriba (`whoIn` manda sobre `singerOf`); `""`: no se sabe. Con el título puesto, «Sin canción» propone las canciones que suenan como él (`heardAs`), y se
+      sigue encontrando por el nombre del archivo. Si suena, la barra cambia en el acto (`player.rename`). Todo `songAudio` va por la ruta del archivo: si se le cambia el nombre en Windows, se pierde dónde estaba puesta.
     - **Los stotras** (`STOTRAS`): «Dāmodarāṣṭaka 3» y no «3», para once oraciones conocidas; salen enteras en «Otras obras».
   - **«Manaḥ-śikṣā 9 pt», «… p. 43»**: dice dónde se cita el verso, no cuál es; `verse_cites::read` no lo toma por su número. «ch. 59» deja la obra sin número.
   - **Página de un verso** (`VersePage.tsx`): devanāgarī, transliteración, palabra por palabra, traducción, significado, qué dicen otros libros
@@ -457,9 +462,22 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   en WebView2; escribirlo entre llaves.
 - La ventana de `app:dev` lleva abajo un letrero rojo: Whisper la confundió con su app (`StatusBar.tsx`, `import.meta.env.DEV`).
 
+### Con signos o sin ellos: «Kṛṣṇa» o «Krsna» (28-12-2026; `marks.ts`, `styles/25-marks.css`)
+- El botón «ā» de arriba, al lado del idioma, o la tecla D (si no se está escribiendo). Se recuerda en `letterMarks` (`usePersisted`).
+- **El texto no se toca**: copiar, buscar, subrayar, los enlaces y la letra a la vista leen el texto de la pantalla, y perderían los signos. Lo
+  que cambia es la letra: `plainFont` coge cada tipo de letra de la app, le deja solo las letras con signos y las dibuja con la que no lo
+  tiene («ā» con el dibujo de «a»), y se lo da al navegador con otro nombre («Plain ui», «Plain mono»…), que en el CSS va siempre el primero.
+  Con los signos puestos no hay nada con ese nombre y se usa la letra de siempre.
+- Segoe UI y Cascadia Code se leen de Windows al pulsar el botón (`system_font`, en main.rs) y no salen del PC; las otras tres van en la app.
+- **La ñ**: solo se quita al lado de una «c» o una «j» («jñāna», «pañca»), donde el español no la tiene nunca: «año» y «Señor» se quedan
+  igual. Esa regla va dentro de la letra (tabla GSUB, `enyeTable`). Los acentos del español no se tocan.
+- **Donde se escribe, siempre con signos** (`input`, `textarea`): si no, al corregir un nombre se perderían sin verlo.
+- **Una letra nueva en el CSS**: con su variable (`--font-ui`, `--font-text`, `--font-serif`, `--font-mono`, `--font-script`, `--font-classic`),
+  nunca por su nombre: si no, ahí se seguirían viendo los signos. Los avisos al dejar el ratón encima los dibuja Windows, y los llevan siempre.
+
 ### El lector (24-12-2026)
-- **Todos los textos en la letra de máquina** (Cascadia Code; lo pidió Whisper): la letra es la variable `--font-text`, que escribe
-  `reading.ts` en `<html>`. Un texto nuevo en otra pantalla: `font-family: var(--font-text)`, nunca una letra fija.
+- **Todos los textos en la letra de máquina** (Cascadia Code; lo pidió Whisper): la letra es la variable `--font-text` (25-marks.css, según
+  el `data-letter` que escribe `reading.ts` en `<html>`). Un texto nuevo en otra pantalla: `font-family: var(--font-text)`, nunca una letra fija.
 - **Páginas**: el texto va en columnas CSS del ancho de la pantalla y se mueve con `translate3d`; dos páginas si caben (1040 px). Las
   partes se leen según hacen falta. Las charlas escritas van igual que los libros, en
   Kindle y por páginas (25-12-2026: Whisper quitó el pergamino); debajo de un audio o un vídeo, Kindle o Mandala (`BG_KEY` en Audios.tsx).
@@ -558,6 +576,12 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.42.0 (28-12-2026): los nombres con signos o sin ellos
+- **El botón «ā»** y la tecla D: §5, «Con signos o sin ellos». Archivos nuevos: `marks.ts`, `25-marks.css`, `Literata-latin.ttf` (la Literata de siempre, sin comprimir). El formato de los datos no cambia (12). 284 pruebas de la interfaz; las de Rust, las mismas.
+
+### 0.41.0 (28-12-2026; publicada con la 0.42.0): el lápiz de las canciones
+- **El lápiz de una grabación**, en «Canciones»: §5, Versos («El lápiz de una grabación»). Archivo nuevo: `SongName.tsx`. El formato de los datos no cambia (12). 276 pruebas de la interfaz; las de Rust, las mismas.
 
 ### 0.40.0 (27-12-2026): la familia en Linaje, los grupos del Árbol en dos idiomas y el menú corto
 - **La palabra de familia** al lado de la del guru, y todas las relaciones de un solo sitio (`relations`): §5, Los dibujos. **Los grupos del Árbol** (`treeGroups.ts`): ahí mismo.

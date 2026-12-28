@@ -36,8 +36,10 @@
   --chip-s: 70%;
   --radius: 12px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --font-ui: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-serif: "Literata Variable", Cambria, Georgia, serif;
+  /* (--font-ui, --font-serif and --font-mono, that the rest uses, are made of these in 25-marks.css) */
+  --own-ui: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --own-serif: "Literata Variable", Cambria, Georgia, serif;
+  --own-mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
   color-scheme: light;
 }
 
@@ -155,7 +157,7 @@ mark {
   margin: 0 -1px;
 }
 code {
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
 }
 kbd.kbd {

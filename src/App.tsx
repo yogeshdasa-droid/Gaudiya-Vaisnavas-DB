@@ -85,6 +85,7 @@ import { toMark } from "./find";
 import type { Term } from "./fold";
 import { checkUpdate, Update } from "./update";
 import { prefNow, setPref, setPrefsError } from "./prefs";
+import { showMarks } from "./marks";
 import { stored, usePersisted } from "./persisted";
 import { showsResults, useSidePanel } from "./sidePanel";
 import { enterGoes } from "./enter";
@@ -171,6 +172,9 @@ type Dialog =
 export default function App() {
   const [lang, setLang] = usePersisted<Lang>("language", "es");
   const [theme, setTheme] = usePersisted<Theme>("theme", "system");
+  // the marks of Sanskrit on the screen (28-12-2026, Whisper: «Kṛṣṇa» or «Krsna»); the texts are never changed (marks.ts)
+  const [withMarks, setWithMarks] = usePersisted("letterMarks", true);
+  useEffect(() => void showMarks(withMarks), [withMarks]);
   // 0.11.3: only the Windows 11 style is left (Whisper: "VS Code" and "Classic" out)
   const skin = "fluent";
   const [savedStyle, setReaderStyle] = usePersisted<string>("readerStyle", "kindle");
@@ -773,11 +777,13 @@ export default function App() {
       } else if (e.ctrlKey && e.key === "j") {
         e.preventDefault();
         setResultsOpen((o) => !o);
+      } else if (e.key.toLowerCase() === "d" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && !typing && !document.querySelector(".modal-backdrop, .ctx-menu")) {
+        setWithMarks((m) => !m);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [toggleSide]);
+  }, [toggleSide, setWithMarks]);
 
   const openFirst = (r: SearchResult) => {
     const to = enterGoes(r);
@@ -1448,6 +1454,8 @@ export default function App() {
         t={t}
         lang={lang}
         onLang={() => setLang(lang === "es" ? "en" : "es")}
+        marks={withMarks}
+        onMarks={() => setWithMarks((m) => !m)}
         isDark={isDark}
         onTheme={() => setTheme(isDark ? "light" : "dark")}
         onSettings={() => setDialog({ kind: "settings", tab: "general" })}

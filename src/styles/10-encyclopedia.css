@@ -1237,7 +1237,7 @@
 }
 :root[data-title-font="script"] .person-view .person-name,
 .title-font-opt.script {
-  font-family: "Great Vibes", var(--font-serif), cursive;
+  font-family: var(--font-script), var(--font-serif), cursive;
   font-weight: 400;
   font-style: normal;
   letter-spacing: 0;
@@ -1252,7 +1252,7 @@
 }
 :root[data-title-font="classic"] .person-view .person-name,
 .title-font-opt.classic {
-  font-family: "Cormorant Garamond", var(--font-serif), serif;
+  font-family: var(--font-classic), var(--font-serif), serif;
   font-style: italic;
   font-weight: 600;
   letter-spacing: 0;
@@ -1302,7 +1302,7 @@
   text-align: center;
 }
 .reader.gano-view .reader-head .reader-title h1 {
-  font-family: "Great Vibes", var(--font-serif), cursive;
+  font-family: var(--font-script), var(--font-serif), cursive;
   font-weight: 400;
   font-size: 46px;
   line-height: 1.15;
@@ -1383,7 +1383,7 @@
 }
 .hero h1.hero-title,
 :root[data-skin="fluent"] .hero h1.hero-title {
-  font-family: "Great Vibes", var(--font-serif);
+  font-family: var(--font-script), var(--font-serif);
   font-weight: 400;
   font-size: 50px;
   letter-spacing: 0;

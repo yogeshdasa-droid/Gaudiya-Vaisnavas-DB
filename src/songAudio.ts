@@ -21,17 +21,25 @@ export interface SongLink {
 }
 /** what the user chose: of a recording, its songs (none: it is of no song); how a singer's folder is shown; and the pages where a
  *  song is heard */
+/** how the user calls a recording, and who he says that sings it («»: it is not known), when its file or its folder say it wrong */
+export interface Called {
+  title?: string;
+  singer?: string;
+}
 export interface SongChoices {
   of?: Record<string, string[]>;
   singers?: Record<string, string>;
   links?: Record<string, SongLink[]>;
   /** of a recording of no song, its group (looseSongs.ts); "": it is in none */
   groups?: Record<string, string>;
+  called?: Record<string, Called>;
 }
 export interface Recording {
   rel: string;
   /** "": not known */
   singer: string;
+  /** what the user calls it, if it is not as its song */
+  title?: string;
   /** what tells it from another of the same singer: «2», «Navadvipa 2006» */
   note: string;
   /** it is no file, but a page of the web */
@@ -146,6 +154,25 @@ export function singerOf(rel: string, singers: SongChoices["singers"] = {}): str
   return i < 0 ? "" : (singers[rel.slice(0, i)] ?? rel.slice(0, i));
 }
 
+/** who sings it: who the user says, and if he says nobody, its folder */
+export const whoIn = (rel: string, choices: SongChoices): string => choices.called?.[rel]?.singer ?? singerOf(rel, choices.singers);
+/** what it is called if the user says nothing: by its songs, or by its file, without the number of the disc */
+export const plainTitle = (rel: string, keys: string[], names: Map<string, string>): string => keys.map((k) => names.get(k)).filter(Boolean).join(" · ") || fileName(rel).replace(/^\d{1,3}(\s*[-.]\s*|\s+)(?=\p{L})/u, "");
+/** The choices with the title and the singer that the user typed. What it would be called anyway is not written down (nor a title
+ *  that is left empty); a singer there is already is that one, however he types it. */
+export function callIt(choices: SongChoices, rel: string, plain: string, title: string, singer: string, singers: string[]): SongChoices {
+  const [name, typed] = [title, singer].map((s) => s.replace(/\s+/g, " ").trim());
+  const who = singers.find((s) => s === typed) ?? singers.find((s) => foldName(s) === foldName(typed)) ?? typed;
+  const one: Called = { ...(name && name !== plain && { title: name }), ...(who !== singerOf(rel, choices.singers) && { singer: who }) };
+  const next = asItIs(choices, rel);
+  return Object.keys(one).length ? { ...next, called: { ...next.called, [rel]: one } } : next;
+}
+/** the choices with a recording called again as its song or its file */
+export function asItIs(choices: SongChoices, rel: string): SongChoices {
+  const { [rel]: _was, ...called } = choices.called ?? {};
+  return { ...choices, called };
+}
+
 /** The song or songs of each recording by what its name says (done once: it is nine hundred names by all the songs). */
 export function bySound(entries: Pick<LibEntry, "rel" | "kind">[], songs: Known[]): Map<string, string[]> {
   return new Map(entries.filter((e) => e.kind === "audio").map((e) => [e.rel, songsOf(base(e.rel), songs)]));
@@ -157,7 +184,8 @@ export function whoSings(auto: Map<string, string[]>, choices: SongChoices): Map
   const out = new Map<string, Recording[]>();
   for (const [rel, said] of auto)
     for (const key of choices.of?.[rel] ?? said) {
-      const r: Recording = { rel, singer: singerOf(rel, choices.singers), note: "" };
+      const title = choices.called?.[rel]?.title;
+      const r: Recording = { rel, singer: whoIn(rel, choices), note: "", ...(title && { title }) };
       const l = out.get(key);
       if (l) l.push(r);
       else out.set(key, [r]);
@@ -234,10 +262,10 @@ export interface Sung {
 export function bySinger(auto: Map<string, string[]>, choices: SongChoices, names: Map<string, string>): { singer: string; list: Sung[] }[] {
   const out = new Map<string, Sung[]>();
   for (const [rel, said] of auto) {
-    const singer = singerOf(rel, choices.singers);
+    const singer = whoIn(rel, choices);
     const keys = (choices.of?.[rel] ?? said).filter((k) => names.has(k));
-    const title = keys.map((k) => names.get(k)).join(" · ") || fileName(rel).replace(/^\d{1,3}(\s*[-.]\s*|\s+)(?=\p{L})/u, "");
-    const one = { rel, singer, keys, title, note: rel.split("/").slice(1, -1).join(" · "), words: ` ${written(`${singer} ${title} ${rel}`)}` };
+    const plain = plainTitle(rel, keys, names), title = choices.called?.[rel]?.title ?? plain;
+    const one = { rel, singer, keys, title, note: rel.split("/").slice(1, -1).join(" · "), words: ` ${written(`${singer} ${title} ${title === plain ? "" : plain} ${rel}`)}` };
     const l = out.get(singer);
     if (l) l.push(one);
     else out.set(singer, [one]);

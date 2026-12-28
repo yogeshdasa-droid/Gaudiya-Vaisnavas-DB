@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupOf, nearGroups, nearSongs, ownGroups, placed, putBack, putInGroup, putInSong, renameGroup } from "./looseSongs";
+import { groupOf, heardAs, nearGroups, nearSongs, ownGroups, placed, putBack, putInGroup, putInSong, renameGroup } from "./looseSongs";
 import { Known, knownBy, SongChoices, songKey } from "./songAudio";
 
 const song = (name: string, first = ""): Known => ({ key: songKey(name), sounds: knownBy(name, first) });
@@ -31,6 +31,10 @@ describe("the songs that sound like it", () => {
     expect([near("Sri gadadharastakam"), near("Hare krsna"), near("Bhajans"), near("Thumaka thumaka paga")]).toEqual([[], [], [], []]);
   });
   it("does not say again the one that the user took it from", () => expect(near("Hari hari kabe mora", "hari hari kabe mora habe heno dina")).toEqual(["hari hari kabe mora hoibe sudina"]));
+  it("goes by the title that the user gave it", () => {
+    const rel = "Someone/Unknown bhajan.Mp3", called = { called: { [rel]: { title: "Bhajahu re mana / live" } } };
+    expect([nearSongs(heardAs({}, rel), songs), nearSongs(heardAs(called, rel), songs)]).toEqual([[], ["bhajahu re mana"]]);
+  });
   it("says a group of the user too", () => expect(nearGroups("A/Krsna jinka naam.Mp3", ["Kṛṣṇa Jinakā Nāma Hai", "Charlas"])).toEqual(["Kṛṣṇa Jinakā Nāma Hai"]));
 });
 

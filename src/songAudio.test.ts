@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bySinger, bySound, choose, findSung, folderOf, hasWhole, fileName, Known, knownBy, pageOf, songKey, songsOf, whoSings, withLink, withoutLink } from "./songAudio";
+import { asItIs, bySinger, bySound, callIt, choose, findSung, folderOf, hasWhole, fileName, Known, knownBy, pageOf, plainTitle, SongChoices, songKey, songsOf, whoIn, whoSings, withLink, withoutLink } from "./songAudio";
 
 const song = (name: string, first = ""): Known => ({ key: songKey(name), sounds: knownBy(name, first) });
 const songs = [
@@ -99,5 +99,39 @@ describe("all the recordings of a singer", () => {
     expect(findSung(all, "navadvipa")).toHaveLength(3);
     expect(findSung(all, " ")).toHaveLength(7);
     expect([hasWhole(" muni maharaja mana", "maha man"), hasWhole(" muni maharaja mana", "muni maha")]).toEqual([false, true]);
+  });
+});
+
+describe("what the user calls a recording", () => {
+  const rel = "Srila prabhupada/Ovinda.Mp3", other = "Srila prabhupada/04 Kabe habe bolo.Mp3", temple = "Radha krsna temple/Govinda jai jai.Mp3";
+  const auto = new Map<string, string[]>([[rel, []], [other, ["kabe habe bolo"]], [temple, []]]);
+  const names = new Map([["kabe habe bolo", "Kabe Ha’be Bôlô"], ["brahma samhita", "Śrī Brahma-saṁhitā"]]);
+  const none: SongChoices = { singers: { "Srila prabhupada": "Śrīla Prabhupāda", "Radha krsna temple": "Radha Krishna Temple (London)" }, groups: { [temple]: "*kirtan" } };
+  const singers = ["Śrīla Prabhupāda", "Radha Krishna Temple (London)"];
+  const one = callIt(none, rel, "Ovinda", "  Govindam  Ādi Puruṣam ", "radha krishna temple (london)", singers);
+  it("is its title and its singer from then on, among those of that singer", () => {
+    expect(one.called).toEqual({ [rel]: { title: "Govindam Ādi Puruṣam", singer: "Radha Krishna Temple (London)" } });
+    expect([one.groups, one.singers]).toEqual([none.groups, none.singers]);
+    expect(bySinger(auto, one, names).map((s) => [s.singer, s.list.map((r) => r.title)])).toEqual([["Radha Krishna Temple (London)", ["Govinda jai jai", "Govindam Ādi Puruṣam"]], ["Śrīla Prabhupāda", ["Kabe Ha’be Bôlô"]]]);
+  });
+  it("is found by its title, by its file and by its song", () => {
+    const two = choose(one, auto, rel, "brahma samhita", true), all = bySinger(auto, two, names).flatMap((s) => s.list);
+    for (const typed of ["adi purusam", "ovinda", "brahma samhita", "london govindam"]) expect(findSung(all, typed).map((r) => r.rel)).toEqual([rel]);
+    expect(whoSings(auto, two).get("brahma samhita")).toEqual([{ rel, singer: "Radha Krishna Temple (London)", title: "Govindam Ādi Puruṣam", note: "" }]);
+  });
+  it("does not write down what it is called anyway, nor an empty title", () => {
+    expect(callIt(none, other, plainTitle(other, ["kabe habe bolo"], names), "Kabe Ha’be Bôlô", "srila prabhupada", singers).called).toEqual({});
+    expect(callIt(one, rel, "Ovinda", " ", "Śrīla Prabhupāda", singers).called).toEqual({});
+    expect([plainTitle(other, [], names), plainTitle(rel, ["not there"], names)]).toEqual(["Kabe habe bolo", "Ovinda"]);
+  });
+  it("can be of a new singer, or of nobody known", () => {
+    expect(whoIn(rel, callIt(none, rel, "Ovinda", "", "George Harrison", singers))).toBe("George Harrison");
+    const nobody = callIt(none, rel, "Ovinda", "", "", singers);
+    expect([nobody.called, whoIn(rel, nobody)]).toEqual([{ [rel]: { singer: "" } }, ""]);
+  });
+  it("goes back to how it was, and leaves the others", () => {
+    const two = callIt(one, other, "Kabe Ha’be Bôlô", "Otra", "Śrīla Prabhupāda", singers);
+    expect(asItIs(two, rel).called).toEqual({ [other]: { title: "Otra" } });
+    expect(asItIs(none, rel)).toEqual({ ...none, called: {} });
   });
 });

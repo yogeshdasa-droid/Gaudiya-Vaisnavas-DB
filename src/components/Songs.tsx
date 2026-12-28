@@ -16,6 +16,7 @@ import { LooseSongs, usePlacer } from "./LooseSongs";
 import { PageHead } from "./PageHead";
 import { changeFolder, singer, SongAudio, useSongAudio, useSongPicker } from "./SongAudio";
 import { SongBookCovers, SongBookHits } from "./SongBooks";
+import { NamePencil, useNamer } from "./SongName";
 import { Row, useVerseSets } from "./VerseSets";
 
 /** the books that are song by song (none: only by who sings) and the recordings of their songs (null: being read) */
@@ -62,6 +63,7 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
   const places = useMemo(() => new Map(every.map((s) => [s.key, s.at])), [every]);
   const singers = useMemo(() => (audio ? bySinger(audio.auto, audio.choices, audio.names) : NONE), [audio]);
   const picker = useSongPicker(t, audio ?? null);
+  const namer = useNamer(t, audio ?? null);
   // the songs and who sings them, found by that too
   const songs = useMemo(
     () =>
@@ -118,6 +120,7 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
           </span>
           {audio!.lengths[r.rel] > 0 && <em>{clock(audio!.lengths[r.rel])}</em>}
         </button>
+        <NamePencil t={t} onClick={() => namer.open(r.rel)} />
         {words ? (
           <button className="icon-btn" title={t.au.toWords} onClick={() => onWords(words)}>
             <Quote size={14} />
@@ -245,7 +248,7 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
                 <SongBookHits t={t} books={books} typed={typed} onOpenDoc={onOpenDoc} />
               </>
             ) : isLoose ? (
-              <LooseSongs t={t} audio={audio} all={all} songs={songs} placer={placer} group={at.group} onGroup={(group) => go({ group, typed: "" })} typed={typed} onPlay={play} />
+              <LooseSongs t={t} audio={audio} all={all} songs={songs} placer={placer} group={at.group} onGroup={(group) => go({ group, typed: "" })} typed={typed} onPlay={play} onName={namer.open} />
             ) : bySong ? (
               <>
                 <div className="verse-chapters songs">
@@ -289,6 +292,7 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
       )}
       {picker.dialog}
       {placer.dialog}
+      {namer.dialog}
     </div>
   );
 }

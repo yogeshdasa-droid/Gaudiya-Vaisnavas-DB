@@ -20,8 +20,8 @@ export interface Reading {
 export const USUAL: Reading = { letter: "mono", paper: "auto", margin: 1, line: 1, justify: true, pages: true };
 
 export const LETTERS: Record<Letter, string> = {
-  mono: '"Cascadia Code", "Cascadia Mono", Consolas, monospace',
-  serif: '"Literata Variable", Cambria, Georgia, serif',
+  mono: "var(--font-mono)",
+  serif: "var(--font-serif)",
   sans: "var(--font-ui)",
 };
 /** the typewriter letter is wide: drawn a little smaller, as many words fit as with the others */
@@ -47,11 +47,10 @@ let now = tidyReading(stored<unknown>("reading", null));
 const subs = new Set<() => void>();
 function draw() {
   const s = document.documentElement.style;
-  s.setProperty("--font-text", LETTERS[now.letter]);
   s.setProperty("--read-scale", String(SCALE[now.letter]));
   s.setProperty("--read-line", String(LINE[now.line]));
   s.setProperty("--read-align", now.justify ? "justify" : "left");
-  document.documentElement.dataset.letter = now.letter;
+  document.documentElement.dataset.letter = now.letter; // (--font-text: 25-marks.css)
   document.documentElement.dataset.paper = now.paper;
 }
 if (typeof document !== "undefined") draw();

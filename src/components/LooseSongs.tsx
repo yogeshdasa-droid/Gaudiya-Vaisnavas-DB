@@ -9,9 +9,10 @@ import { clock, player, useNow } from "../audioPlayer";
 import { foldName } from "../fold";
 import type { T } from "../i18n";
 import { fileName, findSung, SongChoices, Sung } from "../songAudio";
-import { GROUPS, isOurs, nearGroups, nearSongs, ownGroups, placed, putBack, putInGroup, putInSong, renameGroup } from "../looseSongs";
+import { GROUPS, heardAs, isOurs, nearGroups, nearSongs, ownGroups, placed, putBack, putInGroup, putInSong, renameGroup } from "../looseSongs";
 import { findSongs, Song } from "../verseSets";
 import { singer, SongAudio } from "./SongAudio";
+import { NamePencil } from "./SongName";
 import { Modal } from "./ui";
 
 type OneSong = Song & { key: string; who: string };
@@ -51,7 +52,7 @@ export function usePlacer(t: T, audio: SongAudio | null, songs: OneSong[], loose
 }
 export type Placer = ReturnType<typeof usePlacer>;
 
-export function LooseSongs({ t, audio, all, songs, placer, group, onGroup, typed, onPlay }: { t: T; audio: SongAudio; /** all the recordings */ all: Sung[]; songs: OneSong[]; placer: Placer; group: string; onGroup: (g: string) => void; typed: string; onPlay: (list: Sung[], i: number) => void }) {
+export function LooseSongs({ t, audio, all, songs, placer, group, onGroup, typed, onPlay, onName }: { t: T; audio: SongAudio; /** all the recordings */ all: Sung[]; songs: OneSong[]; placer: Placer; group: string; onGroup: (g: string) => void; typed: string; onPlay: (list: Sung[], i: number) => void; /** its title and who sings it, to be changed */ onName: (rel: string) => void }) {
   const now = useNow();
   const { choices, auto } = audio;
   const { done } = placer;
@@ -71,8 +72,8 @@ export function LooseSongs({ t, audio, all, songs, placer, group, onGroup, typed
   const found = useRef<{ of: SongAudio["auto"]; near: Map<string, string[]> }>({ of: auto, near: new Map() });
   if (found.current.of !== auto) found.current = { of: auto, near: new Map() };
   const near = (rel: string) => {
-    const l = found.current.near.get(rel) ?? nearSongs(rel, audio.all.known, 3, choices.of?.[rel] ? auto.get(rel) : []);
-    found.current.near.set(rel, l);
+    const as = heardAs(choices, rel), l = found.current.near.get(as) ?? nearSongs(as, audio.all.known, 3, choices.of?.[rel] ? auto.get(rel) : []);
+    found.current.near.set(as, l);
     return l;
   };
   // (of those to be placed, the ones that sound like a song before: a click and that is it)
@@ -121,10 +122,11 @@ export function LooseSongs({ t, audio, all, songs, placer, group, onGroup, typed
               <button title={r.rel} onClick={() => onPlay(rows, i)}>
                 {on && now.playing ? <Pause size={15} /> : <Play size={15} />}
                 <span>
-                  {put ? fileName(r.rel) : r.title}
+                  {put ? (choices.called?.[r.rel]?.title ?? fileName(r.rel)) : r.title}
                   <small>{[singer(t, r), r.note, audio.lengths[r.rel] > 0 && clock(audio.lengths[r.rel]), typed && !put && where && groupName(t, where)].filter(Boolean).join(" · ")}</small>
                 </span>
               </button>
+              <NamePencil t={t} onClick={() => onName(r.rel)} />
               <span className="loose-put">
                 {put ? (
                   <>
@@ -138,7 +140,7 @@ export function LooseSongs({ t, audio, all, songs, placer, group, onGroup, typed
                 ) : (
                   <>
                     {!where &&
-                      nearGroups(r.rel, own).map((g) => (
+                      nearGroups(heardAs(choices, r.rel), own).map((g) => (
                         <button key={g} className="pick near" title={t.song.putHere(g)} onClick={() => placer.put([r.rel], { group: g })}>
                           <span>{t.song.isIt(g)}</span>
                         </button>
@@ -176,7 +178,7 @@ function PlaceDialog({ t, audio, r, songs, loose, onPut, onClose }: { t: T; audi
   // (those of its folder that are where it is: thirteen parts of an opera are put at once)
   const same = loose.filter((x) => x.rel !== r.rel && folder && x.rel.startsWith(`${folder}/`) && !x.rel.slice(folder.length + 1).includes("/") && placed(choices, x.rel) === where);
   const rels = [r.rel, ...(others ? same.map((x) => x.rel) : [])];
-  const near = useMemo(() => new Set(nearSongs(r.rel, audio.all.known, 8, choices.of?.[r.rel] ? auto.get(r.rel) : [])), [r.rel, audio.all.known]); // eslint-disable-line react-hooks/exhaustive-deps
+  const near = useMemo(() => new Set(nearSongs(heardAs(choices, r.rel), audio.all.known, 8, choices.of?.[r.rel] ? auto.get(r.rel) : [])), [r.rel, audio.all.known]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = typed.trim() ? (findSongs(songs, typed) as OneSong[]) : [...near].map((k) => songs.find((s) => s.key === k)).filter((s) => !!s);
   const own = ownGroups(choices);
   const on = r.rel === now.rel;
