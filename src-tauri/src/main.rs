@@ -1557,10 +1557,78 @@ async fn library_ids(state: State<'_, AppState>) -> CmdResult<Vec<i64>> {
     Ok(state.read(library::all_folders)?.into_iter().map(|(id, _)| id).collect())
 }
 
+/// `later`: books that are not read now (their text is in the app: «Advanced search»).
 #[tauri::command]
-async fn library_index(state: State<'_, AppState>, id: i64) -> CmdResult<library::IndexState> {
+async fn library_index(state: State<'_, AppState>, id: i64, later: Option<std::collections::HashSet<String>>) -> CmdResult<library::IndexState> {
     let f = state.read(|c| library::folder_of(c, id))?.ok_or("Sin carpeta")?;
-    library::update_index(&state.db_path, &f)
+    let db = state.db_path.clone();
+    tauri::async_runtime::spawn_blocking(move || library::update_index(&db, &f, &later.unwrap_or_default())).await.map_err(err)?
+}
+
+/// What has the words, in everything there is: «Advanced search».
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Everywhere {
+    docs: Vec<search::FoundDoc>,
+    files: Vec<library::Found>,
+    persons: Vec<i64>,
+    /// the words, to mark them
+    terms: Vec<text::Term>,
+    /// the words as one phrase, for the extracts: they are taken from where they are together
+    phrase: Vec<text::Term>,
+    /// words a letter away that were looked for too
+    also: Vec<String>,
+}
+
+/// With less than this, words that differ in a letter are looked for too (as search::search does).
+const FEW_FOUND: usize = 4;
+
+/// Every text, record and file of a library with the words. `files_only`: only the files of the libraries (the search box on top).
+#[tauri::command]
+async fn find_everywhere(state: State<'_, AppState>, query: String, prefix: bool, files_only: bool) -> CmdResult<Everywhere> {
+    let folders = state.read(library::all_folders)?;
+    let look = |read: search::Parsed, also: Vec<String>| -> CmdResult<Everywhere> {
+        let mut out = Everywhere { docs: vec![], files: vec![], persons: vec![], terms: read.terms, phrase: vec![], also };
+        let Some(fts) = read.fts else { return Ok(out) };
+        if !files_only {
+            (out.docs, out.persons) = state.read(|c| Ok((search::find_docs(c, &fts).map_err(err)?, search::find_persons(c, &fts).map_err(err)?)))?;
+        }
+        out.files = library::find(&state.db_path, &folders, &fts)?;
+        if let Some((fts, terms)) = read.phrase {
+            if !files_only {
+                let so = state.read(|c| search::find_docs(c, &fts).map_err(err))?;
+                search::together_first(&mut out.docs, so);
+            }
+            library::together_first(&mut out.files, library::find(&state.db_path, &folders, &fts)?);
+            out.phrase = terms;
+        }
+        Ok(out)
+    };
+    let found = look(search::parse_query(&query, prefix), vec![])?;
+    if found.terms.is_empty() || found.docs.len() + found.files.len() >= FEW_FOUND || files_only {
+        return Ok(found);
+    }
+    match state.read(|c| search::wider(c, &query, prefix).map_err(err))? {
+        Some((read, also)) => look(read, also),
+        None => Ok(found),
+    }
+}
+
+/// The extracts of what is on screen: of texts (text, part) and of files of the libraries (library, file, where).
+#[tauri::command]
+async fn find_extracts(state: State<'_, AppState>, terms: Vec<text::Term>, docs: Vec<(i64, i64)>, files: Vec<(i64, String, i64)>) -> CmdResult<(Vec<String>, Vec<String>)> {
+    let folders = state.read(library::all_folders)?;
+    let files: Vec<(String, String, i64)> = files
+        .into_iter()
+        .map(|(lib, rel, at)| (folders.iter().find(|(id, _)| *id == lib).map(|(_, f)| f.clone()).unwrap_or_default(), rel, at))
+        .collect();
+    Ok((state.read(|c| search::extracts(c, &docs, &terms).map_err(err))?, library::extracts(&state.db_path, &files, &terms)?))
+}
+
+/// How each text begins, and a piece of its middle: [text, beginning, piece].
+#[tauri::command]
+async fn doc_samples(state: State<'_, AppState>) -> CmdResult<Vec<(i64, String, String)>> {
+    state.read(|c| search::doc_samples(c).map_err(err))
 }
 
 /// How long each recording of a library lasts, in seconds (Audios, 18-11-2026; kept in «biodata-duraciones.json»).
@@ -2143,6 +2211,9 @@ fn main() {
             system_font,
             library_index,
             library_search,
+            find_everywhere,
+            find_extracts,
+            doc_samples,
             audio_durations,
             build_verse_index,
             verse_index_status,

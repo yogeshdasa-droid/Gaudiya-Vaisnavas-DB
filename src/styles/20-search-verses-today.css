@@ -154,6 +154,16 @@
   vertical-align: -2px;
   color: var(--muted);
 }
+.res-rec.in-lib > .snippet {
+  margin-top: 3px;
+  font-size: 12.5px;
+}
+.to-find {
+  margin: 4px 8px 0;
+}
+.to-find svg {
+  vertical-align: -2px;
+}
 .res-place {
   align-items: flex-start;
   gap: 12px;

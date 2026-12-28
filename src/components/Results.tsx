@@ -1,16 +1,18 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, ChevronDown, FileText, Film, Folder, Headphones, ListTree, MapPin, Mic, Quote, SearchX, SlidersHorizontal, UserRound, X } from "lucide-react";
-import { fileUrl, Hit, hueOf, Place, SearchResult, Sort } from "../api";
+import { BookOpen, ChevronDown, FileText, Film, Folder, Headphones, Library, ListTree, MapPin, Mic, Quote, SearchX, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { DocListItem, fileUrl, Hit, hueOf, PersonListItem, Place, SearchResult, Sort } from "../api";
 import { foldName, highlightParts, Term } from "../fold";
 import { Lang, T } from "../i18n";
 import { inTab, listsTexts, RESULT_TABS, ResultTab, tabCounts } from "../resultTabs";
 import { pageRef, shortRef, titleOf, VerseKey, VersesAt } from "../verseRefs";
+import { formatLecDate } from "./Anthology";
 import { langShown, Rec } from "./Audios";
 import { recMatch, titleOfRec, useRecordings } from "./recordings";
 import { FoundVerses, inTheirs } from "./useVerses";
 import { VerseCard } from "./VerseCard";
 import { AnimatedNumber, CollectionChip, collectionLabel } from "./ui";
 import { useAudioData } from "../audioData";
+import { LibOpening, openInLib, useExtracts, useInLibraries, whereIn } from "./useCatalog";
 
 export interface Filters {
   collections: string[];
@@ -31,7 +33,7 @@ export const hasFilter = (f: Filters) =>
 /** how to search: in the texts, only in the titles, or by what it means */
 export type SearchMode = "text" | "titles" | "meaning";
 
-interface Props {
+interface Props extends LibOpening {
   t: T;
   lang: Lang;
   /** the tab, for words looked for in the whole library (null: only the texts of a folder, a record, a text; or no words) */
@@ -40,6 +42,10 @@ interface Props {
   query: string;
   verses: FoundVerses & { busy: boolean; preparing: boolean };
   places: Place[];
+  docs: DocListItem[];
+  persons: PersonListItem[];
+  /** «Advanced search», with the same words */
+  onAdvanced: () => void;
   onVerse: (v: VerseKey) => void;
   /** a chapter or a canto of «Versos» */
   onVersePage: (at: VersesAt) => void;
@@ -82,6 +88,8 @@ export function findPlaces(places: Place[], q: string): { named: Place[]; told: 
 }
 /** how many of each kind are seen in «Todo» */
 const FEW = { persons: 3, places: 6, verses: 2 };
+/** of the libraries of the records, in «Todo» */
+const FEW_LIB = 3;
 /** and of the recordings, in «Charlas», before asking for them all */
 const FEW_RECS = 5;
 
@@ -176,6 +184,11 @@ export function Results(p: Props) {
   const videos = useMemo(() => recMatch(recordings?.video ?? [], words), [recordings, words]);
   const { named, told } = useMemo(() => findPlaces(p.places, words), [p.places, words]);
   const own = useAudioData();
+  // the libraries of the records (Śrīla Prabhupāda's lectures, conversations and videos…): the first ones, and the way to all
+  const inLibs = tab === "all" || tab === "talks";
+  const libs = useInLibraries(inLibs && p.mode !== "meaning" ? p.query : "", p.docs, p.persons, p.prefix, p.mode === "titles");
+  const libsShown = libs.list.slice(0, tab === "talks" ? FEW_RECS : FEW_LIB);
+  const libsHtml = useExtracts(libsShown, libs.found);
   const persons = hasQuery && result && !filters.collections.length ? result.persons : [];
   const n = tabCounts(result?.facets ?? [], { persons: persons.length, verses: verses.list.length, versesByRef: verses.isRef, places: named.length + told.length, recordings: audios.length + videos.length });
   // (by the titles or the meaning, the records are not looked for: how many there are is not known until their tab is opened)
@@ -250,6 +263,31 @@ export function Results(p: Props) {
       </Kind>
     );
   const verseCard = (v: FoundVerses["list"][number], brief: boolean) => <VerseCard key={`${v.id}:${v.doc_id}:${v.ordinal}`} t={t} v={inTheirs(v, lang)} brief={brief} onVerse={p.onVerse} onOpenDoc={p.onOpenDoc} />;
+  const someLibs = libsShown.length > 0 && (
+    <Kind t={t} lang={lang} icon={<Library size={14} />} name={t.find.inLibraries} n={libs.list.length}>
+      {libsShown.map((m) => {
+        const x = m.item, html = libsHtml.get(x.key), I = x.kind === "video" ? Film : x.kind === "audio" ? Headphones : FileText;
+        const where = m.inText && html ? whereIn(t, x, m.inText) : "";
+        return (
+          <button key={x.key} className="res-rec in-lib" onClick={() => openInLib(m, libs.list, libs.entries, libs.found, p)}>
+            <span>
+              <I size={13} /> {x.title}
+            </span>
+            <em>{[x.date.length === 10 ? formatLecDate(x.date, lang) : x.date, x.place, x.who].filter(Boolean).join(" · ")}</em>
+            {html && (
+              <span className="snippet">
+                {where && <b>{where} · </b>}
+                <span dangerouslySetInnerHTML={{ __html: html }} />
+              </span>
+            )}
+          </button>
+        );
+      })}
+      <button className="link-btn small to-find" onClick={p.onAdvanced} title={t.find.open}>
+        <SlidersHorizontal size={13} /> {t.find.seeAll}
+      </button>
+    </Kind>
+  );
   const versePage = verses.page && (
     <button className="res-page" onClick={() => p.onVersePage(verses.page!)}>
       <BookOpen size={15} />
@@ -428,7 +466,7 @@ export function Results(p: Props) {
       <div className="result-list" ref={listRef}>
         {result?.error && <div className="error-box">{result.error}</div>}
         {!result && [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} />)}
-        {result && !result.error && !loading && !verses.busy && (texts ? hits.length === 0 : !count[tab]) && (!mixed || (!persons.length && nothing && !count.places && !audios.length && !videos.length)) && (tab !== "talks" || (!audios.length && !videos.length)) && (tab !== "verses" || nothing) && (
+        {result && !result.error && !loading && !verses.busy && (texts ? hits.length === 0 : !count[tab]) && (!inLibs || !libs.list.length) && (!mixed || (!persons.length && nothing && !count.places && !audios.length && !videos.length)) && (tab !== "talks" || (!audios.length && !videos.length)) && (tab !== "verses" || nothing) && (
           <div className="empty-state small">
             <SearchX size={34} />
             <p>{tab === "verses" ? (verses.preparing ? t.versesNotYet : t.versesNothing) : t.noResults}</p>
@@ -465,6 +503,7 @@ export function Results(p: Props) {
                 </span>
               </button>
             )}
+            {someLibs}
             {hits.length > 0 && result && (
               <Kind t={t} lang={lang} icon={<FileText size={14} />} name={t.resInTexts} n={result.total} />
             )}
@@ -484,6 +523,7 @@ export function Results(p: Props) {
           <div className="res-some">
             {recs("audio", audios, t.audios, <Headphones size={14} />, p.onAudio)}
             {recs("video", videos, t.videos, <Film size={14} />, p.onVideo)}
+            {someLibs}
             {hits.length > 0 && result && <Kind t={t} lang={lang} icon={<Mic size={14} />} name={t.resWritten} n={result.total} />}
           </div>
         )}

@@ -586,17 +586,83 @@ pub fn index_path(db_path: &Path) -> PathBuf {
     db_path.with_file_name("biodata-biblioteca.db")
 }
 
-fn open_index(db_path: &Path) -> Res<Connection> {
+/// How the texts are kept in the index: 2, with the same folded words as the search of the app («Krishna» = «Kṛṣṇa»).
+const INDEX_VERSION: i64 = 2;
+static MAKING: Mutex<()> = Mutex::new(());
+
+/// The index as it is (its list of files is the same in every version).
+fn connect(db_path: &Path) -> Res<Connection> {
     let c = Connection::open(index_path(db_path)).map_err(e)?;
+    c.busy_timeout(std::time::Duration::from_secs(60)).map_err(e)?;
+    // (it can be made again from the files: a sudden power cut may lose the last ones, never spoil it)
     c.execute_batch(
         "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
          CREATE TABLE IF NOT EXISTS files(folder TEXT NOT NULL, rel TEXT NOT NULL, size INTEGER, mtime INTEGER,
-           PRIMARY KEY(folder, rel));
-         CREATE VIRTUAL TABLE IF NOT EXISTS pieces USING fts5(folder UNINDEXED, rel UNINDEXED, at UNINDEXED, text,
-           tokenize = 'unicode61 remove_diacritics 2');",
+           PRIMARY KEY(folder, rel));",
     )
     .map_err(e)?;
     Ok(c)
+}
+
+fn version(c: &Connection) -> Res<i64> {
+    c.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(e)
+}
+
+fn open_index(db_path: &Path) -> Res<Connection> {
+    let mut c = connect(db_path)?;
+    if version(&c)? < INDEX_VERSION {
+        let _one = MAKING.lock().unwrap_or_else(|p| p.into_inner());
+        if version(&c)? < INDEX_VERSION {
+            fold_index(&mut c)?;
+        }
+    }
+    Ok(c)
+}
+
+/// The index of before (version 1: its words as they are written) into the one of now, without reading the files again.
+fn fold_index(c: &mut Connection) -> Res<()> {
+    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(e)?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS texts(id INTEGER PRIMARY KEY, folder TEXT NOT NULL, rel TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL);
+         CREATE INDEX IF NOT EXISTS texts_of ON texts(folder, rel);
+         CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(body, content='', contentless_delete=1,
+           tokenize='unicode61 remove_diacritics 0', prefix='2 3');",
+    )
+    .map_err(e)?;
+    let before = tx.query_row("SELECT count(*) > 0 FROM sqlite_master WHERE name = 'pieces'", [], |r| r.get::<_, bool>(0)).map_err(e)?;
+    if before {
+        {
+            let mut st = tx.prepare("SELECT folder, rel, at, text FROM pieces").map_err(e)?;
+            let mut rows = st.query([]).map_err(e)?;
+            while let Some(r) = rows.next().map_err(e)? {
+                let (folder, rel, at, text): (String, String, i64, String) =
+                    (r.get(0).map_err(e)?, r.get(1).map_err(e)?, r.get(2).map_err(e)?, r.get(3).map_err(e)?);
+                put_piece(&tx, &folder, &rel, at, &text)?;
+            }
+        }
+        tx.execute_batch("DROP TABLE pieces").map_err(e)?;
+    }
+    tx.pragma_update(None, "user_version", INDEX_VERSION).map_err(e)?;
+    tx.commit().map_err(e)?;
+    if before {
+        // (only to give back its room: without it the search is the same)
+        let _ = c.execute_batch("VACUUM");
+    }
+    Ok(())
+}
+
+fn put_piece(c: &Connection, folder: &str, rel: &str, at: i64, text: &str) -> Res<()> {
+    c.prepare_cached("INSERT INTO texts(folder, rel, at, text) VALUES (?1, ?2, ?3, ?4)").map_err(e)?.execute(params![folder, rel, at, text]).map_err(e)?;
+    let folded = crate::fold::fold_text(&crate::text::plain(text));
+    c.prepare_cached("INSERT INTO words(rowid, body) VALUES (?1, ?2)").map_err(e)?.execute(params![c.last_insert_rowid(), folded]).map_err(e)?;
+    Ok(())
+}
+
+fn drop_pieces(c: &Connection, folder: &str, rel: &str) -> Res<()> {
+    c.execute("DELETE FROM words WHERE rowid IN (SELECT id FROM texts WHERE folder = ?1 AND rel = ?2)", params![folder, rel]).map_err(e)?;
+    c.execute("DELETE FROM texts WHERE folder = ?1 AND rel = ?2", params![folder, rel]).map_err(e)?;
+    Ok(())
 }
 
 fn mtime(p: &Path) -> i64 {
@@ -689,8 +755,9 @@ pub struct IndexState {
     pub changed: usize,
 }
 
-/// Brings the index of a library up to date (only the files new or changed since the last time).
-pub fn update_index(db_path: &Path, folder: &str) -> Res<IndexState> {
+/// Brings the index of a library up to date (only the files new or changed since the last time). `later`: the books that
+/// are not read now (the app has their text already, and reading a PDF is slow); those that were read stay.
+pub fn update_index(db_path: &Path, folder: &str, later: &std::collections::HashSet<String>) -> Res<IndexState> {
     let entries = scan(folder)?;
     let mut c = open_index(db_path)?;
     let known: std::collections::HashMap<String, (i64, i64)> = {
@@ -704,14 +771,14 @@ pub fn update_index(db_path: &Path, folder: &str) -> Res<IndexState> {
     for x in &wanted {
         let p = root.join(&x.rel);
         let m = mtime(&p);
-        if known.get(&x.rel) == Some(&(x.size as i64, m)) {
+        if known.get(&x.rel) == Some(&(x.size as i64, m)) || later.contains(&x.rel) {
             continue;
         }
         let pieces = pieces_of(&p);
         let tx = c.transaction().map_err(e)?;
-        tx.execute("DELETE FROM pieces WHERE folder = ?1 AND rel = ?2", params![folder, x.rel]).map_err(e)?;
+        drop_pieces(&tx, folder, &x.rel)?;
         for (at, text) in pieces {
-            tx.execute("INSERT INTO pieces(folder, rel, at, text) VALUES (?1, ?2, ?3, ?4)", params![folder, x.rel, at, text]).map_err(e)?;
+            put_piece(&tx, folder, &x.rel, at, &text)?;
         }
         tx.execute("INSERT OR REPLACE INTO files(folder, rel, size, mtime) VALUES (?1, ?2, ?3, ?4)", params![folder, x.rel, x.size as i64, m])
             .map_err(e)?;
@@ -721,7 +788,7 @@ pub fn update_index(db_path: &Path, folder: &str) -> Res<IndexState> {
     // files that are gone
     let present: std::collections::HashSet<&str> = wanted.iter().map(|x| x.rel.as_str()).collect();
     for rel in known.keys().filter(|r| !present.contains(r.as_str())) {
-        c.execute("DELETE FROM pieces WHERE folder = ?1 AND rel = ?2", params![folder, rel]).map_err(e)?;
+        drop_pieces(&c, folder, rel)?;
         c.execute("DELETE FROM files WHERE folder = ?1 AND rel = ?2", params![folder, rel]).map_err(e)?;
     }
     Ok(IndexState { files: wanted.len(), changed })
@@ -733,35 +800,96 @@ pub struct Hit {
     pub rel: String,
     /// page of a book, piece of a page, second of a video's subtitles
     pub at: i64,
+    /// HTML, with what was looked for in <mark>
     pub snippet: String,
 }
 
-/// The words looked for, as an FTS query: each word as typed (quoted), all of them.
-fn fts_query(q: &str) -> String {
-    q.split_whitespace().map(|w| format!("\"{}\"", w.replace('"', ""))).collect::<Vec<_>>().join(" ")
-}
+/// How long an extract is, in words.
+const EXTRACT: usize = 34;
 
 /// Search only in one library's texts.
 pub fn search(db_path: &Path, folder: &str, q: &str, limit: usize) -> Res<Vec<Hit>> {
-    if q.trim().is_empty() {
-        return Ok(vec![]);
-    }
+    let read = crate::search::parse_query(q, false);
+    let Some(fts) = &read.fts else { return Ok(vec![]) };
     let c = open_index(db_path)?;
     let mut st = c
         .prepare(
-            "SELECT rel, at, snippet(pieces, 3, '«', '»', ' … ', 24) FROM pieces
-             WHERE pieces MATCH ?2 AND folder = ?1 ORDER BY rank LIMIT ?3",
+            "SELECT t.rel, t.at, t.text FROM words JOIN texts t ON t.id = words.rowid
+             WHERE words MATCH ?2 AND t.folder = ?1 ORDER BY bm25(words) LIMIT ?3",
         )
         .map_err(e)?;
     let rows = st
-        .query_map(params![folder, fts_query(q), limit as i64], |r| Ok(Hit { rel: r.get(0)?, at: r.get(1)?, snippet: r.get(2)? }))
+        .query_map(params![folder, fts, limit as i64], |r| {
+            let text: String = r.get(2)?;
+            Ok(Hit { rel: r.get(0)?, at: r.get(1)?, snippet: crate::text::snippet(&text, &read.terms, EXTRACT).0 })
+        })
         .map_err(e)?;
     rows.collect::<Result<_, _>>().map_err(e)
 }
 
+/// A file of any library with the words looked for.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Found {
+    /// whose library
+    pub lib: i64,
+    pub rel: String,
+    /// the page, the piece or the second that has them best
+    pub at: i64,
+    /// how many pages or pieces have them
+    pub times: i64,
+    /// how well it has them (bm25: the lower the better)
+    pub score: f64,
+}
+
+/// Every file of these libraries that has the words (an FTS expression of search::parse_query), each one once.
+pub fn find(db_path: &Path, folders: &[(i64, String)], fts: &str) -> Res<Vec<Found>> {
+    let c = open_index(db_path)?;
+    let mut st = c
+        .prepare(
+            "WITH hits AS MATERIALIZED (
+               SELECT t.folder AS folder, t.rel AS rel, t.at AS at, bm25(words) AS score
+               FROM words JOIN texts t ON t.id = words.rowid WHERE words MATCH ?1)
+             SELECT folder, rel, at, count(*), min(score) FROM hits GROUP BY folder, rel",
+        )
+        .map_err(e)?;
+    let mut rows = st.query([fts]).map_err(e)?;
+    let mut out = Vec::new();
+    while let Some(r) = rows.next().map_err(e)? {
+        let folder: String = r.get(0).map_err(e)?;
+        // (the index keeps those of a folder that is no longer linked)
+        let Some((lib, _)) = folders.iter().find(|(_, f)| *f == folder) else { continue };
+        out.push(Found { lib: *lib, rel: r.get(1).map_err(e)?, at: r.get(2).map_err(e)?, times: r.get(3).map_err(e)?, score: r.get(4).map_err(e)? });
+    }
+    Ok(out)
+}
+
+/// Before any other, those that have the words one after the other (search::together_first, for the files).
+pub fn together_first(all: &mut [Found], so: Vec<Found>) {
+    let so: HashMap<(i64, String), Found> = so.into_iter().map(|x| ((x.lib, x.rel.clone()), x)).collect();
+    for x in all {
+        if let Some(best) = so.get(&(x.lib, x.rel.clone())) {
+            (x.at, x.score) = (best.at, best.score + crate::search::TOGETHER);
+        }
+    }
+}
+
+/// The extracts of those files, for what is on screen: (folder, file, page or piece or second) → HTML with <mark>.
+pub fn extracts(db_path: &Path, wanted: &[(String, String, i64)], terms: &[crate::text::Term]) -> Res<Vec<String>> {
+    let c = open_index(db_path)?;
+    let mut st = c.prepare("SELECT text FROM texts WHERE folder = ?1 AND rel = ?2 AND at = ?3 LIMIT 1").map_err(e)?;
+    wanted
+        .iter()
+        .map(|(folder, rel, at)| {
+            let text: Option<String> = st.query_row(params![folder, rel, at], |r| r.get(0)).optional().map_err(e)?;
+            Ok(text.map(|t| crate::text::snippet(&t, terms, EXTRACT).0).unwrap_or_default())
+        })
+        .collect()
+}
+
 /// How many files of a library are in the index (0: never indexed).
 pub fn indexed(db_path: &Path, folder: &str) -> usize {
-    open_index(db_path)
+    connect(db_path)
         .ok()
         .and_then(|c| c.query_row("SELECT count(*) FROM files WHERE folder = ?1", [folder], |r| r.get::<_, i64>(0)).optional().ok().flatten())
         .unwrap_or(0) as usize
@@ -781,7 +909,7 @@ mod tests {
         let conn = Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
         for (id, folder) in all_folders(&conn).unwrap() {
             let t = std::time::Instant::now();
-            match update_index(&db, &folder) {
+            match update_index(&db, &folder, &Default::default()) {
                 Ok(s) => println!("#{id} {folder}: {} archivos, {} nuevos, {:?}", s.files, s.changed, t.elapsed()),
                 Err(err) => println!("#{id} {folder}: ERROR {err}"),
             }
@@ -823,6 +951,63 @@ mod tests {
         let list = std::fs::read_to_string(dir.join("indice.jsonl")).unwrap();
         std::fs::write(dir.join("indice.jsonl"), list + "\n" + r#"{"source":"calibre:2309","file":"Bhānu Svāmī/Ujjvala-nīlamaṇi.epub","app":true}"#).unwrap();
         assert!(epub_of(&dir, "calibre:2309").unwrap().same);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_words_of_every_library() {
+        let dir = std::env::temp_dir().join(format!("lib-words-{}", std::process::id()));
+        let (one, two) = (dir.join("one"), dir.join("two"));
+        std::fs::create_dir_all(&one).unwrap();
+        std::fs::create_dir_all(&two).unwrap();
+        std::fs::write(one.join("1973-04-18 Class.md"), "**Prabhupāda:** Kṛṣṇa consciousness is not artificial.\n\nChant the holy name.").unwrap();
+        std::fs::write(two.join("Talk.srt"), "1\n00:00:05,000 --> 00:00:09,000\nKrishna is the supreme\n\n2\n00:02:00,000 --> 00:02:09,000\nand Radha is his Krishna-shakti, Krishna\n").unwrap();
+        std::fs::write(two.join("Later.txt"), "Krishna in a book read later").unwrap();
+        let db = dir.join("biodata.db");
+        let (f1, f2) = (one.to_string_lossy().to_string(), two.to_string_lossy().to_string());
+
+        // the index of before: its words as they are written, and a file that is already in it
+        {
+            let c = Connection::open(index_path(&db)).unwrap();
+            c.execute_batch(
+                "CREATE TABLE files(folder TEXT NOT NULL, rel TEXT NOT NULL, size INTEGER, mtime INTEGER, PRIMARY KEY(folder, rel));
+                 CREATE VIRTUAL TABLE pieces USING fts5(folder UNINDEXED, rel UNINDEXED, at UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2');",
+            )
+            .unwrap();
+            let p = one.join("1973-04-18 Class.md");
+            c.execute("INSERT INTO files VALUES (?1, '1973-04-18 Class.md', ?2, ?3)", params![f1, p.metadata().unwrap().len() as i64, mtime(&p)]).unwrap();
+            c.execute("INSERT INTO pieces VALUES (?1, '1973-04-18 Class.md', 1, 'Kṛṣṇa consciousness as it was read')", params![f1]).unwrap();
+        }
+        assert_eq!(indexed(&db, &f1), 1);
+        let later = ["Later.txt".to_string()].into();
+        assert_eq!(update_index(&db, &f1, &later).unwrap().changed, 0);
+        assert_eq!(update_index(&db, &f2, &later).unwrap().changed, 1);
+
+        let folders = vec![(125, f1.clone()), (398, f2.clone())];
+        let look = |q: &str| {
+            let read = crate::search::parse_query(q, false);
+            let mut l = find(&db, &folders, read.fts.as_deref().unwrap()).unwrap();
+            l.sort_by_key(|x| x.lib);
+            l
+        };
+        // however it is written, in both; the subtitles by the second they are said at, and what was read before is kept
+        for q in ["krishna", "Kṛṣṇa", "krsna"] {
+            let l = look(q);
+            assert_eq!(l.iter().map(|x| (x.lib, x.times)).collect::<Vec<_>>(), [(125, 1), (398, 1)], "{q}");
+        }
+        assert_eq!(look("krishna shakti")[0].at, 5);
+        assert!(look("read later").is_empty());
+        assert_eq!(find(&db, &folders[..1], "\"krsna\"").unwrap().len(), 1);
+        let read = crate::search::parse_query("krishna", false);
+        let x = extracts(&db, &[(f1.clone(), "1973-04-18 Class.md".into(), 1), (f2.clone(), "none".into(), 1)], &read.terms).unwrap();
+        assert_eq!(x, ["<mark>Kṛṣṇa</mark> consciousness as it was read", ""]);
+        // the book that was left for later, when its library is searched by itself; and a file that is gone
+        assert_eq!(update_index(&db, &f2, &Default::default()).unwrap().changed, 1);
+        assert_eq!(search(&db, &f2, "krsna", 10).unwrap().len(), 2);
+        assert!(search(&db, &f2, "  ", 10).unwrap().is_empty());
+        std::fs::remove_file(two.join("Later.txt")).unwrap();
+        update_index(&db, &f2, &Default::default()).unwrap();
+        assert!(look("read later").is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -962,9 +1147,9 @@ mod tests {
         assert!(String::from_utf8_lossy(s.body()).starts_with("WEBVTT"));
         // search only here, diacritics or not
         let db = dir.join("biodata.db");
-        let st = update_index(&db, &f).unwrap();
+        let st = update_index(&db, &f, &Default::default()).unwrap();
         assert_eq!((st.files, st.changed), (2, 2));
-        assert_eq!(update_index(&db, &f).unwrap().changed, 0);
+        assert_eq!(update_index(&db, &f, &Default::default()).unwrap().changed, 0);
         assert_eq!(search(&db, &f, "sadhu", 10).unwrap().len(), 1);
         let h = search(&db, &f, "krsna", 10).unwrap();
         assert_eq!((h.len(), h[0].at), (1, 1));

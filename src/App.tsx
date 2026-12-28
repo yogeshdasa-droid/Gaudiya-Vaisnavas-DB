@@ -106,7 +106,8 @@ import { Settings, SettingsTab, Theme } from "./components/Settings";
 import { convertorState } from "./components/Convertor";
 import { Reveal, SideTab, Sidebar } from "./components/Sidebar";
 import { Lineage, LineagePlace } from "./components/Lineage";
-import { AudioBar, PersonLibrary } from "./components/PersonLibrary";
+import { AudioBar, LibFile, PersonLibrary } from "./components/PersonLibrary";
+import { Find } from "./components/Find";
 import { WebPage } from "./components/WebPage";
 import { Rail, railLayout, RailLayout } from "./components/Rail";
 import { HariKatha, KathaTab, KathaTabs } from "./components/HariKatha";
@@ -150,7 +151,7 @@ const sameVamsa = (a?: VamsaPlace, b?: VamsaPlace) => !a || !b || vamsaChart(a) 
 /** the tab where the results begin, by the screen where the words are typed */
 const firstTab = (page: Main["kind"]): ResultTab => (page === "verses" ? "verses" : page === "katha" || page === "lectures" || page === "anthology" || page === "audios" || page === "videos" ? "talks" : "all");
 const sameLineage = (a?: LineagePlace, b?: LineagePlace) => !a || !b || (a.pp ?? a.id) === (b.pp ?? b.id);
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number } | { kind: "web"; url: string; title: string };
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number; file?: LibFile } | { kind: "find"; words?: { q: string; n: number } } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
@@ -732,6 +733,14 @@ export default function App() {
     sideByHand("panorama");
     setMain({ kind: "panorama", map: Date.now() });
   }, [openSide, sideByHand]);
+  // «Advanced search», with the words typed on top (without them, as it was left)
+  const openFind = useCallback(
+    (q: string) => {
+      whole();
+      setMain({ kind: "find", words: q.trim() ? { q: q.trim(), n: Date.now() } : undefined });
+    },
+    [whole],
+  );
   // a web link of a record, inside the window (WebPage.tsx)
   const openWeb = useCallback((url: string, title: string) => setMain({ kind: "web", url, title }), []);
   useEffect(() => setSongPage(openWeb), [openWeb]);
@@ -769,8 +778,10 @@ export default function App() {
       const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName ?? "");
       if ((e.ctrlKey && (e.key === "k" || e.key === "f")) || (e.key === "/" && !typing)) {
         e.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
+        // («Advanced search» has its own box)
+        const own = document.querySelector<HTMLInputElement>("input[data-find]") ?? searchRef.current;
+        own?.focus();
+        own?.select();
       } else if (e.ctrlKey && e.key === "b") {
         e.preventDefault();
         toggleSide();
@@ -1474,6 +1485,8 @@ export default function App() {
         }}
         onKey={onSearchKey}
         inputRef={searchRef}
+        advanced={main.kind === "find"}
+        onAdvanced={() => openFind(query)}
       />
 
       {/* one, at the top (16-11-2026), and only on Home (24-12-2026): elsewhere it was behind the buttons */}
@@ -1544,6 +1557,12 @@ export default function App() {
               query={query}
               verses={verses}
               places={places}
+              docs={docs}
+              persons={persons}
+              onAdvanced={() => (remember(), openFind(query))}
+              onLibFile={(id, file) => (remember(), setMain({ kind: "library", id, file }))}
+              onPlayLib={(id, list, index) => (audiosPlayer.close(), setPlayer({ id, list, index }))}
+              onToast={showToast}
               onVerse={openVerse}
               onVersePage={(at) => (remember(), setMain({ kind: "verses", at }))}
               onPlace={(id) => (remember(), openPlace(id))}
@@ -1725,6 +1744,30 @@ export default function App() {
               docs={docs}
               onOpenDoc={(docId) => openDoc(docId)}
               appBooks={booksByPerson.get(main.id) ?? []}
+              file={main.file}
+              onLeaveFile={() => travel("back")}
+            />
+          )}
+          {main.kind === "find" && (
+            <Find
+              t={t}
+              lang={lang}
+              docs={docs}
+              persons={persons}
+              places={places}
+              words={main.words}
+              onOpenDoc={openDoc}
+              onPerson={openPerson}
+              onPlace={openPlace}
+              onAudio={(rel) => setMain({ kind: "audios", focus: { rel, n: Date.now() } })}
+              onVideo={(rel) => setMain({ kind: "videos", focus: { rel, n: Date.now() } })}
+              onSong={(at) => setMain({ kind: "verses", at })}
+              onVerse={openVerse}
+              onVersePage={(at) => setMain({ kind: "verses", at })}
+              onLibFile={(id, file) => setMain({ kind: "library", id, file })}
+              onPlayLib={(id, list, index) => (audiosPlayer.close(), setPlayer({ id, list, index }))}
+              playingLib={player ? player.list[player.index]?.rel ?? null : null}
+              onToast={showToast}
             />
           )}
           {main.kind === "web" && (

@@ -727,7 +727,12 @@ export const api = {
   /** the verse of the day: one of those in the texts of that record or, if there is none, one of the most quoted */
   verseOfDay: (person: number | null, day: number) => invoke<{ verse: VerseHit; theirs: boolean } | null>("verse_of_day", { person, day }),
   audioDurations: (id: number) => invoke<Record<string, number>>("audio_durations", { id }),
-  libraryIndex: (id: number) => invoke<{ files: number; changed: number }>("library_index", { id }),
+  /** `later`: books that are not read now (the app has their text) */
+  libraryIndex: (id: number, later?: string[]) => invoke<{ files: number; changed: number }>("library_index", { id, later: later ?? null }),
+  findEverywhere: (query: string, prefix: boolean, filesOnly: boolean) => invoke<FoundEverywhere>("find_everywhere", { query, prefix, filesOnly }),
+  /** the extracts of what is on screen (HTML, with <mark>): of texts [text, part] and of files [library, file, where] */
+  findExtracts: (terms: Term[], docs: [number, number][], files: [number, string, number][]) => invoke<[string[], string[]]>("find_extracts", { terms, docs, files }),
+  docSamples: () => invoke<Bookish>("doc_samples"),
   librarySearch: (id: number, query: string) => invoke<LibHit[]>("library_search", { id, query }),
   libraryOpen: (id: number, rel: string) => invoke<void>("library_open", { id, rel }),
   unmarkDistinct: (a: number, b: number) => invoke<void>("unmark_distinct", { a, b }),
@@ -986,6 +991,19 @@ export interface LibHit {
   at: number;
   snippet: string;
 }
+/** What has the words looked for, in everything there is («Advanced search»): each text and each file once, with its best place. */
+export interface FoundEverywhere {
+  docs: { doc: number; ordinal: number; times: number; score: number }[];
+  /** `lib`: the record whose library it is in */
+  files: { lib: number; rel: string; at: number; times: number; score: number }[];
+  persons: number[];
+  terms: Term[];
+  /** the words as one phrase, for the extracts */
+  phrase: Term[];
+  also: string[];
+}
+/** of each text: its number, how it begins, and a piece of its middle */
+export type Bookish = [number, string, string][];
 /** The address the window reads a library file at (with byte ranges: a video can jump). */
 export function libUrl(id: number, rel: string): string {
   const path = rel.split("/").map(encodeURIComponent).join("/");

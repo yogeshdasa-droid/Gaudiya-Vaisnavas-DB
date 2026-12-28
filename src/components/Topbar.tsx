@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, List as ListIcon, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings as Gear, Sun, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, List as ListIcon, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings as Gear, SlidersHorizontal, Sun, X } from "lucide-react";
 import type { Lang, T } from "../i18n";
 import { APP_NAME, LogoMark } from "./Logo";
 import { Kbd } from "./ui";
@@ -26,6 +26,10 @@ export function Topbar(p: {
   onQuery: (q: string) => void;
   onKey: (e: React.KeyboardEvent) => void;
   inputRef: React.RefObject<HTMLInputElement>;
+  /** to «Advanced search», with what is typed */
+  onAdvanced: () => void;
+  /** «Advanced search» is open: its own search box is the one in sight */
+  advanced: boolean;
 }) {
   const { t } = p;
   return (
@@ -50,7 +54,7 @@ export function Topbar(p: {
           </button>
         </span>
       </div>
-      <div className="searchbox">
+      <div className={`searchbox${p.advanced ? " away" : ""}`}>
         <Search size={18} />
         <input
           ref={p.inputRef}
@@ -71,6 +75,9 @@ export function Topbar(p: {
             {t.searchHint} <Kbd>Ctrl K</Kbd>
           </span>
         )}
+        <button className="icon-btn" onClick={p.onAdvanced} title={t.find.open}>
+          <SlidersHorizontal size={16} />
+        </button>
       </div>
       <div className="top-actions">
         <button className="lang-btn" onClick={p.onLang} title={t.language}>

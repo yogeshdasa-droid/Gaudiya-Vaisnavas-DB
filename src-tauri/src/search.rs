@@ -32,9 +32,9 @@ pub struct Parsed {
     /// FTS5 MATCH expression, `None` when there is nothing positive to search.
     pub fts: Option<String>,
     pub terms: Vec<Term>,
-    /// the words one after the other, when they are three or more (a verse, a mantra, a sentence): the texts that have
+    /// the words one after the other, when they are two or more («guru tattva», a verse, a sentence): the texts that have
     /// them so go first
-    phrase: Option<(String, Vec<Term>)>,
+    pub phrase: Option<(String, Vec<Term>)>,
 }
 
 /// What is typed, read: groups of OR-ed clauses, all of them needed; and what must not be there.
@@ -154,7 +154,7 @@ impl Query {
 
     /// The words of the query as one phrase (as several, when some word has another way of writing it).
     fn phrase(&self) -> Option<(String, Vec<Term>)> {
-        if self.groups.len() < 3 || self.groups.iter().any(|g| g.iter().any(|c| c.tokens.len() > 1)) {
+        if self.groups.len() < 2 || self.groups.iter().any(|g| g.iter().any(|c| c.tokens.len() > 1)) {
             return None;
         }
         let mut all: Vec<Clause> = vec![Clause { tokens: vec![], prefix: false }];
@@ -403,6 +403,80 @@ pub fn search(conn: &Connection, p: &SearchParams) -> rusqlite::Result<SearchRes
     }
     out.millis = started.elapsed().as_millis();
     Ok(out)
+}
+
+/// The same words with those of the library that differ in a letter, and which they are (none: there are none like them).
+pub fn wider(conn: &Connection, q: &str, prefix_all: bool) -> rusqlite::Result<Option<(Parsed, Vec<String>)>> {
+    let (query, said) = read_query(q, prefix_all).with_near(conn)?;
+    Ok((!said.is_empty()).then(|| (query.parsed(), said)))
+}
+
+/// A text with the words looked for, for «Advanced search»: each one once, with its best part.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundDoc {
+    pub doc: i64,
+    pub ordinal: i64,
+    /// how many of its parts have them
+    pub times: i64,
+    /// how well it has them (bm25: the lower the better)
+    pub score: f64,
+}
+
+/// Every text that has the words (an FTS expression of `parse_query`).
+pub fn find_docs(conn: &Connection, fts: &str) -> rusqlite::Result<Vec<FoundDoc>> {
+    let mut st = conn.prepare(
+        "WITH hits AS MATERIALIZED (
+           SELECT s.doc_id AS doc, s.ordinal AS ordinal, bm25(sections_fts, 6.0, 1.0) AS score
+           FROM sections_fts JOIN sections s ON s.id = sections_fts.rowid JOIN docs d ON d.id = s.doc_id
+           WHERE sections_fts MATCH ?1 AND d.deleted IS NULL)
+         SELECT doc, ordinal, count(*), min(score) FROM hits GROUP BY doc",
+    )?;
+    let rows = st.query_map([fts], |r| Ok(FoundDoc { doc: r.get(0)?, ordinal: r.get(1)?, times: r.get(2)?, score: r.get(3)? }))?;
+    rows.collect()
+}
+
+/// Before any other, those that have the words one after the other, and there is where they are opened.
+pub const TOGETHER: f64 = -50.0;
+pub fn together_first(all: &mut [FoundDoc], so: Vec<FoundDoc>) {
+    let so: std::collections::HashMap<i64, FoundDoc> = so.into_iter().map(|x| (x.doc, x)).collect();
+    for x in all {
+        if let Some(best) = so.get(&x.doc) {
+            (x.ordinal, x.score) = (best.ordinal, best.score + TOGETHER);
+        }
+    }
+}
+
+/// The records that say the words in their name or their fields, the best first.
+pub fn find_persons(conn: &Connection, fts: &str) -> rusqlite::Result<Vec<i64>> {
+    let mut st = conn.prepare("SELECT rowid FROM persons_fts WHERE persons_fts MATCH ?1 ORDER BY bm25(persons_fts, 8.0, 1.0)")?;
+    let rows = st.query_map([fts], |r| r.get(0))?;
+    rows.collect()
+}
+
+/// The extracts of those parts, for what is on screen: HTML with <mark>.
+pub fn extracts(conn: &Connection, wanted: &[(i64, i64)], terms: &[Term]) -> rusqlite::Result<Vec<String>> {
+    let mut st = conn.prepare_cached("SELECT text FROM sections WHERE doc_id = ?1 AND ordinal = ?2")?;
+    wanted
+        .iter()
+        .map(|&(doc, ordinal)| {
+            let text: Option<String> = st.query_row([doc, ordinal], |r| r.get(0)).optional()?;
+            Ok(text.map(|t| text::snippet(&t, terms, 34).0).unwrap_or_default())
+        })
+        .collect()
+}
+
+/// How each text begins (its place and date are said there) and a piece of the middle (for its language).
+pub fn doc_samples(conn: &Connection) -> rusqlite::Result<Vec<(i64, String, String)>> {
+    let mut st = conn.prepare(
+        "SELECT d.id, substr(a.text, 1, 400),
+                CASE WHEN d.sections > 2 THEN substr(b.text, 1, 400) ELSE substr(b.text, max(1, length(b.text) / 2 - 200), 400) END
+         FROM docs d JOIN sections a ON a.doc_id = d.id AND a.ordinal = 0
+                     JOIN sections b ON b.doc_id = d.id AND b.ordinal = d.sections / 2
+         WHERE d.deleted IS NULL",
+    )?;
+    let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    rows.collect()
 }
 
 fn run(conn: &Connection, p: &SearchParams, parsed: Parsed) -> rusqlite::Result<SearchResult> {
@@ -1210,6 +1284,17 @@ mod tests {
         let (titles, also, _) = ask("idam acamaniyam aim guruve namah");
         assert_eq!((titles, also), (vec!["Arcana".to_string(), "Loose".into()], vec!["gurave".to_string()]));
         assert!(ask("idam svaha guruve").0.is_empty());
+        // and two words too: «Loose» has them, but never one after the other
+        assert_eq!(ask("gurave namah").0.last().map(String::as_str), Some("Loose"));
+
+        // the same in «Advanced search», which has each text once
+        let p = parse_query("gurave namah", false);
+        let mut all = find_docs(&conn, p.fts.as_deref().unwrap()).unwrap();
+        let so = find_docs(&conn, &p.phrase.unwrap().0).unwrap();
+        assert_eq!((all.len(), so.len()), (3, 2));
+        together_first(&mut all, so);
+        assert_eq!(all.iter().filter(|x| x.score < TOGETHER).count(), 2);
+        assert!(parse_query("gurave", false).phrase.is_none() && parse_query("\"gurave namah\" aim", false).phrase.is_none());
     }
 
     #[test]

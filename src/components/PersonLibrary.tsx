@@ -15,6 +15,8 @@ import { letterSize } from "../reading";
 import { PdfThumb } from "./PdfThumb";
 import { VideoThumb } from "./VideoThumb";
 import { player as audiosPlayer } from "../audioPlayer";
+import { booksInApp, unescaped } from "../catalog";
+import type { Term } from "../fold";
 
 const PdfView = lazy(() => import("./reader/PdfView").then((m) => ({ default: m.PdfView })));
 
@@ -22,7 +24,7 @@ const NO_TERMS: never[] = [];
 
 /** A Markdown or text file of the library (written lectures, 13-11-2026: «los .md salen en blanco» in a frame), read
  *  in the app's own reader look. */
-function TextFile({ id, rel, url, readerStyle, fontSize }: { id: number; rel: string; url: string; readerStyle: ReaderStyle; fontSize: number }) {
+function TextFile({ id, rel, url, readerStyle, fontSize, terms = NO_TERMS }: { id: number; rel: string; url: string; readerStyle: ReaderStyle; fontSize: number; /** the words it was found by: marked, and the first of them in sight */ terms?: Term[] }) {
   const [text, setText] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -107,12 +109,15 @@ function TextFile({ id, rel, url, readerStyle, fontSize }: { id: number; rel: st
       live = false;
     };
   }, [url]);
+  useEffect(() => {
+    if (text !== null && terms.length) box.current?.querySelector("mark.hl.start")?.scrollIntoView({ block: "center" });
+  }, [text, terms]);
   if (err) return <p className="muted web-note">{err}</p>;
   if (text === null) return <p className="muted web-note">…</p>;
   return (
     <div className="reader-scroll lib-text">
       <div ref={box} className={`reader-body ${readerStyle === "editor" ? "src-view" : readerStyle}`} style={{ fontSize: letterSize(fontSize) }}>
-        <SectionView s={section!} terms={NO_TERMS} multi={false} source={readerStyle === "editor"} names={null} self={null} />
+        <SectionView s={section!} terms={terms} multi={false} source={readerStyle === "editor"} names={null} self={null} />
       </div>
     </div>
   );
@@ -218,7 +223,14 @@ type Section = LibEntry["kind"];
 const SECTIONS: Section[] = ["book", "page", "audio", "video", "image", "other"];
 
 /** What is open in the viewer. */
-type Shown = { e: LibEntry; at?: number } | null;
+type Shown = { e: LibEntry; at?: number; terms?: Term[] } | null;
+/** a file opened from «Advanced search», where the words are */
+export interface LibFile {
+  rel: string;
+  at?: number;
+  terms?: Term[];
+  n: number;
+}
 /** «All» shows this many of each folder, and «See all» the rest */
 const MOST = 12;
 /** (the books of the app, among the folders that are open whole) */
@@ -238,7 +250,7 @@ const ABBR: Record<string, string> = {
 
 /** «GGM_SB_-_Krishna_The_Supreme_Thief.mp3» → «Krishna The Supreme Thief» (and its date apart, if it has one). */
 export function prettyTitle(name: string, prefix: string | null): { title: string; date: string } {
-  let s = name.replace(/\.[^.]+$/, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  let s = unescaped(name).replace(/\.[^.]+$/, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
   if (prefix && s.toLowerCase().startsWith(prefix.toLowerCase() + " ")) s = s.slice(prefix.length + 1);
   // «SB - …», «Seminar - …»: the sub-folder already says it
   s = s.replace(/^(cc|sb|bg|seminar|various|mix)\s+-\s+/i, "");
@@ -253,7 +265,9 @@ export function prettyTitle(name: string, prefix: string | null): { title: strin
     s = s.slice(0, s.length - pm[0].length + (/\d/.test(pm[0][0]) ? 1 : 0)).trim();
   }
   // the last real date in the name, with dots («sb9.11.27 … 7.04.94»: the verse comes first; «13.87.92» is no date)
-  const d = [...s.matchAll(/(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})(?!\d)/g)].filter((m) => Number(m[1]) <= 31 && Number(m[2]) <= 12 && Number(m[1]) > 0).pop();
+  // and right after the name of the book it is always a verse («Śrīmad-Bhāgavatam 1.8.28, Los Angeles»)
+  const verse = (m: RegExpMatchArray) => /(?:bh[aā]gavatam?|g[iī]t[aā]|carit[aā]m[rṛ]i?ta)[\s-]+(?:(?:[aā]di|madhya|antya)(?:[\s-]*l[iī]l[aā])?[\s-]+)?$/i.test(s.slice(0, m.index).normalize("NFC"));
+  const d = [...s.matchAll(/(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})(?!\d)/g)].filter((m) => Number(m[1]) <= 31 && Number(m[2]) <= 12 && Number(m[1]) > 0 && !verse(m)).pop();
   // «17.mar.94»
   const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
   const dm = d ? null : s.match(/(?<!\d)(\d{1,2})[. ]([a-z]{3})[. ](\d{2})(?!\d)/i);
@@ -291,7 +305,7 @@ export function prettyTitle(name: string, prefix: string | null): { title: strin
 }
 
 /** The word most files of a folder start with («GGM»), to leave it out of their titles. */
-function commonPrefix(entries: LibEntry[]): string | null {
+export function commonPrefix(entries: LibEntry[]): string | null {
   const counts = new Map<string, number>();
   for (const e of entries) {
     const w = e.name.split(/[_\s]/)[0];
@@ -337,6 +351,8 @@ export function PersonLibrary({
   docs,
   onOpenDoc,
   appBooks,
+  file,
+  onLeaveFile,
 }: {
   t: T;
   /** how the app's texts are read (Settings): the written lectures in .md are read the same way */
@@ -360,6 +376,9 @@ export function PersonLibrary({
   onToast: (m: string) => void;
   /** a folder was linked or unlinked */
   onChanged: () => void;
+  /** a file to show at once (from «Advanced search»), and the way back from it */
+  file?: LibFile;
+  onLeaveFile: () => void;
 }) {
   const [view, setView] = useState<LibraryView | null>(null);
   const [tick, setTick] = useState(0);
@@ -370,6 +389,10 @@ export function PersonLibrary({
   if (was.id !== id) was = { id, section: "all", flt: "", opened: new Set(), top: 0 };
   const [section, setSection] = useState(was.section);
   const [shown, setShown] = useState<Shown>(null);
+  useEffect(() => {
+    const e = file && view?.entries.find((x) => x.rel === file.rel);
+    if (e) setShown({ e, at: file.at, terms: file.terms });
+  }, [view, file]);
   const page = useRef<HTMLDivElement>(null), tools = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (view && !shown) page.current?.scrollTo({ top: was.top });
@@ -471,20 +494,10 @@ export function PersonLibrary({
   }, [entries, section, flt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // a book of the folder that the app already has as a text (Libros/…): same title once folded
-  const textOf = useMemo(() => {
-    const key = (s: string) =>
-      s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s·\s\d+$/, "").replace(/\.(pdf|epub)$/i, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\b(the|a|an|of|and)\b/g, " ").replace(/\s+/g, " ").trim();
-    const byKey = new Map<string, { id: number; dir: string }[]>();
-    for (const d of docs) if (d.dir.startsWith("Libros")) (byKey.get(key(d.title)) ?? byKey.set(key(d.title), []).get(key(d.title))!).push(d);
-    const who = key(name);
-    const out = new Map<string, number>();
-    for (const e of entries) {
-      if (e.kind !== "book" || !/\.pdf$/i.test(e.name)) continue;
-      const c = byKey.get(key(title(e).title)) ?? byKey.get(key(e.name));
-      if (c?.length) out.set(e.rel, (c.find((d) => key(d.dir).includes(who.split(" ")[0] ?? "")) ?? c[0]).id);
-    }
-    return out;
-  }, [entries, docs, name]); // eslint-disable-line react-hooks/exhaustive-deps
+  const textOf = useMemo(
+    () => booksInApp(entries.filter((e) => e.kind === "book" && /\.pdf$/i.test(e.name)).map((e) => ({ rel: e.rel, name: e.name, title: title(e).title })), docs, name),
+    [entries, docs, name], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const openEntry = (e: LibEntry, at?: number, asPdf = false) => {
     // the text of the app (Kindle style), unless Ctrl/Shift was held, or a page of the PDF is wanted (a search hit)
@@ -514,8 +527,8 @@ export function PersonLibrary({
       <div className="reader">
         <div className="lib-viewer">
           <div className="lib-viewer-bar">
-            <button className="btn ghost small" onClick={() => setShown(null)}>
-              <ArrowLeft size={15} /> {t.lib.back}
+            <button className="btn ghost small" onClick={() => (file && file.rel === e.rel ? onLeaveFile() : setShown(null))}>
+              <ArrowLeft size={15} /> {file && file.rel === e.rel ? t.goBack : t.lib.back}
             </button>
             <span className="lib-viewer-title" title={e.rel}>
               {icon(e.kind)} {tt.title}
@@ -546,7 +559,7 @@ export function PersonLibrary({
           ) : (
             /\.(md|txt)$/i.test(e.name) ? (
               // a written lecture in Markdown (Obsidian): read like the app's texts, in the reading style chosen
-              <TextFile key={e.rel} id={id} rel={e.rel} url={url} readerStyle={readerStyle} fontSize={fontSize} />
+              <TextFile key={e.rel} id={id} rel={e.rel} url={url} readerStyle={readerStyle} fontSize={fontSize} terms={shown.terms} />
             ) : (
               /\.pdf$/i.test(e.name) ? (
               <div className="lib-frame">
@@ -758,9 +771,7 @@ export function PersonLibrary({
                           {icon(e.kind)} {title(e).title}
                           {where && <span className="muted small"> · {where}</span>}
                         </span>
-                        <span className="small lib-snippet">
-                          {h.snippet.split(/(«[^»]*»)/).map((s, j) => (s.startsWith("«") ? <mark key={j}>{s.slice(1, -1)}</mark> : s))}
-                        </span>
+                        <span className="small lib-snippet" dangerouslySetInnerHTML={{ __html: h.snippet }} />
                       </button>
                     );
                   })}

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Archive, BarChart3, BookCopy, CalendarDays, ChevronDown, Clock3, Flower2, GitFork, Headphones, History, Home, MapPin, Mic, Quote, Settings as Gear, Star, Users } from "lucide-react";
+import { Archive, BarChart3, BookCopy, CalendarDays, ChevronDown, Clock3, Flower2, GitFork, Headphones, History, Home, MapPin, Mic, Quote, Search, Settings as Gear, Star, Users } from "lucide-react";
 import { T } from "../i18n";
 import type { SideTab } from "./Sidebar";
 import { APP_NAME, LogoMark } from "./Logo";
 
-export type RailView = "home" | "calendar" | "timeline" | "lineage" | "panorama" | "lectures" | "anthology" | "audios" | "verses";
+export type RailView = "home" | "find" | "calendar" | "timeline" | "lineage" | "panorama" | "lectures" | "anthology" | "audios" | "verses";
 
 interface Props {
   t: T;
@@ -116,7 +116,7 @@ export function Rail({ t, compact, view, sideTab, sideOpen, onView, onSide, layo
   const isOn = (k: string) => (E[k].view ? view === E[k].view || !!E[k].also?.includes(view) : sideOpen && sideTab === E[k].side);
   const [last, setLast] = useState("");
   const all = layout.order.filter(isOn);
-  const main = all.includes(last) || (last === "home" && view === "home") ? last : view === "home" ? "home" : (all.find((k) => E[k].view) ?? all[0]);
+  const main = all.includes(last) || ((last === "home" || last === "find") && view === last) ? last : view === "home" || view === "find" ? view : (all.find((k) => E[k].view) ?? all[0]);
   const look = (k: string, on: boolean) => (on ? (k === main ? "on" : "open") : "");
   const button = (k: string) => {
     const e = E[k];
@@ -140,6 +140,10 @@ export function Rail({ t, compact, view, sideTab, sideOpen, onView, onSide, layo
       <button className={look("home", view === "home")} onClick={() => (setLast("home"), onView("home"))} title={compact ? t.home : undefined}>
         <Home size={17} />
         <span>{t.home}</span>
+      </button>
+      <button className={look("find", view === "find")} onClick={() => (setLast("find"), onView("find"))} title={t.find.open}>
+        <Search size={17} />
+        <span>{t.find.short}</span>
       </button>
       {RAIL_ZONES.map((z) => {
         const keys = inZone(z);

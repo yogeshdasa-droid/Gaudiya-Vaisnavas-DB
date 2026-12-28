@@ -204,6 +204,7 @@ src/                                 (React: la interfaz)
   marks.ts          los nombres con signos o sin ellos (botón «ā» y tecla D): cambia el dibujo de las letras, nunca el texto (con pruebas)
   pages.ts, textpos.ts, quotes.ts, langOf.ts   cuentas del lector por páginas; la letra que está a la vista; encontrar
                     una frase subrayada aunque el texto haya cambiado; idioma de un trozo (para partir palabras)
+  catalog.ts        «Búsqueda avanzada» sin la ventana, con pruebas: qué dice cada nombre (fecha, lugar, libro, idioma, qué es), los filtros con sus números y el orden
   lectures.ts       las charlas escritas en orden: fecha y nombre de cada título, la de antes y la de después, por meses, buscarlas (con pruebas)
   notesLinks.ts     los enlaces de las notas de una ficha, juntos en una línea (con pruebas)
   chapters.ts, pdfjs.ts   capítulos de los libros guardados por páginas («pp. 73–78»)
@@ -216,6 +217,7 @@ src/                                 (React: la interfaz)
   styles.css        la lista de los estilos, en su orden (el orden manda): están en styles/, uno por zona
   components/
     Sidebar.tsx     pestañas Fichas / Tīrthas / Deidades / Biblioteca / Marcadores
+    Find.tsx        «Búsqueda avanzada»; useCatalog.ts, de dónde sale su lista, preparar las bibliotecas y buscar dentro de los textos
     Lectures.tsx    las charlas escritas: su lista al lado del texto (`LectureList`) y la página sin ninguna abierta (`LecturesHome`)
     recordRows.ts   la lista de Fichas sin la ventana, con pruebas: qué filas tiene el árbol y dónde va cada una, nombres por letra, filtros
     PersonView.tsx  la ficha: imagen, datos, textos (uno → se muestra dentro), parecidas
@@ -280,7 +282,20 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Buscador, uno para todo** (0.26.0): los resultados van en pestañas con su número, Todo / Fichas / Charlas / Versos / Lugares / Textos
   (`resultTabs.ts` decide cuál se abre: escribir desde Versos empieza en «Versos», desde Audios o Hari-kathā en «Charlas»). «#1139» o el
   nombre exacto y Enter abren la ficha; una referencia («bg2.13», «sb 10.14.8») abre el verso, y «sb 10.14» el capítulo; si no, el primer
-  texto. Texto / Títulos / Significado y el orden, encima; los demás filtros, en «Más».
+  texto. Texto / Títulos / Significado y el orden, encima; los demás filtros, en «Más». En «Todo» y «Charlas», también lo de las bibliotecas de las
+  fichas (`useInLibraries`), y «Verlo todo, con filtros» lleva las mismas palabras a la búsqueda avanzada.
+- **Búsqueda avanzada** (28-12-2026; «Buscar», en la barra, y el botón de los filtros de la casilla de arriba): `Find.tsx`. Cada cosa es un `Item` de
+  `catalog.ts` y sale de donde ya estaba (`useCatalog.ts`): grabaciones, canciones, bibliotecas de las fichas, textos, fichas y tīrthas. No se guarda nada nuevo.
+  - **Lo que dice cada una se lee de su nombre**, de su carpeta o del principio de su texto; lo que no dicen se queda vacío, no se adivina. Los lugares, con
+    `placeIn` (`audios/names.ts`), y los que las charlas ponen entre paréntesis sirven para los títulos de los vídeos.
+  - **Nada dos veces**: los textos que son parte de una ficha cuentan como la ficha (`lifeOf`); un PDF cuyo texto está en la app es ese texto (`booksInApp`); y
+    quien canta se llama como su ficha si solo puede ser ella (`whoAmong`).
+  - **Los números de cada filtro** cuentan con los demás filtros puestos, pero no con el suyo: con 1973 elegido se ve cuántas hay de 1974 (`count`).
+  - **Las palabras**: `find_everywhere` (textos, fichas y bibliotecas de una vez, 0,03–0,4 s) y `find_extracts`, los trozos solo de lo que se ve. Un clic abre el
+    vídeo en su minuto, el PDF en su página y la charla con las palabras marcadas; al volver, la página está como se dejó (`was`).
+  - **El índice de las bibliotecas** (`biodata-biblioteca.db`, `library.rs`): formato 2, con las palabras plegadas (Krishna = Kṛṣṇa). El de antes se convierte solo, sin
+    leer otra vez los archivos (`fold_index`), y al abrir la búsqueda se añade lo nuevo de cada biblioteca, una detrás de otra (`usePrepared`): la primera vez, unos minutos.
+- **Las palabras seguidas, primero** (28-12-2026): con dos palabras o más, los textos que las tienen una detrás de otra van antes (`Parsed::phrase`, `together_first`).
 - **Búsqueda**: por palabras (FTS5, sin diacríticos), por significado (Ollama) y de versos (índice de toda la biblioteca,
   derivado, que se rehace solo).
 - **Versos, la base de versos** (`verse_index.rs`; Whisper, 25-12-2026: «como el Vedabase»): `gather()` lee la biblioteca sin parar a nadie y
@@ -511,7 +526,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Páginas web guardadas**: se ven aisladas (`sandbox` en `library.rs` y en el marco): no pueden llamar a los comandos de la app.
 
 ### Archivos junto a la base de datos (se rehacen solos; no van en las copias)
-`biodata-significado.db` (vectores, ≈ 320 MB) · `biodata-biblioteca.db` (miniaturas) · `biodata-mapa.db`
+`biodata-significado.db` (vectores, ≈ 320 MB) · `biodata-biblioteca.db` (miniaturas, y las palabras de las bibliotecas de las fichas) · `biodata-mapa.db`
 (satélite) · `biodata-propuestas.db` (Rellenar fichas) · `biodata-duraciones.json` (duración de los audios;
 `biodata-duraciones-1.json` la de los vídeos y `…-2.json` la de las canciones: una por carpeta).
 
@@ -576,6 +591,12 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.43.0 (28-12-2026): la búsqueda avanzada
+- Cómo va: §5, «Búsqueda avanzada». Archivos nuevos: `catalog.ts`, `useCatalog.ts`, `Find.tsx`, `26-find.css`. Comandos nuevos: `find_everywhere`, `find_extracts`, `doc_samples`; `library_index` dice además qué PDF no hace falta leer.
+- En la Library de una ficha, el número de un verso ya no se toma por una fecha (`fileTitle.test.ts`) y los nombres no enseñan «&#x27;».
+- El formato de los datos no cambia (12). 173 pruebas de Rust + 12 «ignored», 302 de la interfaz.
+- Queda: un filtro por tema (tattva), que ningún archivo dice; habría que apuntarlo a mano o sacarlo de los textos.
 
 ### 0.42.0 (28-12-2026): los nombres con signos o sin ellos
 - **El botón «ā»** y la tecla D: §5, «Con signos o sin ellos». Archivos nuevos: `marks.ts`, `25-marks.css`, `Literata-latin.ttf` (la Literata de siempre, sin comprimir). El formato de los datos no cambia (12). 284 pruebas de la interfaz; las de Rust, las mismas.

@@ -172,7 +172,7 @@ pub fn split_sections(text: &str) -> Vec<Section> {
 
 /// What to highlight: a single word, or a quoted phrase whose words must
 /// appear one after another. `prefix` applies to the last word.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Term {
     pub words: Vec<String>,
     pub prefix: bool,

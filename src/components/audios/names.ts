@@ -53,6 +53,7 @@ export function groupInfo(g: string): { lang: Rec["lang"]; sure: number } {
 
 /** Places that appear in the names (how they are written → one name). */
 const PLACES: [string, string][] = [
+  ["New Vrindaban", "new ?vr[iı]?ndaban|new ?vr[iı]?ndavana?"],
   ["Mathurā", "mathura[i]?"],
   ["Govardhana", "govardhana?|govardham|govardan|gov"],
   ["Vṛndāvana", "vrindavana?|vrndavana?|vrindaban|brindavan|gopinath ?bh\\w*|gopbhavan|rupa? ?sanatana?|imlitala|(?:rsgm|vvgm) ?vrndavan\\w*"],
@@ -143,6 +144,33 @@ const LANG_WORDS = new Set(
 );
 const p2 = (n: number) => String(n).padStart(2, "0");
 
+/** the words of a name, in small letters and with its numbers apart */
+const wordsIn = (base: string) =>
+  base
+    .replace(/([a-z])(\d)/gi, "$1 $2")
+    .replace(/(\d)([a-z])/gi, "$1 $2")
+    .replace(/[_,.()\-–&#+]+/g, " ")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+/** the place said first in those words («» none that is known) */
+function firstPlace(words: string): string {
+  let place = "";
+  let at = Infinity;
+  for (const [n, re] of PLACE_RES) {
+    const i = words.search(re);
+    if (i >= 0 && i < at) [place, at] = [n, i];
+  }
+  if (!place)
+    for (const [n, re] of PLACE_PREFIX) {
+      const i = words.search(new RegExp(`(?:^| )(?:${re})`));
+      if (i >= 0 && i < at) [place, at] = [n, i];
+    }
+  return place;
+}
+/** the place a name speaks of, with its marks or without them: «Morning Walk, Māyāpur» → «Māyāpura» */
+export const placeIn = (name: string) => firstPlace(wordsIn(name.normalize("NFD").replace(/\p{M}/gu, "").replace(/[:;[\]'’"]/g, " ")));
+
 /** «20010524USA_ALACHUA_PM_HARI_DAS_THAKUR.mp3» → 2001-05-24, PM, Alachua, «Hari Das Thakur» */
 export function readName(name: string, origin: string): Pick<Rec, "date" | "year" | "part" | "place" | "title"> {
   const base = name.replace(/\.[^.]+$/, "");
@@ -156,26 +184,10 @@ export function readName(name: string, origin: string): Pick<Rec, "date" | "year
   } else if ((m = base.match(/^((?:19[5-9]|20[0-2])\d)/) ?? base.match(/(?:^|[^\dT])((?:19[5-9]|20[0-2])\d)(?!\d)/))) date = m[1];
   else if ((m = origin.match(/Year ((?:19|20)\d\d)(?!\d|-)/))) date = m[1];
   const year = date.slice(0, 4) || (origin.match(/Year (\d{4}-\d+)/)?.[1] ?? "");
-  const words = base
-    .replace(/([a-z])(\d)/gi, "$1 $2")
-    .replace(/(\d)([a-z])/gi, "$1 $2")
-    .replace(/[_,.()\-–&#+]+/g, " ")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
+  const words = wordsIn(base);
   const part = /(?:^| )am(?= |$)/.test(words) ? "AM" : /(?:^| )pm(?= |$)/.test(words) ? "PM" : "";
   // the place said first in the name
-  let place = "";
-  let at = Infinity;
-  for (const [n, re] of PLACE_RES) {
-    const i = words.search(re);
-    if (i >= 0 && i < at) [place, at] = [n, i];
-  }
-  if (!place)
-    for (const [n, re] of PLACE_PREFIX) {
-      const i = words.search(new RegExp(`(?:^| )(?:${re})`));
-      if (i >= 0 && i < at) [place, at] = [n, i];
-    }
+  const place = firstPlace(words);
   // the title: the name without its date, the language tags, the morning/evening mark and a place at its start
   let t = base
     .replace(/^\d{4,9}(?:xx)?(?:\s*(?:&|and|-)\s*\d{1,8})?/i, "")
