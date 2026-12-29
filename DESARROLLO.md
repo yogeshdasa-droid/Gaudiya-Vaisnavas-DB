@@ -402,7 +402,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   - **Al juntar los versos parecidos** (`verse_index.rs`, `MADE` 13): se enseña la forma que más textos escriben igual (`ways`, `choose`), entre las que tienen casi todos los signos. Un grupo
     no se va con otro si sus versos principales no se parecen (`related`): así se perdía «oṁ ajñāna-timirāndhasya…». Una estrofa, y la misma con media de otra detrás, son dos (`with_another`).
     Los textos de un cancionero se leen aunque no lleven ni un signo, y sus estrofas nunca se toman por inglés (`is_named` en `verse_read.rs`).
-  - **Libros leídos de una foto** (los del taller; `photo` en `Entry`, `DocRead` y `Out`): sus orígenes están en la preferencia `photoBooks`, que escribe `cargar-uno.mjs`. Traen erratas, así
+  - **Libros leídos de una foto** (los del taller; `photo` en `Entry`, `DocRead` y `Out`): sus orígenes están en la preferencia `photoBooks`, que escribe `cargar-uno.mjs` (también para lo que viene de una web, `web:…`: casi siempre sin signos). Traen erratas, así
     que se leen los últimos y no votan cómo se escribe un verso: a uno que ya tienen otros solo le añaden sitio y traducción (y los signos, si nadie los tenía). Un verso que solo está en
     ellos entra si se lee bien (`readable`: 6 de cada 10 palabras, vistas en otros versos), y la referencia que solo dicen ellos se quita si ya es de otro verso.
     Los grupos van siempre en el mismo orden (`groups.sort_unstable()`): de dos ediciones que valían lo mismo salía unas veces una y otras la otra. Un `HashMap` nunca decide qué se enseña.

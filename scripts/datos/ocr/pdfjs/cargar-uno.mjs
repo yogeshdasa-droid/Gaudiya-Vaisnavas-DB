@@ -35,6 +35,8 @@ if (isNew) {
   const sections = read("nuevo");
   const r = await inv("put_book", { collection: dir.split("/")[0], dir, title, date: null, source, sections, cover: cover ?? null });
   console.log(Number.isInteger(r) ? `#${r} «${title}»: ${sections.length} secciones puestas` : `✗ ${JSON.stringify(r)}`);
+  // (what comes from the web is as what was read from a photo: in the base of verses it never goes before a book)
+  if (Number.isInteger(r) && source.startsWith("web:")) await inv("set_pref", { name: "photoBooks", value: JSON.stringify([...new Set([...JSON.parse((await inv("get_prefs", {}))?.photoBooks || "[]"), source])]) });
   if (Number.isInteger(r) && port === "9336") inApp(source);
   process.exit(Number.isInteger(r) ? 0 : 1);
 }

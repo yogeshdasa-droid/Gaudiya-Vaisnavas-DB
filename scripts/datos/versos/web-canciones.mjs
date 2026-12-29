@@ -19,11 +19,11 @@ const plain = (h) =>
 /** the letters alone, to know a verse however it is written */
 export const letters = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z]/g, "").replace(/v/g, "b").replace(/([kgcjtdpb])h/g, "$1").replace(/o/g, "a").replace(/y/g, "j").replace(/ee/g, "i").replace(/(.)\1+/g, "$1");
 
-const NUMBER = /^(?:\(\s*(refrain|chorus|\d+(?:\s*[-–&,]\s*\d+)?)\s*:?\s*\)|(refrain|chorus)\s*:|(\d+(?:\s*[-–&,]\s*\d+)?)\s*[).:]|(?:verse|text)\s+(\d+)\s*:?)\s*/i;
-const numberOf = (line) => { const l = line.replace(/^\((\d+)\)\s*[-–&,]\s*\((\d+)\)/, "($1-$2)"), m = l.match(NUMBER); return m ? { n: (m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/\s+/g, "").toLowerCase().replace("chorus", "refrain").replace(/[–&,]/, "-"), rest: l.slice(m[0].length).trim() } : null; };
+const NUMBER = /^(?:\(\s*(refrain|chorus|invocation|\d+(?:\s*[-–&,]\s*\d+)?)\s*:?\s*\)|(refrain|chorus)\s*:|(\d+(?:\s*[-–&,]\s*\d+)?)\s*[).:]|(?:verse|text)\s+(\d+)\s*:?)\s*/i;
+const numberOf = (line) => { const l = line.replace(/^\(!/, "(1").replace(/^\((\d+)\)\s*[-–&,]\s*\((\d+)\)/, "($1-$2)"), m = l.match(NUMBER); return m ? { n: (m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/\s+/g, "").toLowerCase().replace("chorus", "refrain").replace(/[–&,]/, "-"), rest: l.slice(m[0].length).trim() } : null; };
 /** a line that is English, and no verse */
 const ENGLISH = new Set("the of and is are in with you your his her my who all from when as will not that this have has upon their our by for at was it on she they we be an or like him please o oh me he i to am can do does did what how there if but so then its were had been into which these those only".split(" "));
-const english = (l, least = 6, share = 0.25) => { const w = l.toLowerCase().replace(/[^\p{L}\s]/gu, " ").split(/\s+/).filter(Boolean); return w.length >= least && w.filter((x) => ENGLISH.has(x)).length / w.length > share; };
+const english = (l, least = 6, share = 0.25) => { const w = l.toLowerCase().replace(/(?<=\p{L})[-’'](?=\p{L})/gu, "").replace(/[^\p{L}\s]/gu, " ").split(/\s+/).filter(Boolean); return w.length >= least && w.filter((x) => ENGLISH.has(x)).length / w.length > share; };
 const MEANING = /^\(?\s*(translations?|meaning)\s*\)?\s*:?\s*$/i;
 const END = /^(this entry was posted|post navigation|related songs|listen\s*:|listen to|videos?\s*:|audios?\s*:|download|click here|.* sung by .*|.* [–-] watch videos?)/i;
 const AFTER = /^\(?\s*(purports?|remarks?\b.*|extra information.*|explanation|commentary|word for word.*|glossary|audio.*|videos?.*|notes?|related songs.*)\s*\)?\s*:?\s*$/i;
@@ -40,7 +40,7 @@ export function read(html) {
   lines = lines.map((l) => l.replace(/^[-–•*]\s*(?=\()/, ""));
   for (const [i, l] of lines.entries()) {
     if (!l) { gap = true; continue; }
-    if (END.test(l) && where !== "intro") break;
+    if (END.test(l) && (where !== "intro" || intro.length > 2)) break;
     if (MEANING.test(l)) { where = "means"; here = null; gap = false; continue; }
     if (AFTER.test(l)) { where = "notes"; notes.push(`**${l.replace(/[:()]/g, "").trim()}**`); gap = false; continue; }
     const num = numberOf(l);
@@ -68,7 +68,7 @@ export function read(html) {
   }
   const author = said.match(/^(.{3,60}?)\s*(?:has written|wrote|composed|is the (?:author|composer))/i)?.[1]?.replace(/^(the )?(song|author)\s*:?\s*/i, "").trim() ?? "";
   const official = said.match(/official name of this song is\s*(.{3,90}?)\s*\.(?:\s|$)/i)?.[1]?.trim() ?? "";
-  const from = said.match(/taken from (?:the )?(?:book )?\s*(?:titled |entitled )?(.{3,90}?)\s*(?:\.(?:\s|$)|\(|, )/i)?.[1]?.trim() ?? "";
+  const from = said.match(/taken from (?:the )?(?:book )?\s*(?:titled |entitled )?(.{3,90}?)\s*(?:\.(?:\s|$)|\(|, )/i)?.[1]?.replace(/^\(.*?\)\s*;?\s*|^[–-]\s*|\s*In this song.*$/g, "").trim() ?? "";
   if (!stanzas.length) problems.push("sin letra");
   const without = stanzas.filter((s) => !s.means && !s.with).length;
   if (without && without < stanzas.length) problems.push(`${without} de ${stanzas.length} estrofas sin traducción`);
@@ -77,22 +77,68 @@ export function read(html) {
   return { title, author, official, from, said, stanzas: stanzas.filter((s) => s.lines.length), loose, notes, problems };
 }
 
-const block = (n, lines, means) => `::: verse${n ? ` ${n === "refrain" ? "Refrain" : n}` : ""}\n${lines.join("\n")}\n:::${means ? `\n\n**Translation.** ${means.replace(/\s*\n\s*/g, " ").replace(/\s+/g, " ").trim()}` : ""}`;
+const block = (n, lines, means) => `::: verse${n ? ` ${n[0].toUpperCase()}${n.slice(1)}` : ""}\n${lines.join("\n")}\n:::${means ? `\n\n**Translation.** ${means.replace(/\s*\n\s*/g, " ").replace(/\s+/g, " ").trim()}` : ""}`;
 const SIGNS = /[āīūṛṣṇṭḍṁṅñśḥ]/;
-/** how many letters two texts are apart */
-function apart(a, b) { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } return p[b.length]; }
 // how the song books of the library write who made each song, and the books they are from
 const AUTHORS = [
   ["Śrīla Rūpa Gosvāmī", /^(srila )?rupa gos/], ["Śrīla Sanātana Gosvāmī", /^(srila )?sanatana gos/], ["Śrīla Jīva Gosvāmī", /^(srila )?ji[bv]a gos/], ["Śrīla Raghunātha dāsa Gosvāmī", /^(srila )?raghunatha das/],
   ["Śrīla Bhaktisiddhānta Sarasvatī Ṭhākura", /^(srila )?bhaktis+id+hanta/], ["Śrīla Bhaktivinoda Ṭhākura", /^(srila )?bhaktivinod/], ["Śrīla Narottama dāsa Ṭhākura", /^(srila )?narottama? /], ["Śrīla A.C. Bhaktivedānta Svāmī Prabhupāda", /bhaktivedanta s[wv]ami/],
   ["Śrīla Viśvanātha Cakravartī Ṭhākura", /visvanatha? ch?akravart/], ["Śrīla Vṛndāvana dāsa Ṭhākura", /^(srila )?vr[iu]?ndavana? das/], ["Śrīla Locana dāsa Ṭhākura", /^(srila )?loch?ana? das/], ["Śrī Jayadeva Gosvāmī", /^(srila )?jayadeva/], ["Śrīla Kṛṣṇadāsa Kavirāja Gosvāmī", /krsna ?dasa? kaviraj/],
-  ["Śrīla Govinda dāsa Kavirāja", /^govinda das/], ["Śrī Vyāsadeva", /vyasa/], ["Śrīla Sārvabhauma Bhaṭṭācārya", /^sarvabhaum/], ["Śrīla Bilvamaṅgala Ṭhākura", /bilvamangala/], ["Śrīla Narahari Sarakāra", /^narahari sar/], ["Śrīla Jagannātha dāsa Bābājī", /^jagannatha das/], ["Mīrābāī", /^mira ?bai/],
-  ["Śrīla Śrīnivāsa Ācārya", /^srinivasa/], ["Śrīla Prabodhānanda Sarasvatī", /prabodhananda/], ["Śrī Vāsudeva Ghoṣa", /^vasu(deva)? ghos/], ["Śrī Śaṅkarācārya", /[sś]ankara? ?ach?arya/], ["Śrī Vidyāpati", /^vidyapati/], ["Śrī Caitanya Mahāprabhu", /^(sri )?(krsna )?ch?aitanya maha/], ["Śrīmad Vallabhācārya", /^vallabha ?ach?ar/],
+  ["Śrīla Govinda dāsa Kavirāja", /^govinda das/], ["Śrī Vyāsadeva", /vyasa/], ["Śrīla Sārvabhauma Bhaṭṭācārya", /^sarvabhaum/], ["Śrīla Bilvamaṅgala Ṭhākura", /bilvamangala/], ["Śrīla Narahari Sarakāra", /^narahari sar/], ["Śrīla Jagannātha dāsa Bābājī", /^jagannatha das/], ["Śrīla Murāri Gupta", /^murari gupta/], ["Kṛṣṇadāsa", /^krsna ?das$|^krsna ?dasa$/], ["Mīrābāī", /^mira ?bai/],
+  ["Śrīla Śrīnivāsa Ācārya", /^srinivasa/], ["Śrīla Mādhavendra Purī", /^madhavendra puri/], ["Śrīla Prabodhānanda Sarasvatī", /prabodhananda/], ["Śrī Vāsudeva Ghoṣa", /^vasu(deva)? ghos/], ["Śrī Śaṅkarācārya", /[sś]ankara? ?ach?arya/], ["Śrī Vidyāpati", /^vidyapati/], ["Śrī Caitanya Mahāprabhu", /^(sri )?(krsna )?ch?aitanya maha/], ["Śrīmad Vallabhācārya", /^vallabha ?ach?ar/],
 ];
 const FROM = [["Stavamālā", /^stava ?mala/], ["Stavāvalī", /^stavavali/], ["Śaraṇāgati", /^sara(na|n)?gati/], ["Gītāvalī", /^gitavali/], ["Prārthanā", /^prarthana$/], ["Prema-bhakti-candrikā", /^prema bhakti ch?andrika/], ["Kalyāṇa-kalpataru", /^kalyana ?kalpa ?taru/], ["Gīta-govinda", /^gita ?govinda/], ["Gīta-mālā", /^gita ?mala/],
-  ["Gopāla-campū", /^gopala ?ch?ampu/], ["Stavāmṛta-laharī", /^stavamrta ?lahari/], ["Śrī Kṛṣṇa-saṁhitā", /^(sri )?krsna ?samhita/], ["Harivaṁśa", /^harivamsa/], ["Mukunda-mālā-stotra", /^mukunda ?mala/], ["Śrīmad-Bhāgavatam", /^srimad ?bhagavatam?/]];
+  ["Gopāla-campū", /^gopala ?ch?ampu/], ["Stavāmṛta-laharī", /^stavamrta ?lahari/], ["Śrī Kṛṣṇa-saṁhitā", /^(sri )?krsna ?samhita/], ["Harivaṁśa", /^harivamsa/], ["Mukunda-mālā-stotra", /^mukunda ?mala/], ["Śrīmad-Bhāgavatam", /^(srimad ?bhagavatam?|bhaga(vat|vad|vata) puran)/], ["Garga-saṁhitā", /^garga ?samhita/], ["Nṛsiṁha Purāṇa", /^nr?[sr]?simha puran/], ["Padma Purāṇa", /^padma puran/], ["Brahmāṇḍa Purāṇa", /^brahmanda puran/], ["Viṣṇu-dharmottara Purāṇa", /^visnu ?dharmottara/],
+  ["Śrī Caitanya-bhāgavata", /^(sri )?caitanya bhagavat/], ["Śrī Caitanya-caritāmṛta", /^(sri )?caitanya caritamrt/], ["Nārada-pañcarātra", /^narada ?pan?caratra/], ["Śrī Brahma-saṁhitā", /^(sri )?brahma ?samhita/], ["Taittirīya Upaniṣad", /^taittiriya/], ["Padāvalī", /^padavali$/], ["Kṛṣṇa-caitanya-carita", /^krsna caitanya carita/], ["Nityānanda-caritāmṛta", /^nityananda caritamrt/], ["Gauḍīya Patrikā", /^gaudiya patrika/], ["Baul Saṅgīta", /^baul sangit/]];
 const bareOf = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[-–]/g, " ").replace(/\s+/g, " ").trim();
 const called = (list, s) => { const b = bareOf(s), m = list.find(([, re]) => re.test(b)); return !m ? s : list === FROM ? m[0] + (s.match(/\s*(?:[–-] )?((?:volume|chapter|canto|song|verse|text)\b.*)$/i)?.[1]?.replace(/^/, ", ") ?? "") : m[0]; };
+/** The letters of a text, each with its place in it: [letters, places]. */
+export function placed(s) {
+  let out = ""; const at = [];
+  for (let i = 0, last = ""; i < s.length; i++) {
+    const c = s[i].normalize("NFD")[0].toLowerCase(); if (c < "a" || c > "z") continue;
+    if (c === "h" && "kgcjtdpb".includes(last)) continue;
+    const x = c === "v" ? "b" : c === "o" ? "a" : c === "y" ? "j" : c;
+    if (x === out.at(-1)) { last = c; continue; }
+    out += x; at.push(i); last = c;
+  }
+  return [out, at];
+}
+/** The lines of a page that has no signs, as the verses of the library write them: line by line, and whole words only. */
+function dresser(verses, strange) {
+  const text = [], where = []; let n = 0; const all = [];
+  for (const v of verses) { const [l] = placed(v); if (l.length < 12) continue; where.push(n); text.push(v); all.push(l); n += l.length + 1; }
+  const long = all.join("|"), word = (c) => !!c && /[\p{L}\p{M}]/u.test(c);
+  const verseAt = (p) => { let a = 0, b = where.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (where[m] <= p) a = m; else b = m - 1; } return a; };
+  return (line) => {
+    const [l] = placed(line), ways = new Map(); if (l.length < 12) return null;
+    for (let p = long.indexOf(l), tries = 0; p >= 0 && tries < 40; p = long.indexOf(l, p + 1), tries++) {
+      const k = verseAt(p), v = text[k], [, at] = placed(v), i = p - where[k], from = at[i]; let to = at[i + l.length - 1] + 1;
+      while (word(v[to]) && (i + l.length >= at.length || to < at[i + l.length])) to++; // (a doubled letter, the «h» of «kh», a sign by itself)
+      if (word(v[from - 1]) || word(v[to])) continue;
+      const got = v.slice(from, to).replace(/\s*\n\s*/g, " ");
+      if (SIGNS.test(got) && !/[()[\]\d*|]/.test(got)) ways.set(got, (ways.get(got) ?? 0) + 1);
+    }
+    // (of several, the one that more of them write; and of those, the one whose words are all known)
+    const best = [...ways].sort((a, b) => b[1] - a[1] || strange(a[0], line) - strange(b[0], line)).find((x) => !strange(x[0], line));
+    return best ? best[0] + (line.match(/[,;.!?]+$/)?.[0] ?? "") : null;
+  };
+}
+/** The words that are left: the library's verses as a dictionary. Only a word that they write nearly always in the same way (nine of
+ *  ten times, and three at least); any other stays as in the page. */
+function speller(verses) {
+  const bareWord = (w) => w.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), forms = new Map(), WORD = /\p{L}[\p{L}\p{M}]*/gu;
+  for (const v of verses) for (const w of v.toLowerCase().match(WORD) ?? []) { const k = bareWord(w), m = forms.get(k) ?? forms.set(k, new Map()).get(k); m.set(w, (m.get(w) ?? 0) + 1); }
+  const known = new Map();
+  for (const [k, m] of forms) { let all = 0, most = 0, form = k; for (const [w, n] of m) { all += n; if (n > most) { most = n; form = w; } } if (most >= 3 && most >= all * 0.9) known.set(k, form); }
+  const seen = (w) => forms.get(bareWord(w))?.get(w.toLowerCase()) ?? 0;
+  /** how many words of a line are written so only there, and with other letters than in the page (a slip of a scan: «smaranṇa») */
+  const strange = (line, page) => { const own = new Set((page.match(WORD) ?? []).map(bareWord)); return (line.match(WORD) ?? []).filter((w) => w.length > 2 && seen(w) < 2 && !own.has(bareWord(w))).length; };
+  /** `own`: the words of the song itself, that go first (for its title) */
+  const spell = (line, own) => line.replace(WORD, (w) => { const x = /[āīūṛṣṇṭḍñśḥ]/.test(w) ? null : own?.get(bareWord(w)) ?? known.get(bareWord(w)); return !x ? w : w[0] === w[0].toLowerCase() ? x : x[0].toUpperCase() + x.slice(1); });
+  const wordsOf = (lines) => { const own = new Map(); for (const w of lines.join(" ").toLowerCase().match(WORD) ?? []) if (SIGNS.test(w) && !own.has(bareWord(w))) own.set(bareWord(w), w); return own; };
+  return { spell, strange, wordsOf };
+}
 /** As the song books of the app are written: the author, the stanzas, each with what it means, and where it is from. */
 export function text(s, page) {
   const all = !s.stanzas.some((x) => x.means) && s.loose.length ? [`**Translation.** ${s.loose.join(" ").replace(/\s+/g, " ")}`] : s.loose;
@@ -110,25 +156,28 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const m of r.text.matchAll(/^::: verse[^\n]*\n([\s\S]*?)\n:::/gm)) mine.push({ l: letters(m[1].replace(/\[[^\]]*\]|\([^)]*\)/g, " ")), at: `${book}: ${r.heading.split(" › ").pop()}` });
   const whole = mine.map((x) => x.l).join("|"), starts = []; { let n = 0; for (const x of mine) { starts.push(n); n += x.l.length + 1; } }
   const has = (s) => { const l = letters(s); for (const k of [l.slice(0, 26), l.slice(8, 34)]) { if (k.length < 20) continue; const i = whole.indexOf(k); if (i >= 0) return mine[starts.findLastIndex((x) => x <= i)].at; } return null; };
-  // the verses of the library, with their signs: a page that has none takes the letter of the book that has the same verse
-  const books = new Map(); for (const r of db.prepare("SELECT best FROM verse_index").iterate()) if (SIGNS.test(r.best)) { const l = letters(r.best), k = l.slice(0, 9); (books.get(k) ?? books.set(k, []).get(k)).push({ l, best: r.best }); }
-  const signed = (lines) => { const l = letters(lines.join(" ")); if (l.length < 25) return null; let best = null; for (const x of books.get(l.slice(0, 9)) ?? []) { if (Math.abs(x.l.length - l.length) > l.length * 0.06) continue; const d = apart(x.l, l); if (d <= l.length * 0.06 && d < (best?.d ?? Infinity)) best = { d, best: x.best }; } return best?.best.split("\n").map((x) => x.trim()).filter(Boolean) ?? null; };
-  let dressed = 0, bare = 0;
+  // a page that has no signs takes the letter of the books of the library: line by line, only if it is the same letter by letter
+  const signedOnes = db.prepare("SELECT best FROM verse_index").all().map((r) => r.best.normalize("NFC")).filter((x) => SIGNS.test(x)), { spell, strange, wordsOf } = speller(signedOnes), dress = dresser(signedOnes, strange);
+  let lines = 0, bare = 0;
   const songs = [], have = [], odd = [];
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".html")).sort()) {
     const s = read(fs.readFileSync(path.join(dir, f), "utf8")), page = `${SITE}/${f.slice(0, -5)}`;
     if (!s.stanzas.length) { odd.push(`${s.title || f}: ${s.problems.join(", ")}`); continue; }
+    // («Guru Tattva», «Krsna Tattva»: a few mantras in a row, with nobody's name nor what they mean)
+    if (!s.author && s.stanzas.length === 1 && !s.stanzas[0].n && !s.stanzas[0].means && !s.loose.length) { odd.push(`${s.title}: fuera (mantras seguidos, sin autor ni traducción)`); continue; }
     const found = s.stanzas.slice(0, 4).map((x) => has(x.lines.join(" "))).filter(Boolean);
     if (found.length >= Math.min(2, s.stanzas.length)) { have.push(`${s.title} = ${found[0]}`); continue; }
-    if (!SIGNS.test(s.stanzas.map((x) => x.lines.join(" ")).join(" "))) for (const x of s.stanzas) { x.lines = x.lines.map((l) => l.replace(/js/g, "jn").replace(/Js/g, "Jn")); const y = signed(x.lines); if (y) { x.lines = y; dressed++; } else bare++; }
+    // (a page may have only the «ṅ», that comes from its «ń», or a sign here and there)
+    const song = s.stanzas.flatMap((x) => x.lines);
+    if ((song.join(" ").match(/[āīūṛṣṇṭḍñśḥ]/g)?.length ?? 0) < song.length * 0.5) for (const x of s.stanzas) { x.lines = x.lines.map((l) => l.replace(/js/g, "jn").replace(/Js/g, "Jn")); x.lines = x.lines.map((l) => { const z = dress(l); if (z) lines++; else bare++; return z ?? spell(l); }); }
     if (s.problems.length) odd.push(`${s.title}: ${s.problems.join(", ")}`);
-    songs.push({ heading: `Songs › ${s.title}`, text: text(s, page), marks: SIGNS.test(s.stanzas.map((x) => x.lines.join(" ")).join(" ")), means: s.stanzas.some((x) => x.means) || s.loose.length > 0, author: s.author, from: s.from });
+    songs.push({ heading: `Songs › ${spell(s.title.replace(/\s*[–-]\s*$/, "").trim(), wordsOf(s.stanzas.flatMap((x) => x.lines)))}`, text: text(s, page), marks: SIGNS.test(s.stanzas.map((x) => x.lines.join(" ")).join(" ")), means: s.stanzas.some((x) => x.means) || s.loose.length > 0, author: s.author, from: s.from });
   }
   const extra = more ? JSON.parse(fs.readFileSync(more, "utf8")).sections : [];
   const names = new Set(extra.map((x) => letters(x.heading).slice(0, 26)));
   const all = [...extra, ...songs.filter((x) => !names.has(letters(x.heading).slice(0, 26)))].sort((a, b) => letters(a.heading) < letters(b.heading) ? -1 : 1);
   fs.writeFileSync(out, JSON.stringify({ sections: all.map(({ heading, text }) => ({ heading, text })) }, null, 1));
-  console.log(`${all.length} canciones; con signos ${songs.filter((x) => x.marks).length}, con traducción ${songs.filter((x) => x.means).length}, con autor ${songs.filter((x) => x.author).length}; estrofas sin signos: ${dressed} con la letra de un libro, ${bare} como en la página`);
+  console.log(`${all.length} canciones; con signos ${songs.filter((x) => x.marks).length}, con traducción ${songs.filter((x) => x.means).length}, con autor ${songs.filter((x) => x.author).length}; de las páginas sin signos, ${lines} líneas con la letra de un libro y ${bare} palabra por palabra`);
   const by = new Map(); for (const x of songs) by.set(called(AUTHORS, x.author), (by.get(called(AUTHORS, x.author)) ?? 0) + 1); console.log("autores:", [...by].sort((a, b) => b[1] - a[1]).map(([a, n]) => `${a || "(ninguno)"} ${n}`).join(" · "));
   console.log("de:", [...new Set(songs.map((x) => x.from && called(FROM, x.from)))].join(" · "));
   console.log(`ya en un cancionero (${have.length}):\n  ${have.join("\n  ")}`);
