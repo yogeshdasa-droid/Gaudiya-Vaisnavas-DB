@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 
 /** the pages where the list on the left is not needed: they use the whole window */
-const WIDE = new Set(["person", "library", "web", "doc", "lineage", "tree", "vamsa", "panorama", "timeline", "calendar", "katha", "lectures", "anthology", "audios", "videos", "songs", "verses", "themes", "dictionary", "find"]);
+const WIDE = new Set(["person", "library", "web", "doc", "lineage", "tree", "vamsa", "panorama", "timeline", "calendar", "katha", "lectures", "anthology", "audios", "videos", "songs", "verses", "themes", "dictionary", "parikrama", "find"]);
 export const isWide = (page: string) => WIDE.has(page);
 
 export interface PanelState {

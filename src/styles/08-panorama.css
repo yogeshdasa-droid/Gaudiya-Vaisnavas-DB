@@ -343,9 +343,15 @@
   text-overflow: ellipsis;
   max-width: 45%;
 }
+.cover-change {
+  right: 36px;
+}
 .place-view .place-cover {
-  cursor: pointer;
+  cursor: zoom-in;
   background: linear-gradient(135deg, hsl(140 40% 38%), hsl(170 45% 32%));
+}
+.place-view .place-cover:not(:has(img)) {
+  cursor: pointer;
 }
 .place-view .place-seal {
   cursor: default;

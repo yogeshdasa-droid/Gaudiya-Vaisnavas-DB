@@ -7,9 +7,10 @@ import { buildNameIndex } from "../personLinks";
 import { ask } from "./ui";
 import { saveOver } from "../edit";
 import { StatTiles } from "./Home";
-import { namesPlace, placeCalled, placeKeys, textKeys } from "../places";
+import { placeCalled, saysPlace, textKeys } from "../places";
 import { Lang, T } from "../i18n";
 import { foldName } from "./Sidebar";
+import { latAt, lonAt, tileUrl, worldX, worldY } from "../tiles";
 import { BORDERS, LAKES, LAND, RIVERS, STATES } from "./mapData";
 import { JOURNEYS } from "./journeys";
 
@@ -385,7 +386,7 @@ interface MapPlace {
   /** PLACES' ways of writing it (found anywhere in the text) */
   keys: string[];
   /** a saved place's keys (whole words: places.ts) */
-  placeKeys: string[];
+  place: Place | null;
   placeId: number | null;
   /** the records the saved place lists */
   people: Set<number>;
@@ -401,8 +402,8 @@ const inText = (keys: string[], folded: string) => keys.some((k) => folded.inclu
 const folded = (text: string) => ` ${foldName(text)} `;
 
 function mapPlaces(places: Place[]): MapPlace[] {
-  const out: MapPlace[] = PLACES.map(([name, lat, lon, keys]) => ({ name, lat, lon, keys, placeKeys: [], placeId: null, people: new Set() }));
-  const put = (pl: Place) => ({ name: pl.name, lat: pl.lat!, lon: pl.lon!, placeKeys: placeKeys(pl), placeId: pl.id, people: new Set(pl.people.map((x) => x.personId)) });
+  const out: MapPlace[] = PLACES.map(([name, lat, lon, keys]) => ({ name, lat, lon, keys, place: null, placeId: null, people: new Set() }));
+  const put = (pl: Place) => ({ name: pl.name, lat: pl.lat!, lon: pl.lon!, place: pl, placeId: pl.id, people: new Set(pl.people.map((x) => x.personId)) });
   // each point is first the place that is called so: «Vṛndāvana» was «Brahma-kuṇḍa (Vṛndāvana)», «Mathurā» was Madurai and
   // «Dhākā» the Gambhīrā, by its «Rādhākānta» (25-12-2026)
   const free = places.filter((pl) => pl.lat != null && pl.lon != null);
@@ -424,7 +425,7 @@ function mapPlaces(places: Place[]): MapPlace[] {
     // a tīrtha made from a grey point («Make a tīrtha here», 14-11-2026) takes its place, and the records naming it
     const made = out.find((m) => m.placeId !== null && !m.keys.length && m.name === name);
     if (made) made.keys = keys;
-    else out.push({ name, lat, lon, keys, placeKeys: [], placeId: null, people: new Set(), district: true });
+    else out.push({ name, lat, lon, keys, place: null, placeId: null, people: new Set(), district: true });
   }
   return out;
 }
@@ -440,7 +441,7 @@ function findPlaces(p: OverviewPerson, mp: MapPlace[]): number[] {
   const said = p.place.trim() ? folded(p.place) : "";
   const words = textKeys(p.place);
   const out: number[] = [];
-  const named = (m: MapPlace) => m.people.has(p.id) || (said && (inText(m.keys, said) || namesPlace(words, m.placeKeys)));
+  const named = (m: MapPlace) => m.people.has(p.id) || (said && (inText(m.keys, said) || (m.place && saysPlace(p.place, words, m.place))));
   mp.forEach((m, i) => {
     if (!m.district && named(m)) out.push(i);
   });
@@ -497,25 +498,15 @@ const SAT_MAX_ZOOM = 400;
 // ---- satellite pictures: Esri World Imagery tiles (Web Mercator), each one put
 // by its four corners on this map (linear in latitude): inside a tile the
 // difference is less than a dot at any zoom
-// through the app (tiles.rs): kept on the disk once seen, from the internet only the first time
-const SAT_URL = (z: number, x: number, y: number) =>
-  navigator.userAgent.includes("Windows") ? `http://bio.localhost/tile/${z}/${x}/${y}` : `bio://localhost/tile/${z}/${x}/${y}`;
 type Tile = ReturnType<typeof tilesFor>[number];
-const tileX = (lon: number, z: number) => Math.floor(((lon + 180) / 360) * 2 ** z);
-const tileY = (lat: number, z: number) => {
-  const r = (lat * Math.PI) / 180;
-  return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z);
-};
-const tileLon = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
-const tileLat = (y: number, z: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
-
 /** The tiles that cover [south, north, west, east] at a zoom level. */
 function tilesFor(s: number, n: number, w: number, e: number, z: number) {
   const out: { key: string; url: string; s: number; n: number; w: number; e: number }[] = [];
-  const [x0, x1, y0, y1] = [tileX(w, z), tileX(e, z), tileY(n, z), tileY(s, z)];
+  const N = 2 ** z;
+  const [x0, x1, y0, y1] = [worldX(w), worldX(e), worldY(n), worldY(s)].map((v) => Math.floor(v * N));
   for (let ty = y0; ty <= y1; ty++)
     for (let tx = x0; tx <= x1; tx++)
-      out.push({ key: `${z}/${tx}/${ty}`, url: SAT_URL(z, tx, ty), w: tileLon(tx, z), e: tileLon(tx + 1, z), n: tileLat(ty, z), s: tileLat(ty + 1, z) });
+      out.push({ key: `${z}/${tx}/${ty}`, url: tileUrl(z, tx, ty), w: lonAt(tx / N), e: lonAt((tx + 1) / N), n: latAt(ty / N), s: latAt((ty + 1) / N) });
   return out;
 }
 

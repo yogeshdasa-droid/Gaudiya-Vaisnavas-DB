@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FilePlus2, FileText, History, ImagePlus, Images, Map as MapIcon, MapPin, MoreHorizontal, Pencil, Trash2, UserRound, X } from "lucide-react";
 import { api, fileUrl, imageCaption, OverviewPerson, Place, PLACE_ROLES, PersonListItem, PlaceText } from "../api";
 import { Lang, T } from "../i18n";
-import { namesPlace, placeKeys, textKeys } from "../places";
+import { saysPlace, textKeys } from "../places";
 import { BoldNames, noteMarks, WebLinks } from "./PersonView";
 import { buildNameIndex, type NameIndex } from "../personLinks";
 import { ask, Modal } from "./ui";
@@ -139,6 +139,7 @@ export function PlaceView({
   onMap,
   onToast,
   onChanged,
+  children,
 }: {
   t: T;
   lang: Lang;
@@ -153,6 +154,8 @@ export function PlaceView({
   onToast: (msg: string) => void;
   /** its picture changed: the list of places is read again */
   onChanged: () => void;
+  /** something more, at its end (the stops of «Parikramā») */
+  children?: ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
   const allNames = useMemo(() => buildNameIndex(persons), [persons]);
@@ -189,7 +192,8 @@ export function PlaceView({
     saveTexts(texts.filter((_, j) => j !== i)).catch((e) => onToast(String(e)));
   };
   // more pictures (format 10)
-  const [zoom, setZoom] = useState<number | null>(null);
+  const [zoom, setZoom] = useState<{ src: string; cap: string } | null>(null);
+  const photo = `${fileUrl("placephoto", place.id)}?v=${encodeURIComponent(place.modified)}`;
   // the caption being written ({ id, name })
   const [cap, setCap] = useState<{ id: number; name: string } | null>(null);
   const saveCap = () => {
@@ -226,12 +230,11 @@ export function PlaceView({
     people: place.people.filter((x) => x.role === role).map((x) => byId.get(x.personId)).filter((p): p is PersonListItem => !!p),
   })).filter((g) => g.people.length > 0);
   const listed = new Set(place.people.map((x) => x.personId));
-  const keys = useMemo(() => placeKeys(place), [place]);
-  const namedIn = all.filter((p) => !listed.has(p.id) && p.place.trim() && namesPlace(textKeys(p.place), keys));
+  const namedIn = all.filter((p) => !listed.has(p.id) && p.place.trim() && saysPlace(p.place, textKeys(p.place), place));
   const where = [place.region, place.location].filter((s) => s.trim());
   const hasMap = place.lat != null && place.lon != null;
 
-  const card = (label: string, body: React.ReactNode, wide = false, hint?: string) => (
+  const card = (label: string, body: ReactNode, wide = false, hint?: string) => (
     <div className={`fact${wide ? " wide" : ""}`}>
       <dt title={hint} className={hint ? "has-hint" : undefined}>{label}</dt>
       <dd>{body}</dd>
@@ -244,17 +247,28 @@ export function PlaceView({
         <div className="person-inner">
           <header className="person-head">
             <div className="person-cover-wrap">
-              <button className="person-cover place-cover" title={t.choosePhoto} onClick={choosePhoto}>
-                {place.hasPhoto ? <img src={`${fileUrl("placephoto", place.id)}?v=${encodeURIComponent(place.modified)}`} alt="" /> : <MapPin size={44} />}
-                <span className="cover-overlay">
-                  <ImagePlus size={20} />
-                  {place.hasPhoto ? t.changePhoto : t.choosePhoto}
-                </span>
-              </button>
-              {place.hasPhoto && (
-                <button className="icon-btn cover-remove" title={t.removePhoto} onClick={removePhoto}>
-                  <X size={14} />
+              {place.hasPhoto ? (
+                <button className="person-cover place-cover" title={t.photoWhole} onClick={() => setZoom({ src: photo, cap: place.name })}>
+                  <img src={photo} alt="" />
                 </button>
+              ) : (
+                <button className="person-cover place-cover" title={t.choosePhoto} onClick={choosePhoto}>
+                  <MapPin size={44} />
+                  <span className="cover-overlay">
+                    <ImagePlus size={20} />
+                    {t.choosePhoto}
+                  </span>
+                </button>
+              )}
+              {place.hasPhoto && (
+                <>
+                  <button className="icon-btn cover-remove" title={t.removePhoto} onClick={removePhoto}>
+                    <X size={14} />
+                  </button>
+                  <button className="icon-btn cover-remove cover-change" title={t.changePhoto} onClick={choosePhoto}>
+                    <ImagePlus size={13} />
+                  </button>
+                </>
               )}
             </div>
             <div className="person-title">
@@ -299,7 +313,6 @@ export function PlaceView({
 
           <dl className="facts">
             {where.length > 0 && card(t.placeLocation, where.join(" · "))}
-            {place.source.trim() && card(t.placeSource, place.source)}
             {groups.map((g) =>
               card(
                 t.placeRoles[g.role],
@@ -334,6 +347,7 @@ export function PlaceView({
                 </dd>
               </div>
             )}
+            {place.source.trim() && card(t.placeSource, place.source, true)}
           </dl>
           <section>
             <h2>
@@ -367,7 +381,7 @@ export function PlaceView({
             <div className="gallery">
               {place.images.map(({ id, name }) => (
                 <figure key={id}>
-                  <a href={fileUrl("placeimage", id)} target="_blank" rel="noreferrer" onClick={(e) => (e.preventDefault(), setZoom(id))}>
+                  <a href={fileUrl("placeimage", id)} target="_blank" rel="noreferrer" onClick={(e) => (e.preventDefault(), setZoom({ src: fileUrl("placeimage", id), cap: imageCaption(name) }))}>
                     <img src={fileUrl("placeimage", id)} alt="" loading="lazy" />
                   </a>
                   {cap?.id === id ? (
@@ -416,15 +430,14 @@ export function PlaceView({
               {t.noDetails}
             </p>
           )}
+          {children}
         </div>
       </div>
       {editing && <PlaceTextDialog t={t} text={editing.i === null ? null : texts[editing.i]} onClose={() => setEditing(null)} onSave={saveText} />}
       {zoom !== null && (
         <div className="zoom" onClick={() => setZoom(null)}>
-          <img src={fileUrl("placeimage", zoom)} alt="" />
-          {imageCaption(place.images.find((x) => x.id === zoom)?.name ?? "") && (
-            <div className="zoom-cap">{imageCaption(place.images.find((x) => x.id === zoom)?.name ?? "")}</div>
-          )}
+          <img src={zoom.src} alt="" />
+          {zoom.cap && <div className="zoom-cap">{zoom.cap}</div>}
         </div>
       )}
     </div>

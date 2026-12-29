@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -90,6 +90,7 @@ import { stored, usePersisted } from "./persisted";
 import { showsResults, useSidePanel } from "./sidePanel";
 import { enterGoes } from "./enter";
 import { EditDialog, GuruDialog, LinkNameDialog, MoveTextDialog, NameSpot, LinesDialog, RelateDialog, ImportDialog, MergeDialog, PersonDialog, PlaceDialog, TrashDialog, VersionsDialog } from "./components/Dialogs";
+import { Parikrama } from "./components/Parikrama";
 import { PlaceView } from "./components/PlaceView";
 import { Home, RecentDoc } from "./components/Home";
 import { EMPTY_FILTERS, Filters, hasFilter, Results } from "./components/Results";
@@ -154,7 +155,7 @@ const sameVamsa = (a?: VamsaPlace, b?: VamsaPlace) => !a || !b || vamsaChart(a) 
 /** the tab where the results begin, by the screen where the words are typed */
 const firstTab = (page: Main["kind"]): ResultTab => (page === "verses" ? "verses" : page === "katha" || page === "lectures" || page === "anthology" || page === "audios" || page === "videos" ? "talks" : "all");
 const sameLineage = (a?: LineagePlace, b?: LineagePlace) => !a || !b || (a.pp ?? a.id) === (b.pp ?? b.id);
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "dictionary" } | { kind: "themes"; at?: ThemeAt } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number; file?: LibFile } | { kind: "find"; words?: { q: string; n: number } } | { kind: "web"; url: string; title: string };
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "dictionary" } | { kind: "parikrama" } | { kind: "themes"; at?: ThemeAt } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number; file?: LibFile } | { kind: "find"; words?: { q: string; n: number } } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
@@ -1404,6 +1405,27 @@ export default function App() {
   // what is on the page, for the guards: a view that failed is tried again when it changes
   const at = `${main.kind}:${"id" in main ? main.id : main.kind === "doc" ? main.target.docId : ""}`;
 
+  /** the page of a tīrtha. `more`: what another page puts at its end */
+  const placePage = (place: Place | undefined, more?: ReactNode) =>
+    place && (
+      <PlaceView
+        t={t}
+        lang={lang}
+        place={place}
+        persons={persons}
+        reload={dataTick}
+        onPerson={openPerson}
+        onEdit={(place) => setDialog({ kind: "place", place })}
+        onDelete={deletePlace}
+        onVersions={(place) => setDialog({ kind: "versions", what: "place", target: place.id, label: place.name })}
+        onMap={(place) => setMain({ kind: "panorama", place: { id: place.id, n: Date.now() } })}
+        onToast={showToast}
+        onChanged={() => api.listPlaces().then(setPlaces).catch(fail)}
+      >
+        {more}
+      </PlaceView>
+    );
+
   /** a text in its reader. `beside`: inside another page, chosen there or not */
   const readerOf = (target: ReaderTarget, beside?: { quiet: boolean }) => (
     <Reader
@@ -1721,26 +1743,7 @@ export default function App() {
             onOpenWeb={openWeb}
           />
         )}
-        {main.kind === "place" &&
-          (() => {
-            const pl = places.find((x) => x.id === main.id);
-            return pl ? (
-              <PlaceView
-                t={t}
-                lang={lang}
-                place={pl}
-                persons={persons}
-                reload={dataTick}
-                onPerson={openPerson}
-                onEdit={(place) => setDialog({ kind: "place", place })}
-                onDelete={deletePlace}
-                onVersions={(place) => setDialog({ kind: "versions", what: "place", target: place.id, label: place.name })}
-                onMap={(place) => setMain({ kind: "panorama", place: { id: place.id, n: Date.now() } })}
-                onToast={showToast}
-                onChanged={() => api.listPlaces().then(setPlaces).catch(fail)}
-              />
-            ) : null;
-          })()}
+        {main.kind === "place" && placePage(places.find((x) => x.id === main.id))}
         {main.kind === "home" && (
           <Home
             t={t}
@@ -1820,6 +1823,21 @@ export default function App() {
               fontSize={fontSize}
               onAt={(at) => setMain({ kind: "themes", at })}
               onVerses={(at) => setMain({ kind: "verses", at })}
+              onFind={(q) => setMain({ kind: "find", words: { q, n: Date.now() } })}
+            />
+          )}
+          {main.kind === "parikrama" && (
+            <Parikrama
+              {...openers}
+              docs={docs}
+              persons={persons}
+              places={places}
+              room={paneW}
+              reader={(target, quiet) => readerOf(target, { quiet })}
+              recording={(kind, rel) => recordings(kind === "video" ? "videos" : "audios", { rel, n: 0 }, true)}
+              readerStyle={readerStyle}
+              fontSize={fontSize}
+              placePage={placePage}
               onFind={(q) => setMain({ kind: "find", words: { q, n: Date.now() } })}
             />
           )}

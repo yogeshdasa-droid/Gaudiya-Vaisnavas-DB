@@ -4,15 +4,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Layers, Search, WholeWord, X } from "lucide-react";
 import { api, DocListItem, PersonListItem, Place, SetItem, SetSection, Topics, VerseSet } from "../api";
-import type { Match } from "../catalog";
 import { renderMarkdown } from "../markdown";
 import { usePersisted } from "../persisted";
 import { letterSize } from "../reading";
-import { aboutTheme, findTopics, GROUPS, indexOf, Piece, piecesOf, Quotes, refsIn, songsOf, Spot, spotKey, Theme, ThemeKey, THEMES, Topic, versesIn } from "../themes";
+import { aboutTheme, findTopics, Found, GROUPS, indexOf, Piece, piecesOf, Quotes, refsIn, songsOf, Spot, spotKey, Theme, ThemeKey, THEMES, Topic, versesIn } from "../themes";
 import type { VersesAt } from "../verseRefs";
 import { numbered, SetAt } from "../verseSets";
-import { Openers, useFoundRow } from "./FoundRow";
-import { ItemPane, Shower, SongPane } from "./ItemPane";
+import { ROOM, useBeside } from "./Beside";
+import type { Openers } from "./FoundRow";
+import { Shower, SongPane } from "./ItemPane";
 import { PageHead } from "./PageHead";
 import { useSongPicker } from "./SongAudio";
 import { useSongs } from "./Songs";
@@ -23,8 +23,6 @@ const TABS = ["verses", "document", "book", "song", "audio", "video"] as const;
 type Tab = (typeof TABS)[number];
 /** how many rows at a time */
 const ROWS = 60;
-/** with this room, what is chosen in a list is seen beside it; with less, it opens on its page */
-const ROOM = 980;
 
 /** a theme, and a place in it to begin at */
 export interface ThemeAt {
@@ -157,6 +155,7 @@ function Home({ p, all, topics, onOpen }: { p: Props; all: { theme: Theme; piece
 }
 
 const NO_REFS = new Set<string>();
+const NONE: Found[] = [];
 interface Read {
   piece: Piece;
   section: SetSection;
@@ -198,17 +197,10 @@ function ThemePage({ p, sets, theme, pieces, topics, spot, before, after, onOpen
   const found = at.tab === "verses" || at.tab === "song" ? null : about[at.tab];
   // ---- what is chosen in a list, beside it; when nothing is, the first
   const beside = p.room >= ROOM && at.tab !== "verses";
-  const [hand, setHand] = useState("");
-  const pick = (key: string) => {
-    setHand(key);
-    go({ picked: { ...at.picked, [at.tab]: key } });
-  };
-  const mine = found?.find((m) => m.item.key === at.picked[at.tab]) ?? found?.[0];
+  const pick = (key: string) => go({ picked: { ...at.picked, [at.tab]: key } });
   const song = at.tab === "song" ? (sung.find((s) => s.key === at.picked.song) ?? sung[0]) : undefined;
-  const rows = useFoundRow(p, catalog, found ?? [], null, undefined, beside ? { key: mine?.item.key ?? "", onPick: (m) => pick(m.item.key) } : undefined);
-  /** on a page of its own */
-  const openWhole = (m: Match) => ("rec" in m.item.open ? (m.item.open.rec === "video" ? p.onVideo : p.onAudio)(m.item.open.rel) : rows.open(m));
-  const whole = song ? () => p.onSong(song.at as SetAt) : mine && !("lib" in mine.item.open && mine.item.kind === "audio") ? () => openWhole(mine) : undefined;
+  const { rows, pane, whole: wholeItem } = useBeside(p, catalog, found ?? NONE, beside, at.picked[at.tab], pick);
+  const whole = song ? () => p.onSong(song.at as SetAt) : wholeItem;
   const ready = !!read && !!quoted && catalog.ready;
   const nOf = (k: Tab) => (k === "verses" ? versesIn(pieces) : k === "song" ? sung.length : about[k].length);
 
@@ -356,7 +348,7 @@ function ThemePage({ p, sets, theme, pieces, topics, spot, before, after, onOpen
         {beside && shown && (
           <div className="theme-pane" key={`beside-${at.tab}`}>
             {song && <SongPane t={t} sets={sets} at={song.at as SetAt} fontSize={p.fontSize} onVerses={p.onVerses} onOpenDoc={p.onOpenDoc} />}
-            {mine && <ItemPane t={t} p={p} m={mine} catalog={catalog} quiet={hand !== mine.item.key} about={rows.about(mine)} playing={rows.playing(mine.item)} onPlay={() => rows.open(mine)} />}
+            {pane}
           </div>
         )}
       </div>

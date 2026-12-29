@@ -207,6 +207,8 @@ src/                                 (React: la interfaz)
                     una frase subrayada aunque el texto haya cambiado; idioma de un trozo (para partir palabras)
   catalog.ts        «Búsqueda avanzada» sin la ventana, con pruebas: qué dice cada nombre (fecha, lugar, libro, idioma, qué es), los filtros con sus números y el orden
   themes.ts         los temas de «Temas» sin la ventana, con pruebas: qué capítulos son de cada uno, qué nombres hablan de él, sus canciones y el orden de lo que hay
+  parikramas.ts     las rutas de «Parikramā» sin la ventana, con pruebas: las paradas y el camino, el kilómetro de cada una y qué grabaciones son de ese lugar
+  tiles.ts          las fotos de satélite (Web Mercator): de grados a cuadros y al revés; las usan el mapa del Panorama y el de Parikramā
   lectures.ts       las charlas escritas en orden: fecha y nombre de cada título, la de antes y la de después, por meses, buscarlas (con pruebas)
   notesLinks.ts     los enlaces de las notas de una ficha, juntos en una línea (con pruebas)
   chapters.ts, pdfjs.ts   capítulos de los libros guardados por páginas («pp. 73–78»)
@@ -222,6 +224,8 @@ src/                                 (React: la interfaz)
     Find.tsx        «Búsqueda avanzada»; useCatalog.ts, de dónde sale su lista, preparar las bibliotecas y buscar dentro de los textos
     Themes.tsx      «Temas»: la portada y la página de un tema; ItemPane.tsx, lo elegido en una lista, a su lado (el lector, la página de una grabación, la hoja de una canción o un archivo de una Library)
     FoundRow.tsx    una fila de lo encontrado y qué hace al pulsarla: la usan «Búsqueda avanzada» y «Temas». LibViewer.tsx, un archivo de una Library dentro de la ventana
+    Parikrama.tsx   «Parikramā»: las paradas, el mapa y la página de la elegida; RouteMap.tsx, el mapa de una ruta
+    Beside.tsx      una lista a la izquierda y lo elegido a la derecha (`useBeside`): Temas y Parikramā
     Lectures.tsx    las charlas escritas: su lista al lado del texto (`LectureList`) y la página sin ninguna abierta (`LecturesHome`)
     recordRows.ts   la lista de Fichas sin la ventana, con pruebas: qué filas tiene el árbol y dónde va cada una, nombres por letra, filtros
     PersonView.tsx  la ficha: imagen, datos, textos (uno → se muestra dentro), parecidas
@@ -267,7 +271,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 | Zona | Qué hay | Código |
 |---|---|---|
 | Vaiṣṇavas | Fichas (barra lateral) y Linaje, con tres pestañas: Linaje, Árbol Paramparā, Vaṁśa (genealogías de los Purāṇas) | `Sidebar`, `PersonView`, `Lineage`, `TreeView`, `Vamsa` |
-| Dhāma | Tīrthas (lugares, por zonas) y Deidades (etiqueta fija) | `Sidebar`, `PlaceView`, `places.rs` |
+| Dhāma | Tīrthas (lugares, por zonas), Deidades (etiqueta fija) y Parikramā (la vuelta, parada por parada) | `Sidebar`, `PlaceView`, `places.rs`, `Parikrama`, `parikramas.ts` |
 | Tiempo | Calendario, Línea de tiempo, Panorama (estado, mapa con viajes, ramas, año, obras) | `Calendar`, `Timeline`, `Panorama`, `journeys.ts` |
 | Hari-kathā | Charlas escritas, Antología, Audios con dos pestañas (Audios, Vídeos) y Canciones (buscar en todo es el buscador de arriba) | `HariKatha`, `Lectures`, `Anthology`, `Audios`, `Songs`, `audioPlayer.ts` |
 | Biblioteca | Textos y libros, Versos, Temas, Diccionario, Marcadores | `Sidebar`, `Reader`, `Verses`, `verse_index.rs`, `Themes`, `Dictionary`, `dictionary.rs` |
@@ -420,6 +424,11 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
     Al entrar se enseña lo primero de la lista, que no cuenta como leído (`quiet`). Con menos de 980 px (`ROOM`) no cabe: solo la lista, y un clic abre su página.
   - **El Kaṇṭhahāra** (#6174, `calibre:1234`) se rehizo entero con `versos/kanthahara.mjs <biblioteca.db> <salida.json> [informe.txt]` (963 versos, 19 capítulos; su letra, la de los mismos versos en los otros libros). Trae pasajes de varios versos en un bloque:
     por eso no cuenta verso a verso (`one_by_one`), y un pasaje no se lleva lo que otro libro tiene suelto (`NOTHING`, en `verse_index.rs`).
+- **Parikramā** (`Parikrama.tsx`, `RouteMap.tsx`, `parikramas.ts`; 29-12-2026, idea de Whisper). En el código solo están **el orden de las paradas y el camino**; dónde está cada una, su texto y sus fotos son los de su tīrtha, en la biblioteca.
+  - **No se inventa nada**: el orden es el del libro (`source`), el camino es el de OpenStreetMap (`path`, con su `credit`), y los kilómetros se miden sobre él (`kmAlong`). Un tīrtha con «approximate» en «Dónde» sale como «punto aproximado»; sin coordenadas, no sale en el mapa. `off`: no está en el camino.
+  - **Una ruta nueva** es otro `ParikramaRule`: `stops` (el nombre exacto del tīrtha y cómo se busca en la biblioteca, `find`), `path`, y `says` (qué grabaciones y libros son de ese lugar, por su nombre y su carpeta: una que diga «Goverdhan» entra sola).
+  - **Los tīrthas que falten**: `node scripts/datos/parikrama/fotos.mjs <plan> <carpeta>` saca las fotos de su PDF, y `poner.mjs <plan> <carpeta> [puerto]` crea los que no estén (por su nombre; dos veces = nada). Las fotos son del libro, para uso privado: **nunca al repositorio ni a una web**.
+  - **Dos lugares que se llaman igual** («Brahma-kuṇḍa» de Vṛndāvana y de Govardhana): la zona va entre paréntesis en el nombre, y una ficha es de uno solo si dice esa zona en el mismo trozo de «Lugar» (`saysPlace`, `places.ts`; solo en Vraja).
 - **Diccionario** (`dictionary.rs`, `Dictionary.tsx`, `dictionary.ts`; 29-12-2026): `look_up_word(palabra)` → `{glossary, words, more}`. No tiene tablas suyas ni cambia `DATA_VERSION`: lee lo que ya hay.
   - Tres fuentes: las secciones «Glossary»/«Glosario» de los libros, `verse_index.synonyms` y la palabra por palabra de la colección «Versos» (por el índice FTS). Las dos primeras se quedan en memoria (`Read`)
     mientras no cambien la firma de la biblioteca ni `verse_index_at`. Una palabra normal, de 5 a 20 ms; «ca» y «kṛṣṇa», 0,3 s.
@@ -608,6 +617,10 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.46.0 (29-12-2026): Parikramā
+- Cómo va: §5, «Parikramā». Archivos nuevos: `Parikrama.tsx`, `RouteMap.tsx`, `Beside.tsx`, `parikramas.ts`, `tiles.ts`, `29-parikrama.css`, `scripts/datos/parikrama/`. El Rust no cambia, ni el formato de los datos (12). 180 pruebas de Rust + 13 «ignored», 322 de la interfaz.
+- **Sigue**: las vueltas cortas (Vṛndāvana, Bhāṇḍīravana, Rādhā-kuṇḍa) y las grandes de varios días (Vraja, Navadvīpa), con su horario; la portada, entonces, en dos grupos: «Cortos» y «Grandes».
 
 ### 0.45.0 (29-12-2026): Temas
 - Cómo va: §5, «Temas». Archivos nuevos: `Themes.tsx`, `themes.ts`, `FoundRow.tsx`, `ItemPane.tsx`, `LibViewer.tsx`, `28-themes.css`, `versos/kanthahara.mjs`. Comandos nuevos: `verse_topics`, `verses_quoted_in`.

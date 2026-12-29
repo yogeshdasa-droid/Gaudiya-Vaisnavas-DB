@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { namesPlace, placeCalled, placeKeys, textKeys } from "./places";
+import { namesPlace, placeCalled, placeKeys, placeZone, saysPlace, textKeys } from "./places";
 
 const named = (field: string, name: string, aka = "") => namesPlace(textKeys(field), placeKeys({ name, aka }));
 
@@ -17,6 +17,25 @@ describe("the place a record names", () => {
     expect(named("Kedāranātha", "Ādi-kedāranātha", "Kedaranatha (Vraja)")).toBe(true);
     expect(named("Vṛndāvana", "Vṛndāvana")).toBe(true);
   });
+});
+
+describe("the area of a place", () => {
+  it("one without a point goes where its region says", () => {
+    const at = (region: string) => placeZone({ lat: null, lon: null, region, location: "", name: "Go-ghāṭa (Govardhana)" });
+    expect(at("Govardhana, Vraja")).toEqual({ zone: "vraja", area: "govardhana" });
+    expect(at("Vraja")).toEqual({ zone: "vraja", area: "rest" });
+  });
+});
+
+describe("two places called the same", () => {
+  const says = (field: string, name: string) => saysPlace(field, textKeys(field), { name, aka: "" });
+  it("are told apart by the area said beside the name", () => {
+    const field = "Orissa (birth); Vṛndāvana (Brahma-kuṇḍa); Jaipur (Govindajī); Govardhana";
+    expect(says(field, "Brahma-kuṇḍa (Vṛndāvana)")).toBe(true);
+    expect(says(field, "Brahma-kuṇḍa (Govardhana)")).toBe(false);
+    expect(says("Kāśī (Gaṇeśa-mahallā by Brahma-kuṇḍa)", "Brahma-kuṇḍa (Vṛndāvana)")).toBe(false);
+  });
+  it("in Bengal the records say the name alone", () => expect(says("Jhāmaṭapura", "Jhāmaṭapura (Bardhamān)")).toBe(true));
 });
 
 describe("the saved place of a point of the map", () => {
