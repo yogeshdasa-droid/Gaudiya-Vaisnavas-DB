@@ -22,6 +22,7 @@ leer fuera; los PDF no se tocan, los usa el Calibre de Whisper (decidido el 25-1
 | `sobran.mjs` | Las letras que el modelo ve donde no hay: «gġreat», «kinġgdom», y «ṭo», «iṣ» en el Mahābhārata (`BARE`, impreso sin signos). Lo usa `pone.mjs`. |
 | `nuevos.mjs` | Los leídos que aún no están en la app, y el texto de antes y el de ahora, uno a uno. Avisa si a un libro le faltan páginas (las que no se pudieron leer). |
 | archivo `RITMO`, en la carpeta del taller | Con «alta», prioridad alta cuando no hay nadie en el PC; con «media», siempre la media; con «baja», siempre la más baja (para jugar con mando). Sin él, el taller elige. Se lee cada 15 s: no hay que pararlo. |
+| archivo `RITMO al encender`, en la misma carpeta | El ritmo para la próxima vez que se encienda el PC, una sola vez: al arrancar pasa a ser `RITMO`. |
 | `quedan.mjs` | Cuántos libros le quedan por leer, y cuáles. |
 | `hari.mjs` | Un libro cuyo texto de la app es mejor que el del taller, pero con «Haṁ» por «Hari» y «Kaḥ» por «Kali»: el de la app, con esas palabras como están en la foto. Después de `pone.mjs`, en la misma carpeta. |
 | `indice.mjs` | La lista `EPUB\indice.jsonl`: qué EPUB es de cada libro, y si la app tiene ya ese mismo texto (`app:true`: el libro se abre en su texto). |

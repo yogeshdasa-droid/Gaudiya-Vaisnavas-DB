@@ -40,6 +40,9 @@ const drop = /^\W*(?:(?:chapter|appendix) \p{L}+|act \p{L}+|(?:january|february|
 // edition has it (verse_brs.rs), and took what was before, a commentary, for the verse. Here it is «[1.2.221]»: it is there, and says nothing else
 const BEFORE = new Set([6066]);
 const before = (text) => text.replace(/\|\|\s*\*?\s*(\d)\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,3}(?:\s*[-–,]\s*\d{1,3})?)\s*\*?\s*\|\|\*?/g, "[$1.$2.$3]");
+// a slanted capital letter that was read as two, in one book: «(VJaiva Dharma Chapter 4)» (28-12-2026: 49 times in #6765)
+const SLANTED = new Set([6765]);
+const slanted = (text) => text.replace(/\([V√/]*J?V?aiva(?=\s+Dharma)/g, "(Jaiva").replace(/\(VWi[sṣ][nṇ]upriyā/g, "(Viṣṇupriyā");
 // those that are read by their chapters, said by hand: [page, title]
 const months = (year, l) => l.map(([page, m, at]) => [page, `${m} ${year}`, at]);
 const CHAPTERS = {
@@ -62,7 +65,7 @@ for (const id of ids ? ids.split(",").map(Number) : Object.keys(state).filter((k
   const name = b.title.replace(/ · \d+$/, "").replace(/\.pdf\b/i, "").trim();
   const byHand = CHAPTERS[id], how = byHand ? "capítulos" : TITLED.has(id) ? "títulos" : "páginas";
   const r = shape(pages, c.has, byHand ? { chapters: byHand.map(([page, title, at]) => ({ page, title, at, drop })) } : { title, by: how === "páginas" ? "pages" : undefined });
-  const put = WORN_C.has(id) ? withC : BEFORE.has(id) ? before : (text) => text;
+  const put = WORN_C.has(id) ? withC : BEFORE.has(id) ? before : SLANTED.has(id) ? slanted : (text) => text;
   const clean = cleaner(c, BARE.has(id)), sections = r.sections.map((s) => ({ ...s, heading: s.heading.replace(/^…/, name), text: put(clean.text(s.text)) }));
   fs.writeFileSync(path.join(out, `${id}.json`), JSON.stringify({ id, title: b.title, source: b.source, quality: r.quality, photo: true, sections }, null, 1));
   console.log(`#${id} ${name.slice(0, 50)} [${total} p.] ${how}${how === "páginas" ? "" : ": " + sections.map((s) => s.heading).join(" | ")}`);

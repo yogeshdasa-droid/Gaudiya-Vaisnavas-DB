@@ -1,4 +1,4 @@
-// node convertir-uno.mjs <docId> <pdf> <out.json> [--db=biodata.db]   (21-12-2026)
+// node convertir-uno.mjs <docId> <pdf> <out.json> [--db=biodata.db] [--columnas]   (21-12-2026)
 // One book of the app read again from its PDF «with its shape» (estructura.mjs + capitulos.mjs), checked against
 // the text the app has now (READ ONLY):
 //  - the spelling already fixed in the app wins: a word of the new text that the app writes otherwise (same letters
@@ -38,7 +38,7 @@ const withCase = (model, w) => (model === model.toUpperCase() && model.length > 
 
 let result;
 try {
-  const r = await estructura(pdf);
+  const r = await estructura(pdf, { inColumns: args.includes("--columnas") });
   let fixed = 0, total = 0, known = 0;
   const text = r.text.replace(WORD, (w) => {
     let lw = w.toLowerCase();

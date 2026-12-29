@@ -33,6 +33,8 @@ try {
 } catch { /* nobody */ }
 fs.writeFileSync(H(".vivo"), String(process.pid));
 setInterval(() => fs.utimesSync(H(".vivo"), new Date(), new Date()), 30000).unref();
+// the pace for the next time that the computer is switched on, and only once (Whisper, 28-12-2026: «esta tarde, cuando lo encienda, en baja»)
+if (process.argv.includes("--arranque")) try { fs.renameSync(H("RITMO al encender"), H("RITMO")); } catch { /* nothing asked for */ }
 // Whisper, 25-12-2026: «prioridad media», and «voy a usar el pc, ponlo en baja»: the lowest one while somebody is at the computer
 const { PRIORITY_LOW: LOW, PRIORITY_BELOW_NORMAL: MEDIUM, PRIORITY_HIGH: HIGH } = os.constants.priority;
 // and the file RITMO (27-12-2026: «ponlo en alta, que salgo», «en baja, que voy a jugar»): «alta», the highest one with nobody there; «baja»,
