@@ -2,7 +2,7 @@
 // the files of a folder on the PC linked to the record, by kind and sub-folder, opened inside the window — books and
 // written lectures in a viewer, videos with their player (and subtitles), audio in the bar at the bottom of the
 // window (App.tsx) — and a search only in this library's books, lectures and subtitles.
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, BookOpen, FileText, Film, Folder, FolderOpen, Globe, Image as ImageIcon, Library, Link2Off, Music, Pause, Play, Plus, RotateCw, Search, X } from "lucide-react";
 import { api, EMPTY_PERSON, fileUrl, LibEntry, LibHit, libUrl, LibraryView, PersonFields } from "../api";
@@ -10,118 +10,11 @@ import { T } from "../i18n";
 import { joinNotes, linkKind, linkLabel, linkOpenTarget, NoteLink, splitNotes } from "../notesLinks";
 import { ask } from "./ui";
 import type { ReaderStyle } from "./Reader";
-import { SectionView } from "./reader/SectionView";
-import { letterSize } from "../reading";
+import { LibViewer } from "./LibViewer";
 import { PdfThumb } from "./PdfThumb";
 import { VideoThumb } from "./VideoThumb";
-import { player as audiosPlayer } from "../audioPlayer";
 import { booksInApp, unescaped } from "../catalog";
 import type { Term } from "../fold";
-
-const PdfView = lazy(() => import("./reader/PdfView").then((m) => ({ default: m.PdfView })));
-
-const NO_TERMS: never[] = [];
-
-/** A Markdown or text file of the library (written lectures, 13-11-2026: «los .md salen en blanco» in a frame), read
- *  in the app's own reader look. */
-function TextFile({ id, rel, url, readerStyle, fontSize, terms = NO_TERMS }: { id: number; rel: string; url: string; readerStyle: ReaderStyle; fontSize: number; /** the words it was found by: marked, and the first of them in sight */ terms?: Term[] }) {
-  const [text, setText] = useState<string | null>(null);
-  const [err, setErr] = useState("");
-  const box = useRef<HTMLDivElement>(null);
-  // (the same objects on every render: SectionView writes its text again when they change, and the pictures with it)
-  const section = useMemo(() => (text === null ? null : { id: 0, ordinal: 0, heading: null, text }), [text]);
-  // its pictures («![[photo.jpg]]», Obsidian) and its recordings («![[talk.mp3]]»: a player), found in the library
-  // (next to it, in «_resources»…: library.rs). The text may be written again by SectionView after this: an observer
-  // puts them back.
-  useEffect(() => {
-    const root = box.current;
-    if (!root || text === null) return;
-    let live = true;
-    const IMG = /\.(?:png|jpe?g|gif|bmp|webp|avif)$/i;
-    const AUDIO = /\.(?:mp3|m4a|ogg|opus|wav|flac|aac)$/i;
-    const found = new Map<string, string | null>(); // name → path in the library (null: not there)
-    const asking = new Set<string>();
-    const show = (el: HTMLImageElement | HTMLAudioElement) => {
-      const p = found.get(el.dataset.attach!);
-      if (p === undefined) return;
-      if (p) {
-        if (el.getAttribute("src") !== libUrl(id, p)) el.src = libUrl(id, p);
-        el.classList.remove("missing");
-      } else el.classList.add("missing");
-    };
-    const make = (name: string, width?: string) => {
-      if (AUDIO.test(name)) {
-        const au = document.createElement("audio");
-        au.controls = true;
-        au.preload = "none";
-        au.dataset.attach = name;
-        au.className = "ln-audio";
-        return au;
-      }
-      const img = document.createElement("img");
-      img.dataset.attach = name;
-      if (width) img.width = parseInt(width, 10);
-      img.className = "ln-img";
-      img.loading = "lazy";
-      return img;
-    };
-    const apply = () => {
-      // the editor look shows the line as written: the picture or the player goes under it
-      root.querySelectorAll<HTMLElement>(".ln").forEach((ln) => {
-        if (ln.querySelector("[data-attach]")) return;
-        // («Audio Link: ![[talk.mp3]]»: also in the middle of a line)
-        for (const m of (ln.textContent ?? "").matchAll(/!\[\[([^\]|#]+)(?:\|\s*(\d+))?[^\]]*\]\]/g)) {
-          const n = m[1].trim();
-          if (IMG.test(n) || AUDIO.test(n)) ln.appendChild(make(n, m[2]));
-        }
-      });
-      // the book look: an embedded recording is a link «📎 talk.mp3» — the player after it
-      root.querySelectorAll<HTMLElement>("a.embed[data-wikilink]").forEach((a) => {
-        const n = a.dataset.wikilink!.trim();
-        if (!AUDIO.test(n) || (a.nextElementSibling as HTMLElement | null)?.dataset?.attach) return;
-        a.after(make(n));
-      });
-      const media = Array.from(root.querySelectorAll<HTMLImageElement | HTMLAudioElement>("img[data-attach], audio[data-attach]"));
-      media.forEach(show);
-      const want = [...new Set(media.map((i) => i.dataset.attach!))].filter((n) => !found.has(n) && !asking.has(n));
-      if (!want.length) return;
-      want.forEach((n) => asking.add(n));
-      api.libraryAttachments(id, rel, want).then((paths) => {
-        if (!live) return;
-        want.forEach((n, i) => found.set(n, paths[i]));
-        root.querySelectorAll<HTMLImageElement | HTMLAudioElement>("img[data-attach], audio[data-attach]").forEach(show);
-      }, () => {});
-    };
-    apply();
-    const watch = new MutationObserver(() => apply());
-    watch.observe(root, { childList: true, subtree: true });
-    return () => {
-      live = false;
-      watch.disconnect();
-    };
-  }, [text, readerStyle, id, rel]);
-  useEffect(() => {
-    let live = true;
-    fetch(url)
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`${r.status}`))))
-      .then((x) => live && setText(x), (e) => live && setErr(String(e)));
-    return () => {
-      live = false;
-    };
-  }, [url]);
-  useEffect(() => {
-    if (text !== null && terms.length) box.current?.querySelector("mark.hl.start")?.scrollIntoView({ block: "center" });
-  }, [text, terms]);
-  if (err) return <p className="muted web-note">{err}</p>;
-  if (text === null) return <p className="muted web-note">…</p>;
-  return (
-    <div className="reader-scroll lib-text">
-      <div ref={box} className={`reader-body ${readerStyle === "editor" ? "src-view" : readerStyle}`} style={{ fontSize: letterSize(fontSize) }}>
-        <SectionView s={section!} terms={terms} multi={false} source={readerStyle === "editor"} names={null} self={null} />
-      </div>
-    </div>
-  );
-}
 
 /** The record's links at the top of its library (14-11-2026, Whisper: «arriba una opción para añadir links… especialmente
  *  online links», better there than at the bottom of the record). The same links as the record's «Enlaces» (kept at the
@@ -521,7 +414,6 @@ export function PersonLibrary({
   // ---- the viewer: a book, a written lecture, a video or a picture inside the window
   if (shown) {
     const e = shown.e;
-    const url = libUrl(id, e.rel);
     const tt = title(e);
     return (
       <div className="reader">
@@ -538,46 +430,7 @@ export function PersonLibrary({
               <FolderOpen size={15} /> {t.lib.openOutside}
             </button>
           </div>
-          {e.kind === "video" ? (
-            <div className="lib-video">
-              <video
-                key={e.rel}
-                src={url + (shown.at ? `#t=${shown.at}` : "")}
-                controls
-                autoPlay
-                onPlay={() => audiosPlayer.pause()}
-                preload="metadata"
-                crossOrigin="anonymous"
-              >
-                {e.subs && <track kind="subtitles" src={libUrl(id, e.subs)} srcLang="en" label="English" default />}
-              </video>
-            </div>
-          ) : e.kind === "image" ? (
-            <div className="lib-image">
-              <img src={url} alt={tt.title} />
-            </div>
-          ) : (
-            /\.(md|txt)$/i.test(e.name) ? (
-              // a written lecture in Markdown (Obsidian): read like the app's texts, in the reading style chosen
-              <TextFile key={e.rel} id={id} rel={e.rel} url={url} readerStyle={readerStyle} fontSize={fontSize} terms={shown.terms} />
-            ) : (
-              /\.pdf$/i.test(e.name) ? (
-              <div className="lib-frame">
-                <Suspense fallback={null}>
-                  <PdfView key={e.rel} t={t} url={url} page={shown.at || 1} onError={(x) => onToast(String(x))} />
-                </Suspense>
-              </div>
-            ) : (
-              // (a page saved from the internet: only read, its programs do not run)
-              <iframe
-                key={e.rel + (shown.at ?? "")}
-                className="lib-frame"
-                src={e.kind === "book" && shown.at ? `${url}#page=${shown.at}` : url}
-                title={tt.title}
-                {...(e.kind === "page" ? { sandbox: "allow-popups" } : {})}
-              />
-            ))
-          )}
+          <LibViewer t={t} id={id} e={e} title={tt.title} at={shown.at} terms={shown.terms} readerStyle={readerStyle} fontSize={fontSize} play onToast={onToast} />
         </div>
       </div>
     );

@@ -726,6 +726,10 @@ export const api = {
   /** the books made of verses: the Ślokāmṛtam by its chapters, the Gauḍīya-gīti-guccha by its songs */
   verseSets: () => invoke<VerseSet[]>("verse_sets"),
   verseSetSection: (doc: number, ordinal: number) => invoke<SetItem[]>("verse_set_section", { doc, ordinal }),
+  /** «Temas»: what the sections of the books of verses that go by topics speak of */
+  verseTopics: () => invoke<Topics[]>("verse_topics"),
+  /** the texts that quote the verses of some of those sections [book, section], those that are more about them first */
+  versesQuotedIn: (sections: [number, number][]) => invoke<{ doc_id: number; verses: number; at: number; score: number }[]>("verses_quoted_in", { sections }),
   /** the verse of the day: one of those in the texts of that record or, if there is none, one of the most quoted */
   verseOfDay: (person: number | null, day: number) => invoke<{ verse: VerseHit; theirs: boolean } | null>("verse_of_day", { person, day }),
   audioDurations: (id: number) => invoke<Record<string, number>>("audio_durations", { id }),
@@ -1090,6 +1094,12 @@ export interface SetSection {
   /** its first lines, that tell it from another one that begins the same */
   begins: string;
   verses: number;
+}
+/** the titles of a section of a book of verses, in their order, and how many verses each one has («»: those before any title) */
+export interface Topics {
+  doc: number;
+  ordinal: number;
+  titles: [string, number][];
 }
 export type SetItem =
   | { kind: "title"; text: string }

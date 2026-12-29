@@ -3,23 +3,17 @@
 // are looked for in the names and inside the texts (also in the subtitles and in the libraries of the records). One click
 // plays it, or opens it where the words are. Without words it is a way of going through what there is.
 import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Captions, ExternalLink, FileText, Film, Headphones, MapPin, Music, Pause, Play, Quote, Search, SearchX, SlidersHorizontal, UserRound, X } from "lucide-react";
-import { api, DocListItem, fileUrl, libUrl, PersonListItem, Place, SONGS_LIB, AUDIOS_LIB, VIDEOS_LIB } from "../api";
-import { player, Track, useNow } from "../audioPlayer";
-import { BOOK_ORDER, count, Facet, FACETS, hasPicks, inOrder, Item, Kind, Match, matching, NO_PICKS, Picks, SortBy, SORTS, toggled, TYPES } from "../catalog";
-import type { Term } from "../fold";
-import { Lang, T } from "../i18n";
-import type { SetAt } from "../verseSets";
+import { BookOpen, Quote, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import type { DocListItem, PersonListItem, Place } from "../api";
+import { BOOK_ORDER, count, Facet, FACETS, hasPicks, inOrder, Kind, matching, NO_PICKS, Picks, SortBy, SORTS, toggled, TYPES } from "../catalog";
+import type { Lang, T } from "../i18n";
 import type { VerseKey, VersesAt } from "../verseRefs";
-import { formatLecDate } from "./Anthology";
-import { monthOf } from "./Audios";
-import { thumbKey } from "./audios/names";
+import { langName, Openers, useFoundRow } from "./FoundRow";
 import { PageHead } from "./PageHead";
 import { findPlaces } from "./Results";
-import { Catalog, LibOpening, openInLib, QUEUE, useCatalog, useExtracts, useInTexts, usePrepared, whereIn } from "./useCatalog";
+import { useCatalog, useExtracts, useInTexts, usePrepared } from "./useCatalog";
 import { inTheirs, useVerses } from "./useVerses";
 import { VerseCard } from "./VerseCard";
-import { VideoThumb } from "./VideoThumb";
 
 /** the names of the books, by their letters (catalog.ts) */
 const BOOK_NAMES: Record<string, string> = {
@@ -28,7 +22,6 @@ const BOOK_NAMES: Record<string, string> = {
 };
 type Tab = Kind | "all" | "verses";
 const TABS: Tab[] = ["all", "audio", "video", "document", "book", "verses", "person", "place"];
-const ICONS: Record<Kind, typeof Film> = { audio: Headphones, video: Film, document: FileText, book: BookOpen, person: UserRound, place: MapPin };
 
 /** how many rows at a time; and of a filter, its values before asking for them all */
 const ROWS = 60;
@@ -49,24 +42,14 @@ interface Was {
 }
 let was: Was = { typed: "", tab: "all", picks: NO_PICKS, inTexts: true, sort: null, rows: ROWS, top: 0, open: [] };
 
-interface Props extends LibOpening {
-  t: T;
-  lang: Lang;
+interface Props extends Openers {
   docs: DocListItem[];
   persons: PersonListItem[];
   places: Place[];
   /** words brought from the search box on top */
   words?: { q: string; n: number };
-  onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void;
-  onPerson: (id: number) => void;
-  onPlace: (id: number) => void;
-  onAudio: (rel: string) => void;
-  onVideo: (rel: string) => void;
-  onSong: (at: SetAt) => void;
   onVerse: (v: VerseKey) => void;
   onVersePage: (at: VersesAt) => void;
-  /** the one that is playing there */
-  playingLib: string | null;
 }
 
 export function Find(p: Props) {
@@ -82,7 +65,6 @@ export function Find(p: Props) {
   }, [p.words?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const box = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus({ preventScroll: true }), []);
-  const now = useNow();
 
   const q = at.typed.trim();
   const { found, busy } = useInTexts(at.inTexts ? q : "", catalog, false, false, prepared?.again ?? 0);
@@ -109,52 +91,14 @@ export function Find(p: Props) {
   const every = [...counted.kinds.values()].reduce((a, b) => a + b, 0);
   const nOf = (k: Tab) => (k === "all" ? every : k === "verses" ? (q ? verses.list.length : null) : counted.kinds.get(k) ?? 0);
 
-  // ---- opening
-  const dateOf = (x: Item) => (x.date.length === 10 ? formatLecDate(x.date, lang) : x.date.length === 7 ? monthOf(x.date, lang) : x.years.length > 1 ? `${x.years[0]}–${x.years[x.years.length - 1]}` : x.date);
-  const sub = (x: Item) => [dateOf(x), x.place].filter(Boolean).join(" · ");
-  const track = (x: Item): Track | null => {
-    if ("song" in x.open) {
-      const { song: s, by } = x.open;
-      return { rel: s, url: libUrl(SONGS_LIB, s), title: x.title, sub: by || t.song.other, song: { at: catalog.songAt.get(x.key), by } };
-    }
-    if (!("rec" in x.open) || !x.open.playable) return null;
-    const video = x.open.rec === "video";
-    return { rel: x.open.rel, url: libUrl(video ? VIDEOS_LIB : AUDIOS_LIB, x.open.rel), title: x.title, sub: sub(x), ...(video ? { video: true } : {}) };
-  };
-  const fail = (e: unknown) => p.onToast(String(e));
-  const open = (m: Match) => {
-    const x = m.item, o = x.open;
-    if ("doc" in o) return m.inText && found ? p.onOpenDoc(o.doc, m.inText.at, found.terms) : p.onOpenDoc(o.doc);
-    if ("person" in o) {
-      // (whose name is not what was typed: the text of the record, where it says it)
-      const said = found?.docs.get(x.key);
-      return said === undefined || m.named || !m.inText ? p.onPerson(o.person) : p.onOpenDoc(said, m.inText.at, found!.terms);
-    }
-    if ("place" in o) return p.onPlace(o.place);
-    if ("lib" in o) return openInLib(m, sorted, catalog.entries, found, p);
-    const mine = track(x);
-    if (!mine) return void ("rec" in o && api.libraryOpen(o.rec === "video" ? VIDEOS_LIB : AUDIOS_LIB, o.rel).catch(fail));
-    if (mine.video) {
-      p.onVideo(mine.rel);
-      return player.play([mine], 0);
-    }
-    const from = Math.max(0, sorted.indexOf(m) - 5);
-    const queue = sorted.slice(from, from + QUEUE).flatMap((y) => (y.item.kind === "audio" && !("lib" in y.item.open) ? [track(y.item)].filter((k) => k !== null) : []));
-    player.play(queue, Math.max(0, queue.findIndex((k) => k.rel === mine.rel)));
-  };
-
   // ---- the filters
   const label = (f: Facet, v: string): string =>
-    f === "type" ? F.types[v as keyof typeof F.types] : f === "lang" ? (v === "es" ? F.spanish : t.au.langs[v] ?? v) : f === "book" ? BOOK_NAMES[v] ?? v : f === "text" ? F.withText[v as "yes" | "no"] : v;
+    f === "type" ? F.types[v as keyof typeof F.types] : f === "lang" ? langName(t, v) : f === "book" ? BOOK_NAMES[v] ?? v : f === "text" ? F.withText[v as "yes" | "no"] : v;
   const facets = FACETS.map((f) => ({ f, values: [...counted.facets[f]] })).filter(({ f, values }) => values.length > (at.picks[f].length ? 0 : f === "text" ? 1 : 0));
   const pick = (f: Facet, v: string) => go({ picks: toggled(at.picks, f, v) });
   const [narrow, setNarrow] = useState(false);
 
-  const row = (m: Match) => <Row key={m.item.key} t={t} m={m} html={html.get(m.item.key)} catalog={catalog} sub={sub(m.item)} langName={m.item.lang && m.item.lang !== "en" && m.item.lang !== "sa" ? label("lang", m.item.lang) : ""}
-    playing={"rel" in m.item.open && !("lib" in m.item.open) ? now.rel === m.item.open.rel && now.playing : "song" in m.item.open ? now.rel === m.item.open.song && now.playing : "lib" in m.item.open && p.playingLib === m.item.open.rel}
-    onOpen={() => open(m)}
-    onText={m.item.doc ? () => p.onOpenDoc(m.item.doc!.id, m.item.doc!.ordinal) : catalog.songAt.has(m.item.key) ? () => p.onSong(catalog.songAt.get(m.item.key)!) : undefined}
-    onPage={"rec" in m.item.open && m.item.kind === "audio" ? () => p.onAudio((m.item.open as { rel: string }).rel) : undefined} />;
+  const { row } = useFoundRow(p, catalog, sorted, found, html);
 
   return (
     <div className="find-page">
@@ -230,7 +174,7 @@ export function Find(p: Props) {
               <span className={`loading-bar ${busy || !catalog.ready ? "on" : ""}`} />
               {prepared && prepared.done < prepared.of && at.inTexts && <p className="muted small find-note">{F.preparing(prepared.done + 1, prepared.of)}</p>}
               {!!found?.also.length && <p className="res-also">{t.resAlso(found.also)}</p>}
-              {shown.map(row)}
+              {shown.map((m) => row(m))}
               {catalog.ready && !busy && !counted.list.length && (
                 <div className="empty-state small">
                   <SearchX size={34} />
@@ -244,69 +188,6 @@ export function Find(p: Props) {
       </div>
     </div>
   );
-}
-
-
-function Row({ t, m, html, catalog, sub, langName, playing, onOpen, onText, onPage }: { t: T; m: Match; html?: string; catalog: Catalog; sub: string; langName: string; playing: boolean; onOpen: () => void; onText?: () => void; onPage?: () => void }) {
-  const x = m.item;
-  const F = t.find;
-  const I = x.type === "song" ? Music : ICONS[x.kind];
-  // (its verse, if its name does not say it already)
-  const about = [sub, x.who, x.title.includes(x.verse.slice(x.verse.lastIndexOf(" ") + 1)) ? "" : x.verse, x.kind !== "person" && x.kind !== "place" && x.type && x.type !== "lecture" ? F.types[x.type] : "", langName].filter(Boolean);
-  const where = m.inText && html ? whereIn(t, x, m.inText) : "";
-  return (
-    <article className={`find-row${playing ? " on" : ""}`} {...("person" in x.open ? { "data-ctx": "person", "data-id": x.open.person } : {})}>
-      <button className="find-open" onClick={onOpen} title={x.kind === "audio" ? (playing ? F.pause : F.play) : undefined}>
-        <Picture x={x} catalog={catalog} playing={playing} />
-        <span className="find-text">
-          <span className="find-title">{x.title}</span>
-          {about.length > 0 && <span className="find-about">{about.join(" · ")}</span>}
-          {html && (
-            <span className="find-said">
-              {where && <b>{where} · </b>}
-              <span className="snippet" dangerouslySetInnerHTML={{ __html: html }} />
-            </span>
-          )}
-        </span>
-      </button>
-      <span className="find-end">
-        {x.kind === "video" && x.text && !onText && (
-          <span className="find-has" title={F.subtitles}>
-            <Captions size={15} />
-          </span>
-        )}
-        {onText && (
-          <button className="icon-btn" onClick={onText} title={x.type === "song" ? F.words : t.au.written}>
-            {x.type === "song" ? <Quote size={15} /> : <FileText size={15} />}
-          </button>
-        )}
-        {onPage && (
-          <button className="icon-btn" onClick={onPage} title={F.itsPage}>
-            <ExternalLink size={15} />
-          </button>
-        )}
-        <span className={`find-kind ${x.kind}`}>
-          <I size={13} /> {F.kind[x.kind]}
-        </span>
-      </span>
-    </article>
-  );
-}
-
-/** what is seen of each thing on the left: the button that plays it, a picture of the video, the cover, the photograph */
-function Picture({ x, catalog, playing }: { x: Item; catalog: Catalog; playing: boolean }) {
-  const [broken, setBroken] = useState(false);
-  const I = ICONS[x.kind];
-  const o = x.open;
-  if (x.kind === "audio") return <span className="find-pic play">{playing ? <Pause size={17} /> : <Play size={17} />}</span>;
-  if (x.kind === "video") {
-    const e = "lib" in o ? catalog.entries.get(`${o.lib}|${o.rel}`) : undefined;
-    const r = "rec" in o ? catalog.recs.get(x.key) : undefined;
-    if (e && "lib" in o) return <span className="find-pic"><VideoThumb url={libUrl(o.lib, o.rel)} cacheKey={`${e.rel}|${e.size}`} /></span>;
-    if (r?.playable) return <span className="find-pic"><VideoThumb url={libUrl(VIDEOS_LIB, r.rel)} cacheKey={thumbKey(r)} /></span>;
-  }
-  const src = "person" in o ? (x.photo ? fileUrl("photo", o.person) : "") : "place" in o ? (x.photo ? fileUrl("placephoto", o.place) : "") : "doc" in o && x.kind === "book" ? fileUrl("cover", o.doc) : "lib" in o && x.photo ? libUrl(o.lib, x.photo) : "";
-  return <span className={`find-pic${x.kind === "book" ? " book" : x.kind === "person" ? " face" : ""}`}>{src && !broken ? <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} /> : <I size={18} />}</span>;
 }
 
 function FacetBox({ t, lang, f, values, picked, label, open, onOpen, onPick }: { t: T; lang: Lang; f: Facet; values: [string, number][]; picked: string[]; label: (v: string) => string; open: boolean; onOpen: () => void; onPick: (v: string) => void }) {

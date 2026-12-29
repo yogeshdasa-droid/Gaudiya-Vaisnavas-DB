@@ -344,7 +344,7 @@ function Sheet({ t, set, part, section, audio, fontSize, onAt, onVerse, onOpenDo
 }
 
 /** A verse as the book has it: its reference (or its number in the song), its lines, and what it means; a click, and its page. */
-function SetVerse({ t, v, words, open }: { t: T; v: Extract<SetItem, { kind: "verse" }>; words: boolean; open: () => void }) {
+export function SetVerse({ t, v, words, open }: { t: T; v: Extract<SetItem, { kind: "verse" }>; words: boolean; open: () => void }) {
   const stanza = isStanza(v.label);
   const go = () => !window.getSelection()?.toString() && open(); // (words were being chosen, to copy them)
   return (

@@ -134,6 +134,8 @@ const WINDOW: usize = 24;
 
 /// Two spellings are the same verse when each one has this much of the other.
 const SAME: f64 = 0.6;
+/// two verses with so little of one another have nothing in common
+const NOTHING: f64 = 0.2;
 /// The pieces of eight letters of a verse, to compare it with another one (a letter spelled in another way spoils only a few).
 fn pieces(f: &str) -> HashSet<&[u8]> {
     f.as_bytes().windows(8).collect()
@@ -196,7 +198,7 @@ pub fn same_verse(a: &str, b: &str) -> bool {
 }
 
 /// how the index is made: another number when it changes, and the one made before is made again
-const MADE: &str = "14";
+const MADE: &str = "15";
 
 #[derive(Default)]
 struct Out {
@@ -340,7 +342,7 @@ fn read_all(conn: &Connection, reader: &Reader, seeds: &HashMap<String, String>)
                         for (ord, text) in &secs {
                             found.extend(reader.read_of(text, works.get(&(*doc, *ord)).copied()).into_iter().map(|f| (*ord, f)));
                         }
-                        done.lock().unwrap().push((*i, DocRead { doc: *doc, rank: if photos.contains(source) { 3 } else { rank_of(title, dir, source) }, of_verses: crate::verse_sets::is_one(source), photo: photos.contains(source), scanned: verse_works::is_scanned(title), found, blocks }));
+                        done.lock().unwrap().push((*i, DocRead { doc: *doc, rank: if photos.contains(source) { 3 } else { rank_of(title, dir, source) }, of_verses: crate::verse_sets::one_by_one(source), photo: photos.contains(source), scanned: verse_works::is_scanned(title), found, blocks }));
                     }
                 });
             }
@@ -600,7 +602,7 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
     // (the spelling that more texts have: what a group is. That some odd one of its spellings has a piece of another verse says
     // nothing: «ajñāna-timirāndhasya…» went away with «vāñchā-kalpa-tarubhyaś ca…», for a text that has the end of one
     // and the other, and could not be found)
-    let main: HashMap<usize, usize> =
+    let mut main: HashMap<usize, usize> =
         groups.iter().filter_map(|(r, l)| Some((*r, *l.iter().max_by_key(|&&m| (items[m].1.places.len(), std::cmp::Reverse(m)))?))).collect();
     let mut related: HashMap<(usize, usize), bool> = HashMap::new();
     let mut goes_with: HashMap<usize, (usize, usize)> = HashMap::new();
@@ -639,7 +641,18 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
                         groups.insert(root, g);
                     }
                 }
-                guests.entry(with).or_default().push((what, l));
+                // (and what is in its group and has nothing of the new one: a passage of the Kaṇṭhahāra begins with
+                // Prema-vivarta 6.2, and went with it, and took 6.3-6 with it, that no one could find any more)
+                let here = items[main[&with]].0.as_str();
+                let (apart, l): (Vec<usize>, Vec<usize>) = l.into_iter().partition(|&m| part_in(&items[m].0, here) < NOTHING && part_in(here, &items[m].0) < NOTHING);
+                if let Some(&first) = apart.iter().max_by_key(|&&m| (items[m].1.places.len(), std::cmp::Reverse(m))) {
+                    // (its key: one that no other group has, now that this one is no longer there)
+                    main.insert(what, first);
+                    groups.insert(what, apart);
+                }
+                if !l.is_empty() {
+                    guests.entry(with).or_default().push((what, l));
+                }
             }
         }
     }
@@ -1989,6 +2002,30 @@ mod tests {
         assert_eq!(v[1].also.iter().map(|a| a.reference.as_str()).collect::<Vec<_>>(), ["BG 18.64", "BG 18.65"]);
         // the lecture quotes both, each one once
         assert_eq!((v[2].docs, v[2].places.len()), (1, 2));
+    }
+
+    /// The Gauḍīya Kaṇṭhahāra has whole passages in one block: what another book has of one of them does not go away with the
+    /// verse that it begins with, that more texts have (29-12-2026: Prema-vivarta 6.3-6, that could not be found).
+    #[test]
+    fn a_passage_does_not_take_its_verses_away() {
+        let mut conn = quoted();
+        let first = "kṛṣṇa-bahirmukha hañā bhoga-vāñchā kare\nnikaṭa-stha māyā tāre jāpaṭiyā dhare";
+        let rest = "piśācī pāile yena mati-cchanna haya\nmāyā-grasta jīvera haya se bhāvodaya\nāmi nitya kṛṣṇa-dāsa ei kathā bhūle\nmāyāra naphara hañā cira-dina būle";
+        let text = |of: &str, v: &str| format!("### The jīva\n\n::: verse {of}\n{v}\n:::\n\n**Translation.** As soon as the jīva forgets.");
+        for (id, source, text) in [
+            (11, "calibre:1234", text("Prema-vivarta", &format!("{first}\n{rest}"))),
+            (12, "x:1", text("Prema-vivarta 6.3-6", rest)),
+            (13, "x:2", text("Prema-vivarta 6.2", first)),
+            (14, "x:3", text("Prema-vivarta 6.2", first)),
+            (15, "x:4", text("Prema-vivarta 6.2", first)),
+        ] {
+            conn.execute("INSERT INTO docs(id, collection, dir, title, stem, kind, source) VALUES (?1, 'Libros', 'Libros', ?2, ?2, 'md', ?2)", params![id, source]).unwrap();
+            conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (?1, 0, 'Jīva-tattva', ?2)", params![id, text]).unwrap();
+        }
+        build(&mut conn).unwrap();
+        let of = |q: &str| search(&conn, q, 5).unwrap().into_iter().next().map(|v| (v.best, v.reference));
+        assert_eq!(of("pisaci paile yena mati cchanna haya"), Some((rest.to_string(), Some("Prema-vivarta 6.3-6".to_string()))));
+        assert_eq!(of("nikata stha maya tare japatiya dhare"), Some((first.to_string(), Some("Prema-vivarta 6.2".to_string()))));
     }
 
     #[test]

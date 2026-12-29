@@ -679,6 +679,18 @@ async fn verse_set_section(state: State<'_, AppState>, doc: i64, ordinal: i64) -
     state.read(|c| verse_sets::section(c, doc, ordinal).map_err(err))
 }
 
+/// «Temas»: what the sections of the books of verses that go by topics speak of.
+#[tauri::command]
+async fn verse_topics(state: State<'_, AppState>) -> CmdResult<Vec<verse_sets::Topics>> {
+    state.read(|c| verse_sets::topics(c).map_err(err))
+}
+
+/// The texts of the library that quote the verses of some of those sections (book, section).
+#[tauri::command]
+async fn verses_quoted_in(state: State<'_, AppState>, sections: Vec<(i64, i64)>) -> CmdResult<Vec<verse_sets::Quoting>> {
+    state.read(|c| verse_sets::quoting(c, &sections).map_err(err))
+}
+
 /// The verses of one of those works, or of a chapter of it, in order.
 #[tauri::command]
 async fn work_verses(state: State<'_, AppState>, work: String, chapter: Option<String>) -> CmdResult<Vec<verse_index::VerseHit>> {
@@ -2236,6 +2248,8 @@ fn main() {
             verse_works,
             verse_sets,
             verse_set_section,
+            verse_topics,
+            verses_quoted_in,
             work_verses,
             library_open,
             library_add_audio,

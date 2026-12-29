@@ -179,7 +179,7 @@ interface Item {
 
 interface Props {
   /** Audios and Vídeos, in place of the name of the screen */
-  tabs: ReactNode;
+  tabs?: ReactNode;
   /** «Audios» or «Vídeos» */
   kind?: MediaKind;
   t: T;
@@ -197,6 +197,8 @@ interface Props {
   onEditText: (docId: number, ordinal: number) => void;
   /** a recording to show (from the bar at the bottom) */
   focus?: { rel: string; n: number };
+  /** only the page of that recording, inside another page («Temas»); this opens the lists, on their own page */
+  onLists?: () => void;
   onOpenDoc: (docId: number, ordinal?: number) => void;
   onToast: (msg: string) => void;
   /** the Tīrthas: a recording whose place has a photo shows it behind its player (Whisper, 18-11-2026) */
@@ -245,7 +247,7 @@ export async function scanAudios(fresh = false, kind: MediaKind = "audio"): Prom
 /** whether the eyes of «Audios» show this recording's language (closed eyes hide it everywhere, also on Home) */
 export const langShown = (l: Rec["lang"]) => seen(l, readEyes(""));
 
-export function Audios({ tabs, kind = "audio", t: words0, lang, docs, readerStyle, onReaderStyle, fontSize, onFontSize, reload, onNewText, onEditText, focus, onOpenDoc, onToast, places: tirthas, onPlace }: Props) {
+export function Audios({ tabs, kind = "audio", t: words0, lang, docs, readerStyle, onReaderStyle, fontSize, onFontSize, reload, onNewText, onEditText, focus, onLists, onOpenDoc, onToast, places: tirthas, onPlace }: Props) {
   K = KINDS[kind];
   S = STORES[kind];
   const picOf = useMemo(() => placePhotos(tirthas ?? []), [tirthas]);
@@ -316,10 +318,11 @@ export function Audios({ tabs, kind = "audio", t: words0, lang, docs, readerStyl
   }, [docsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (focus) setSel(focus.rel);
-  }, [focus?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [focus?.rel, focus?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const alone = !!onLists;
   useEffect(() => {
-    S.memo = { ...S.memo, filters: f, sel };
-  }, [f, sel]);
+    if (!alone) S.memo = { ...S.memo, filters: f, sel };
+  }, [alone, f, sel]);
 
   const chooseFolder = async () => {
     const d = await open({ directory: true, title: A.chooseFolder });
@@ -688,7 +691,7 @@ export function Audios({ tabs, kind = "audio", t: words0, lang, docs, readerStyl
       {/* (on the page of a recording its title is enough, and a video needs the room) */}
       <PageHead
         t={t}
-        hidden={!!rec}
+        hidden={!!rec || alone}
         icon={kind === "video" ? Film : Headphones}
         title={tabs}
         sub={
@@ -786,8 +789,12 @@ export function Audios({ tabs, kind = "audio", t: words0, lang, docs, readerStyl
           onReaderStyle={onReaderStyle}
           fontSize={fontSize}
           onFontSize={onFontSize}
-          onBack={() => setSel(null)}
-          onCrumb={(p) => set(p)}
+          onBack={alone ? undefined : () => setSel(null)}
+          onCrumb={(p) => {
+            if (!onLists) return set(p);
+            S.memo = { ...S.memo, filters: { ...f, ...p }, sel: null };
+            onLists();
+          }}
           onPlay={() => play(rec)}
           onPlayAt={(sec) => {
             const src = partsOf.get(rec.rel)?.parts ?? (inOrder.some((x) => x.rel === rec.rel) ? inOrder : [rec]);
@@ -810,6 +817,7 @@ export function Audios({ tabs, kind = "audio", t: words0, lang, docs, readerStyl
         />
       ) : (
         recs &&
+        !alone &&
         !noFolder && (
           <>
             <div className="anth-filters au-filters">
@@ -1217,7 +1225,8 @@ function AudioPage(p: {
   onReaderStyle: (s: ReaderStyle) => void;
   fontSize: number;
   onFontSize: (n: number) => void;
-  onBack: () => void;
+  /** (none: it is inside another page) */
+  onBack?: () => void;
   onCrumb: (f: Partial<Filters>) => void;
   onPlay: () => void;
   /** plays it from that second */
@@ -1273,9 +1282,11 @@ function AudioPage(p: {
   return (
     <article className={`au-page${video ? " of-video" : ""}${video && shown ? " watch" : ""}`}>
       <nav className="au-crumbs">
-        <button className="link-btn au-back" onClick={p.onBack}>
-          <ArrowLeft size={15} /> {t.vamsaBack}
-        </button>
+        {p.onBack && (
+          <button className="link-btn au-back" onClick={p.onBack}>
+            <ArrowLeft size={15} /> {t.vamsaBack}
+          </button>
+        )}
         <button className="link-btn" onClick={() => p.onCrumb({ ...NO_FILTERS })}>
           {K.kind === "video" ? t.videos : t.audios}
         </button>

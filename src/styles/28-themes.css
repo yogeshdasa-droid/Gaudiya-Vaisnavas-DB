@@ -1,0 +1,312 @@
+/* «Temas» (28-12-2026, Themes.tsx): the themes as cards, and the page of one: the index of its verses on the left and, beside it,
+   the verses or what the library has about it. The frame of the page is that of «Advanced search» (26-find.css). */
+.theme-group {
+  max-width: 1320px;
+  margin: 26px 0 0;
+}
+.theme-group h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+.theme-group h2 small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.theme-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+.theme-cards.found {
+  max-width: 1320px;
+  margin: 10px 0 16px;
+}
+.theme-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 13px 15px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.theme-card:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+}
+.theme-card b {
+  font-family: var(--font-text);
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.theme-card span {
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.theme-card em {
+  margin-top: 3px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--muted);
+}
+.theme-more {
+  margin: 18px 8px 0;
+}
+/* ---- the page of a theme: the index of its verses, or a list of what there is about it, with what is chosen beside it */
+.theme-page .find-body.with-index {
+  grid-template-columns: 310px minmax(0, 1fr);
+}
+.theme-page .find-body.with-pane {
+  grid-template-columns: clamp(330px, 30%, 470px) minmax(0, 1fr);
+}
+.with-pane > .find-list {
+  padding: 0 10px 90px 0;
+  border-right: 1px solid var(--border);
+}
+.with-pane .verse-chapters {
+  grid-template-columns: minmax(0, 1fr);
+}
+.with-pane .find-row {
+  gap: 0;
+}
+.with-pane .find-open {
+  gap: 12px;
+  padding-right: 8px;
+}
+.with-pane .find-pic:not(.play, .book) {
+  width: 64px;
+  height: 40px;
+}
+.with-pane .find-pic.book {
+  width: 44px;
+}
+.with-pane .find-pic:not(.play, .book):has(> svg) {
+  width: 30px;
+  height: 26px;
+}
+.find-play {
+  flex: none;
+  padding: 7px 2px 7px 6px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.find-play .find-pic {
+  width: 42px;
+}
+.find-play:hover .find-pic.play svg {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent, #fff);
+}
+/* (the one that is seen, and the one that is heard) */
+.with-pane .find-row.on {
+  background: none;
+}
+.with-pane .find-row.on .find-title {
+  color: var(--accent-text);
+}
+.with-pane .find-row.picked,
+.with-pane .verse-chapters > .picked {
+  background: var(--accent-soft);
+}
+.with-pane .verse-chapters > div > .vs-song:hover {
+  background: none;
+}
+.with-pane .verse-chapters > div:not(.picked):hover {
+  background: var(--hover);
+}
+.theme-pane {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.theme-pane > * {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+.theme-pane > :is(.audios, .verses-page) {
+  padding: 18px 0 90px 26px;
+  overflow-y: auto;
+}
+.theme-pane .verse-head {
+  margin-top: -18px;
+  padding-top: 18px;
+}
+.pane-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px 4px 12px 26px;
+}
+.pane-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.pane-head h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+}
+.pane-head p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pane-play {
+  align-self: flex-start;
+  margin-left: 26px;
+}
+.theme-page .find-list > .verse-chapters {
+  margin-top: 10px;
+}
+.theme-found {
+  padding-top: 8px;
+}
+.theme-index section + section {
+  margin-top: 20px;
+}
+.theme-index h3 {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.theme-index p {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.theme-index button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.38;
+  text-align: left;
+  cursor: pointer;
+}
+.theme-index button:not(:has(b)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.theme-index button.inside {
+  padding-left: 26px;
+  font-size: 12.5px;
+}
+.theme-index button b {
+  min-width: 1.1em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* (some topics of the books are a whole sentence) */
+.theme-index button span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.theme-index button em {
+  font-size: 11.5px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.theme-index button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.theme-index button.open {
+  color: var(--text);
+}
+.theme-index button.on {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.theme-index button.on em {
+  color: inherit;
+}
+/* ---- its verses, on one sheet */
+.theme-page .theme-verses {
+  max-width: 900px;
+  margin: 14px 0 0;
+}
+.theme-verses > section > header {
+  margin: 0 0 18px;
+  text-align: center;
+}
+.theme-verses > section:not(:first-child) > header {
+  margin-top: 46px;
+  padding-top: 34px;
+  border-top: 1px solid var(--border);
+}
+.theme-verses > section > header p {
+  margin: 0 0 2px;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+.theme-verses > section > header h1 {
+  margin: 0 0 4px;
+  font-size: 1.35em;
+}
+.theme-verses > section > header .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+.theme-verses > section > h2 {
+  margin: 0;
+  padding: 1.5em 12px 0.6em;
+  border-top: 1px solid var(--border);
+  font-size: 1em;
+  text-align: center;
+}
+.theme-verses > section > h2 p {
+  margin: 0;
+}
+.theme-verses > section > h2.theme-section {
+  padding: 2em 12px 0.8em;
+  font-size: 1.2em;
+}
+.theme-verses .theme-section small {
+  margin-right: 4px;
+  font-size: 0.85em;
+  font-weight: 400;
+  color: var(--muted);
+}
+.theme-verses > section > :is(h2, header) + :is(h2, .vl-verse) {
+  padding-top: 0.3em;
+  border-top: 0;
+}
+@container find (max-width: 900px) {
+  .theme-page .find-body.with-index {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .theme-page .theme-index {
+    display: none;
+  }
+}

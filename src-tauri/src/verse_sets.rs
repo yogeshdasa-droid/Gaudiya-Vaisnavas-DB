@@ -3,7 +3,8 @@
 //! other song books of the library («sí, pon las canciones de esos cancioneros una a una», «haz lo mismo con los demás»). They
 //! are texts of the library like any other (scripts/datos/versos/slokamrta.mjs, giti-guccha.mjs, cancioneros.mjs and
 //! mas-cancioneros.mjs make them): «Versos» reads them as they are, in the order of the book, and each verse opens its page in
-//! the index.
+//! the index. The Gauḍīya Kaṇṭhahāra (kanthahara.mjs) goes by topics too, and «Temas» puts it and the Ślokāmṛtam together
+//! (src/themes.ts): `topics` is what each section speaks of, and `quoting`, the texts of the library that quote its verses.
 
 use crate::verse_index::{letters, part_in, same_verse};
 use regex::Regex;
@@ -13,9 +14,10 @@ use std::sync::LazyLock;
 
 /// Where each of them comes from (`docs.source`), how it is called, and whether it is of songs. In this order a song that
 /// several have is that of the first one («Canciones»: src/songs.ts): the best editions go before the others.
-const SETS: [(&str, &str, bool); 25] = [
+const SETS: [(&str, &str, bool); 26] = [
     ("narayana:2177", "Śrī Ślokāmṛtam", false),
     ("narayana:2191", "Śrī Gauḍīya-gīti-guccha", true),
+    ("calibre:1234", "Gauḍīya Kaṇṭhahāra", false),
     ("calibre:615", "Songs of the Vaiṣṇava Ācāryas", true),
     ("calibre:2608", "Śaraṇāgati", true),
     ("calibre:1529", "Prārthanā", true),
@@ -43,10 +45,16 @@ const SETS: [(&str, &str, bool); 25] = [
 ];
 /// Those of them that were typed without the signs of Sanskrit, all or in what they say of a stanza, and what comes from the
 /// web: they do not go before the other books of the library.
-const PLAIN: [&str; 8] = ["calibre:2007", "calibre:3063", "calibre:647", "calibre:1277", "calibre:587", "calibre:618", "calibre:621", "web:songs"];
+const PLAIN: [&str; 9] = ["calibre:1234", "calibre:2007", "calibre:3063", "calibre:647", "calibre:1277", "calibre:587", "calibre:618", "calibre:621", "web:songs"];
 
 pub fn is_one(source: &str) -> bool {
     SETS.iter().any(|s| s.0 == source)
+}
+
+/// Those that have each verse, or each stanza, by itself. The Gauḍīya Kaṇṭhahāra has whole passages («CC Madhya 21.66-74»): what
+/// it has in a row are not one verse, and the ones that the other books have do not go with it.
+pub fn one_by_one(source: &str) -> bool {
+    is_one(source) && source != "calibre:1234"
 }
 
 /// The two whose edition goes before the others: what it says beside a verse is what is shown.
@@ -207,7 +215,7 @@ pub fn all(conn: &Connection) -> rusqlite::Result<Vec<VerseSet>> {
             }
             // (in the books with a commentary the stanzas of a song have their number, and the verses quoted there have none)
             let numbered: i64 = r.get(5)?;
-            let verses = if !is_first(source) && numbered > 0 { numbered } else { verses };
+            let verses = if songs && !is_first(source) && numbered > 0 { numbered } else { verses };
             let mut steps = heading.split(STEP);
             let part = steps.next().unwrap_or_default().to_string();
             let mut steps: Vec<&str> = steps.collect();
@@ -311,6 +319,92 @@ pub fn section(conn: &Connection, doc: i64, ordinal: i64) -> rusqlite::Result<Ve
     Ok(out)
 }
 
+/// What a section speaks of: its titles («### …»), in their order, and how many verses each one has.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Topics {
+    pub doc: i64,
+    pub ordinal: i64,
+    pub titles: Vec<(String, i64)>,
+}
+/// The topics of the books of verses that are not of songs.
+pub fn topics(conn: &Connection) -> rusqlite::Result<Vec<Topics>> {
+    let mut out = vec![];
+    for (source, ..) in SETS.iter().filter(|s| !s.2) {
+        let mut st = conn.prepare("SELECT s.doc_id, s.ordinal, s.text FROM sections s JOIN docs d ON d.id = s.doc_id WHERE d.source = ?1 AND d.deleted IS NULL AND INSTR(s.text, '::: verse') > 0 ORDER BY s.doc_id, s.ordinal")?;
+        let mut rows = st.query([source])?;
+        while let Some(r) = rows.next()? {
+            let mut titles: Vec<(String, i64)> = vec![];
+            for it in items(r.get_ref(2)?.as_str()?) {
+                match it {
+                    SetItem::Title { text } => titles.push((text.lines().next().unwrap_or_default().replace('*', ""), 0)),
+                    SetItem::Verse { .. } => match titles.last_mut() {
+                        Some(t) => t.1 += 1,
+                        None => titles.push((String::new(), 1)), // (before any title)
+                    },
+                    SetItem::Note { .. } => {}
+                }
+            }
+            out.push(Topics { doc: r.get(0)?, ordinal: r.get(1)?, titles });
+        }
+    }
+    Ok(out)
+}
+
+/// A text of the library that quotes some of the verses of a theme.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Quoting {
+    pub doc_id: i64,
+    /// how many of them
+    pub verses: i64,
+    /// the section that quotes more of them (the first one of those)
+    pub at: i64,
+    /// the higher, the more it is about the theme: they are not verses that everyone quotes, and it quotes few others
+    pub score: f64,
+}
+/// The texts that quote the verses of these sections (book, section), those that are more about them first: without the books
+/// that the sections are of, and without those that quote only one.
+pub fn quoting(conn: &Connection, sections: &[(i64, i64)]) -> rusqlite::Result<Vec<Quoting>> {
+    use std::collections::{BTreeMap, HashMap, HashSet};
+    let made: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'verse_index')", [], |r| r.get(0))?;
+    if !made {
+        return Ok(vec![]);
+    }
+    let mut of = conn.prepare("SELECT DISTINCT p.verse_id, v.docs FROM verse_index_places p JOIN verse_index v ON v.id = p.verse_id WHERE p.doc_id = ?1 AND p.ordinal = ?2")?;
+    let mut verses: HashMap<i64, i64> = HashMap::new();
+    for (doc, ordinal) in sections {
+        for v in of.query_map([doc, ordinal], |r| Ok((r.get(0)?, r.get(1)?)))? {
+            let (id, docs) = v?;
+            verses.insert(id, docs);
+        }
+    }
+    let mut places = conn.prepare("SELECT DISTINCT doc_id, ordinal FROM verse_index_places WHERE verse_id = ?1 ORDER BY doc_id, ordinal")?;
+    let own: HashSet<i64> = sections.iter().map(|s| s.0).collect();
+    // of each text, how many verses, how much they weigh, and how many are in each of its sections
+    let mut by: HashMap<i64, (i64, f64, BTreeMap<i64, i64>)> = HashMap::new();
+    for (id, docs) in &verses {
+        let mut last = None;
+        for place in places.query_map([id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))? {
+            let (doc, ordinal) = place?;
+            let e = by.entry(doc).or_default();
+            *e.2.entry(ordinal).or_default() += 1;
+            // (once for each text, although it quotes it in several places)
+            if last.replace(doc) != Some(doc) {
+                e.0 += 1;
+                e.1 += 1.0 / (2.0 + *docs as f64).log2();
+            }
+        }
+    }
+    let mut all = conn.prepare("SELECT COUNT(DISTINCT verse_id) FROM verse_index_places WHERE doc_id = ?1")?;
+    let mut out = vec![];
+    for (doc_id, (verses, weight, sections)) in by.into_iter().filter(|(doc, e)| e.0 > 1 && !own.contains(doc)) {
+        let total: i64 = all.query_row([doc_id], |r| r.get(0))?;
+        let at = sections.iter().max_by_key(|(ordinal, n)| (**n, -**ordinal)).map_or(0, |(ordinal, _)| *ordinal);
+        out.push(Quoting { doc_id, verses, at, score: weight * (verses as f64 / total.max(1) as f64).sqrt() });
+    }
+    out.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.doc_id.cmp(&b.doc_id)));
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -371,6 +465,32 @@ mod tests {
         assert_eq!(work_of("Śrī Guru › The Glories of Śrī Guru › Śrī Gurvāṣṭakam (Bengali Rendition)"), None);
         assert_eq!(work_of("Sanskrit Stotras › Śrī Śrī Rādhā-Kṛṣṇa › Śrī Rādhikāṣṭakam"), None);
         assert!(STOTRAS.iter().all(|s| crate::verse_cites::is_known(s.1)));
+    }
+
+    /// What «Temas» asks for: what the sections speak of, and who else quotes their verses.
+    #[test]
+    fn the_topics_and_who_quotes_their_verses() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        let v = ["tasmād guruṁ prapadyeta jijñāsuḥ śreya uttamam\nśābde pare ca niṣṇātaṁ brahmaṇy upaśamāśrayam", "tad-vijñānārthaṁ sa gurum evābhigacchet\nsamit-pāṇiḥ śrotriyaṁ brahma-niṣṭham", "anyābhilāṣitā-śūnyaṁ jñāna-karmādy-anāvṛtam\nānukūlyena kṛṣṇānu-śīlanaṁ bhaktir uttamā"];
+        let block = |i: usize| format!("::: verse\n{}\n:::\n\n**Translation.** What number {i} means, in a few words.", v[i]);
+        let book = format!("### One must accept a *guru*\n\n{}\n\n{}\n\n### Bhakti\n\n{}", block(0), block(1), block(2));
+        let talk = format!("He said:\n\n{}\n\nand also:\n\n{}\n\nAnd so on.", v[0], v[1]);
+        for (id, source, text) in [(6, "narayana:2177", book.clone()), (7, "x:1", talk), (8, "x:2", format!("Only this:\n\n{}", v[0])), (9, "calibre:1234", book)] {
+            conn.execute("INSERT INTO docs(id, collection, dir, title, stem, kind, source) VALUES (?1, 'Libros', 'Libros', ?2, ?2, 'md', ?2)", params![id, source]).unwrap();
+            conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (?1, 0, 'Chapter 1 – Guru-tattva', ?2)", params![id, text]).unwrap();
+        }
+        // (the first one is quoted at the beginning of the talk, and both in what comes after)
+        conn.execute("UPDATE sections SET ordinal = 1 WHERE doc_id = 7", []).unwrap();
+        conn.execute("INSERT INTO sections(doc_id, ordinal, heading, text) VALUES (7, 0, 'Before', ?1)", params![format!("To begin with:\n\n{}", v[0])]).unwrap();
+        assert_eq!(quoting(&conn, &[(6, 0)]).unwrap(), vec![], "(no index yet)");
+        crate::verse_index::build(&mut conn).unwrap();
+        let l = topics(&conn).unwrap();
+        assert_eq!(l.iter().map(|x| x.doc).collect::<Vec<_>>(), [6, 9]);
+        assert_eq!(l[0].titles, [("One must accept a guru".to_string(), 2), ("Bhakti".to_string(), 1)]);
+        // the talk quotes two of the three, and the other text only one; and neither of the two books is among them
+        let q = quoting(&conn, &[(6, 0), (9, 0)]).unwrap();
+        assert_eq!(q.iter().map(|x| (x.doc_id, x.verses, x.at)).collect::<Vec<_>>(), [(7, 2, 1)]);
     }
 
     #[test]

@@ -153,7 +153,7 @@ src-tauri/src/                       (Rust: datos y lógica)
   verse_brs.rs    las tres ediciones del Bhakti-rasāmṛta-sindhu que numeran sus versos (cada una a su manera)
   verse_works.rs  las demás obras que numeran sus versos (Stavāvalī, Saṅkalpa-kalpavṛkṣa…): una tabla (`BOOKS`) y una manera de leer por cada clase de libro
   verse_cites.rs  las referencias, escritas o tecleadas de cualquier manera («Bhag. 10.14.8», «cb madhya 28.200») → una sola
-  verse_sets.rs   los libros de versos que se leen por sus capítulos o canciones en «Versos»: Ślokāmṛtam y los 23 cancioneros
+  verse_sets.rs   los libros de versos que se leen por sus capítulos o canciones en «Versos»: Ślokāmṛtam, Kaṇṭhahāra y los cancioneros; y, para «Temas», sus apartados y quién cita sus versos
   verse_tidy.rs   lo que parece un verso y no lo es (índices, palabra por palabra suelta, frases en español) y las traducciones, limpias
   readers.rs  conexiones que solo leen, varias a la vez (`state.read`); la que escribe es `state.db()`
   library.rs  la Library de una ficha (carpeta del PC), los PDF de Calibre, el EPUB de cada libro y los archivos por trozos
@@ -206,6 +206,7 @@ src/                                 (React: la interfaz)
   pages.ts, textpos.ts, quotes.ts, langOf.ts   cuentas del lector por páginas; la letra que está a la vista; encontrar
                     una frase subrayada aunque el texto haya cambiado; idioma de un trozo (para partir palabras)
   catalog.ts        «Búsqueda avanzada» sin la ventana, con pruebas: qué dice cada nombre (fecha, lugar, libro, idioma, qué es), los filtros con sus números y el orden
+  themes.ts         los temas de «Temas» sin la ventana, con pruebas: qué capítulos son de cada uno, qué nombres hablan de él, sus canciones y el orden de lo que hay
   lectures.ts       las charlas escritas en orden: fecha y nombre de cada título, la de antes y la de después, por meses, buscarlas (con pruebas)
   notesLinks.ts     los enlaces de las notas de una ficha, juntos en una línea (con pruebas)
   chapters.ts, pdfjs.ts   capítulos de los libros guardados por páginas («pp. 73–78»)
@@ -219,6 +220,8 @@ src/                                 (React: la interfaz)
   components/
     Sidebar.tsx     pestañas Fichas / Tīrthas / Deidades / Biblioteca / Marcadores
     Find.tsx        «Búsqueda avanzada»; useCatalog.ts, de dónde sale su lista, preparar las bibliotecas y buscar dentro de los textos
+    Themes.tsx      «Temas»: la portada y la página de un tema; ItemPane.tsx, lo elegido en una lista, a su lado (el lector, la página de una grabación, la hoja de una canción o un archivo de una Library)
+    FoundRow.tsx    una fila de lo encontrado y qué hace al pulsarla: la usan «Búsqueda avanzada» y «Temas». LibViewer.tsx, un archivo de una Library dentro de la ventana
     Lectures.tsx    las charlas escritas: su lista al lado del texto (`LectureList`) y la página sin ninguna abierta (`LecturesHome`)
     recordRows.ts   la lista de Fichas sin la ventana, con pruebas: qué filas tiene el árbol y dónde va cada una, nombres por letra, filtros
     PersonView.tsx  la ficha: imagen, datos, textos (uno → se muestra dentro), parecidas
@@ -267,7 +270,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 | Dhāma | Tīrthas (lugares, por zonas) y Deidades (etiqueta fija) | `Sidebar`, `PlaceView`, `places.rs` |
 | Tiempo | Calendario, Línea de tiempo, Panorama (estado, mapa con viajes, ramas, año, obras) | `Calendar`, `Timeline`, `Panorama`, `journeys.ts` |
 | Hari-kathā | Charlas escritas, Antología, Audios con dos pestañas (Audios, Vídeos) y Canciones (buscar en todo es el buscador de arriba) | `HariKatha`, `Lectures`, `Anthology`, `Audios`, `Songs`, `audioPlayer.ts` |
-| Biblioteca | Textos y libros, Versos, Diccionario, Marcadores | `Sidebar`, `Reader`, `Verses`, `verse_index.rs`, `Dictionary`, `dictionary.rs` |
+| Biblioteca | Textos y libros, Versos, Temas, Diccionario, Marcadores | `Sidebar`, `Reader`, `Verses`, `verse_index.rs`, `Themes`, `Dictionary`, `dictionary.rs` |
 
 - **Ficha**: datos, notas, enlaces (van en las notas tras `<!-- links -->`: `notesLinks.ts`), foto con marco de loto y
   galería, «Texto principal», «Library» (carpeta del PC en la meta `folder:<id>` + los libros de `Libros/<nombre>`),
@@ -409,6 +412,14 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   - Si cambia la forma de hacerlo: subir `MADE`. El índice viejo se da por caducado y se rehace solo al buscar un verso (también a las 24 h
     si cambió la biblioteca). No es `DATA_VERSION`: es una tabla derivada.
   - Los títulos de los capítulos: `src/data/verse-chapters.json` (`scripts/datos/versos/capitulos.mjs`). SB 11.3–31 y 12 no los tienen.
+- **Temas** (`Themes.tsx`, `themes.ts`; 29-12-2026, propuesta de Whisper: «like in the book Gauḍīya Kaṇṭhahāra or like the Contents on Śrī Ślokāmṛtam»): 28 temas en sambandha, abhidheya, prayojana y «Además».
+  - **Los versos** son los capítulos de los dos libros (`slok` y `kan` en `THEMES`, por su número), sin copiar nada: se leen con `verse_set_section`. Los apartados del índice y de la casilla de buscar, con `verse_topics`.
+  - **Lo que hay sobre el tema** (`aboutTheme`) sale del catálogo de la búsqueda avanzada, en este orden: lo dice su nombre (`says`, sin `not`), va sobre uno de sus versos (`verse`), o cita varios (`verses_quoted_in`, solo los 60 que más). Las canciones, por el capítulo de su cancionero (`songs`).
+    Para que un tema encuentre algo más, o algo menos, solo hay que cambiar sus reglas en `themes.ts` y su prueba en `themes.test.ts`.
+  - **La lista a la izquierda y lo elegido a la derecha** (`ItemPane.tsx`; idea de Whisper): el mismo lector, la misma página de grabación (`Audios` con `onLists`: solo la página, sin sus listas) y la misma hoja de canción de siempre, dentro de Temas.
+    Al entrar se enseña lo primero de la lista, que no cuenta como leído (`quiet`). Con menos de 980 px (`ROOM`) no cabe: solo la lista, y un clic abre su página.
+  - **El Kaṇṭhahāra** (#6174, `calibre:1234`) se rehizo entero con `versos/kanthahara.mjs <biblioteca.db> <salida.json> [informe.txt]` (963 versos, 19 capítulos; su letra, la de los mismos versos en los otros libros). Trae pasajes de varios versos en un bloque:
+    por eso no cuenta verso a verso (`one_by_one`), y un pasaje no se lleva lo que otro libro tiene suelto (`NOTHING`, en `verse_index.rs`).
 - **Diccionario** (`dictionary.rs`, `Dictionary.tsx`, `dictionary.ts`; 29-12-2026): `look_up_word(palabra)` → `{glossary, words, more}`. No tiene tablas suyas ni cambia `DATA_VERSION`: lee lo que ya hay.
   - Tres fuentes: las secciones «Glossary»/«Glosario» de los libros, `verse_index.synonyms` y la palabra por palabra de la colección «Versos» (por el índice FTS). Las dos primeras se quedan en memoria (`Read`)
     mientras no cambien la firma de la biblioteca ni `verse_index_at`. Una palabra normal, de 5 a 20 ms; «ca» y «kṛṣṇa», 0,3 s.
@@ -598,12 +609,16 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
+### Sin publicar (29-12-2026): Temas
+- Cómo va: §5, «Temas». Archivos nuevos: `Themes.tsx`, `themes.ts`, `FoundRow.tsx`, `ItemPane.tsx`, `LibViewer.tsx`, `28-themes.css`, `versos/kanthahara.mjs`. Comandos nuevos: `verse_topics`, `verses_quoted_in`.
+- La base de versos se hace de otra manera (`MADE` 15) y se rehace sola. El formato de los datos no cambia (12). 180 pruebas de Rust + 13 «ignored», 312 de la interfaz.
+- Falta ponerlo en la app de Whisper junto con el Kaṇṭhahāra nuevo (`cargar-uno.mjs <puerto> 6174 <kan.json>`): la 0.44.0 no sabe que es un libro de versos.
+
 ### 0.44.0 (29-12-2026): Canciones con su botón, y el Diccionario
 - Cómo van: §5 («Diccionario») y §5, Versos («Canciones»). Archivos nuevos: `dictionary.rs`, `Dictionary.tsx`, `dictionary.ts`, `27-dictionary.css`.
 - **Revistas y libros a dos columnas**: `ocr/pdfjs/convertir-uno.mjs <ficha> <pdf> <salida.json> --columnas` (`inColumns` en `estructura.mjs`): primero la columna de la izquierda y luego la de la derecha; quita el pie con las letras separadas, y no parte los versos en cursiva. Sin la opción, un libro sale como siempre.
 - **«Songs from the web»** (`web:songs`, el último de `SETS` y en `PLAIN`: nunca va delante de un libro): canciones sacadas de una página, cada una con su dirección al final. Una sección por canción («Songs › nombre»), como las de los demás cancioneros. Se pone o se cambia entero con `ocr/pdfjs/cargar-uno.mjs <puerto> nuevo <secciones.json> "Libros/Vaiṣṇava Song Book" "Songs from the web" web:songs` (el mismo origen lo sustituye: el archivo tiene que llevar todas las canciones, no solo la nueva). La dirección, sin «https://»: en esa página un enlace se llevaría la ventana entera.
 - El formato de los datos no cambia (12). 178 pruebas de Rust + 13 «ignored», 304 de la interfaz.
-- Queda: **Temas**, la tercera página, cuando Whisper haya visto estas dos.
 
 ### 0.43.0 (28-12-2026): la búsqueda avanzada
 - Cómo va: §5, «Búsqueda avanzada». Archivos nuevos: `catalog.ts`, `useCatalog.ts`, `Find.tsx`, `26-find.css`. Comandos nuevos: `find_everywhere`, `find_extracts`, `doc_samples`; `library_index` dice además qué PDF no hace falta leer.

@@ -124,6 +124,8 @@ import { Audios } from "./components/Audios";
 import { setSongPage } from "./components/SongAudio";
 import { Songs } from "./components/Songs";
 import { Dictionary } from "./components/Dictionary";
+import type { Openers } from "./components/FoundRow";
+import { ThemeAt, Themes } from "./components/Themes";
 import { AudiosBar } from "./components/audios/Transport";
 import { player as audiosPlayer, setOnStart as setAudiosOnStart } from "./audioPlayer";
 import { LotusMandala } from "./components/Logo";
@@ -152,7 +154,7 @@ const sameVamsa = (a?: VamsaPlace, b?: VamsaPlace) => !a || !b || vamsaChart(a) 
 /** the tab where the results begin, by the screen where the words are typed */
 const firstTab = (page: Main["kind"]): ResultTab => (page === "verses" ? "verses" : page === "katha" || page === "lectures" || page === "anthology" || page === "audios" || page === "videos" ? "talks" : "all");
 const sameLineage = (a?: LineagePlace, b?: LineagePlace) => !a || !b || (a.pp ?? a.id) === (b.pp ?? b.id);
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "dictionary" } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number; file?: LibFile } | { kind: "find"; words?: { q: string; n: number } } | { kind: "web"; url: string; title: string };
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "dictionary" } | { kind: "themes"; at?: ThemeAt } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number; file?: LibFile } | { kind: "find"; words?: { q: string; n: number } } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
@@ -1384,13 +1386,29 @@ export default function App() {
     searchRef.current?.focus();
     searchRef.current?.select();
   };
+  // where the things of «Advanced search» and «Temas» are opened
+  const openers: Openers = {
+    t,
+    lang,
+    onOpenDoc: openDoc,
+    onPerson: openPerson,
+    onPlace: openPlace,
+    onAudio: (rel) => setMain({ kind: "audios", focus: { rel, n: Date.now() } }),
+    onVideo: (rel) => setMain({ kind: "videos", focus: { rel, n: Date.now() } }),
+    onSong: (at) => setMain({ kind: "verses", at }),
+    onLibFile: (id, file) => setMain({ kind: "library", id, file }),
+    onPlayLib: (id, list, index) => (audiosPlayer.close(), setPlayer({ id, list, index })),
+    playingLib: player ? player.list[player.index]?.rel ?? null : null,
+    onToast: showToast,
+  };
   // what is on the page, for the guards: a view that failed is tried again when it changes
   const at = `${main.kind}:${"id" in main ? main.id : main.kind === "doc" ? main.target.docId : ""}`;
 
-  const reader = main.kind === "doc" && (
+  /** a text in its reader. `beside`: inside another page, chosen there or not */
+  const readerOf = (target: ReaderTarget, beside?: { quiet: boolean }) => (
     <Reader
-      key={main.target.docId}
-      target={main.target}
+      key={target.docId}
+      target={target}
       t={t}
       lang={lang}
       fontSize={fontSize}
@@ -1400,18 +1418,18 @@ export default function App() {
       onReaderStyle={setReaderStyle}
       onOpenDoc={openDoc}
       onPerson={openPerson}
-      onBack={inLectures ? leaveLectures : backStack.current.length ? () => travel("back") : undefined}
+      onBack={beside ? undefined : inLectures ? leaveLectures : backStack.current.length ? () => travel("back") : undefined}
       lecture={
-        inLectures
+        inLectures && !beside
           ? {
-              ...neighbours(lectures, main.target.docId),
+              ...neighbours(lectures, target.docId),
               onPage: () => setMain({ kind: "lectures" }),
               onList: lecFits && !lecList ? () => setLecList(true) : undefined,
-              onEnd: () => lectureRead(main.target.docId),
+              onEnd: () => lectureRead(target.docId),
             }
           : undefined
       }
-      onLoaded={onDocLoaded}
+      onLoaded={beside?.quiet ? setReaderDoc : onDocLoaded}
       onPlace={(docId, at) => readingAt.current.set(docId, at)}
       onSearchInDoc={(doc) => {
         setFilters((f) => ({ ...f, doc: { id: doc.id, title: doc.title } }));
@@ -1435,6 +1453,35 @@ export default function App() {
       onLibrary={(id) => setMain({ kind: "library", id })}
       onReveal={(d) => (inLectures && lecFits ? setLecList(true) : revealIn("doc", d.id))}
       onToast={showToast}
+    />
+  );
+  const reader = main.kind === "doc" && readerOf(main.target);
+  /** the recordings, or (`alone`) the page of one of them inside another page */
+  const recordings = (kind: "audios" | "videos", focus?: { rel: string; n: number }, alone = false) => (
+    <Audios
+      key={kind}
+      tabs={mediaTabs(kind)}
+      kind={kind === "videos" ? "video" : "audio"}
+      t={t}
+      lang={lang}
+      docs={docs}
+      readerStyle={readerStyle}
+      onReaderStyle={setReaderStyle}
+      fontSize={fontSize}
+      onFontSize={setFontSize}
+      reload={dataTick}
+      onNewText={async (title, collection) => {
+        const id = await api.createDoc(null, title, collection);
+        refreshAll();
+        return id;
+      }}
+      onEditText={editSectionOf}
+      focus={focus}
+      onLists={alone ? () => setMain({ kind }) : undefined}
+      onOpenDoc={openDoc}
+      onToast={showToast}
+      places={places}
+      onPlace={openPlace}
     />
   );
 
@@ -1750,24 +1797,30 @@ export default function App() {
           )}
           {main.kind === "find" && (
             <Find
-              t={t}
-              lang={lang}
+              {...openers}
               docs={docs}
               persons={persons}
               places={places}
               words={main.words}
-              onOpenDoc={openDoc}
-              onPerson={openPerson}
-              onPlace={openPlace}
-              onAudio={(rel) => setMain({ kind: "audios", focus: { rel, n: Date.now() } })}
-              onVideo={(rel) => setMain({ kind: "videos", focus: { rel, n: Date.now() } })}
-              onSong={(at) => setMain({ kind: "verses", at })}
               onVerse={openVerse}
               onVersePage={(at) => setMain({ kind: "verses", at })}
-              onLibFile={(id, file) => setMain({ kind: "library", id, file })}
-              onPlayLib={(id, list, index) => (audiosPlayer.close(), setPlayer({ id, list, index }))}
-              playingLib={player ? player.list[player.index]?.rel ?? null : null}
-              onToast={showToast}
+            />
+          )}
+          {main.kind === "themes" && (
+            <Themes
+              {...openers}
+              docs={docs}
+              persons={persons}
+              places={places}
+              at={main.at}
+              room={paneW}
+              reader={(target, quiet) => readerOf(target, { quiet })}
+              recording={(kind, rel) => recordings(kind === "video" ? "videos" : "audios", { rel, n: 0 }, true)}
+              readerStyle={readerStyle}
+              fontSize={fontSize}
+              onAt={(at) => setMain({ kind: "themes", at })}
+              onVerses={(at) => setMain({ kind: "verses", at })}
+              onFind={(q) => setMain({ kind: "find", words: { q, n: Date.now() } })}
             />
           )}
           {main.kind === "web" && (
@@ -1797,30 +1850,7 @@ export default function App() {
                 )}
                 {main.kind === "anthology" && <Anthology t={t} lang={lang} docs={docs} onOpenDoc={openDoc} />}
                 {main.kind === "songs" && <Songs t={t} docs={docs} by={main.by} onWords={(at) => setMain({ kind: "verses", at })} onOpenDoc={openDoc} />}
-                {(main.kind === "audios" || main.kind === "videos") && (
-                  <Audios
-                    key={main.kind}
-                    tabs={mediaTabs(main.kind)}
-                    kind={main.kind === "videos" ? "video" : "audio"}
-                    t={t}
-                    lang={lang}
-                    docs={docs}
-                    readerStyle={readerStyle}
-                    onReaderStyle={setReaderStyle}
-                    fontSize={fontSize}
-                    onFontSize={setFontSize}
-                    reload={dataTick}
-                    onNewText={async (title, collection) => {
-                      const id = await api.createDoc(null, title, collection);
-                      refreshAll();
-                      return id;
-                    }}
-                    onEditText={editSectionOf}
-                    focus={main.focus} onOpenDoc={openDoc} onToast={showToast}
-                    places={places}
-                    onPlace={openPlace}
-                  />
-                )}
+                {(main.kind === "audios" || main.kind === "videos") && recordings(main.kind, main.focus)}
                     </div>
             </div>
           )}

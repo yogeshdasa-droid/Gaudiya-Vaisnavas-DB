@@ -126,7 +126,7 @@ function dresser(verses, strange) {
 }
 /** The words that are left: the library's verses as a dictionary. Only a word that they write nearly always in the same way (nine of
  *  ten times, and three at least); any other stays as in the page. */
-function speller(verses) {
+export function speller(verses) {
   const bareWord = (w) => w.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), forms = new Map(), WORD = /\p{L}[\p{L}\p{M}]*/gu;
   for (const v of verses) for (const w of v.toLowerCase().match(WORD) ?? []) { const k = bareWord(w), m = forms.get(k) ?? forms.set(k, new Map()).get(k); m.set(w, (m.get(w) ?? 0) + 1); }
   const known = new Map();
