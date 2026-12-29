@@ -704,6 +704,8 @@ export const api = {
   libraryIds: () => invoke<number[]>("library_ids"),
   /** how long each recording of a library lasts (seconds; 0 = not known), read once and kept next to the database */
   buildVerseIndex: () => invoke<{ verses: number; in_several_texts: number }>("build_verse_index"),
+  /** «Diccionario»: what the glossaries and the verses say of a word */
+  lookUpWord: (word: string) => invoke<WordAnswer>("look_up_word", { word }),
   verseIndexStatus: () => invoke<{ verses: number; stale: boolean; age_hours: number }>("verse_index_status"),
   searchVerseIndex: (query: string, limit = 40) => invoke<VerseHit[]>("search_verse_index", { query, limit }),
   /** a reference to a work that is not whole in the books of verses («cb madhya 28.200»), or to a chapter of it */
@@ -1105,6 +1107,32 @@ export type SetItem =
       id: number | null;
     };
 /** a verse, once: from the book it comes from, with its translation and every text that quotes it (verse_index.rs) */
+/** where a word is said: a verse of the books of verses or, with `verse_id`, one of the index of verses */
+export interface WordPlace {
+  doc_id: number;
+  ordinal: number;
+  verse_id: number;
+  /** «SB 1.2.6», or its first words */
+  label: string;
+  book: string;
+}
+export interface WordEntry {
+  word: string;
+  /** 0: the one typed; 1: a form of it («ratiḥ»); 2: made with it («kṛṣṇa-rati») */
+  rank: number;
+  /** in how many verses */
+  uses: number;
+  senses: { meaning: string; uses: number; places: WordPlace[] }[];
+  /** meanings that are not sent */
+  more: number;
+}
+export interface WordAnswer {
+  glossary: { word: string; text: string; rank: number; doc_id: number; ordinal: number; book: string }[];
+  words: WordEntry[];
+  /** words that are not sent */
+  more: number;
+}
+
 export interface VerseHit {
   /** in the index of verses (0 = it is not there) */
   id: number;

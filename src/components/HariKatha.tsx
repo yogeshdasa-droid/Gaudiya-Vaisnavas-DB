@@ -19,12 +19,13 @@ export function KathaTabs({ t, on, onTab }: { t: T; on: KathaTab | "katha"; onTa
     ["lectures", Mic, t.lecturesGurudeva],
     ["anthology", BookCopy, t.anthology],
     ["audios", Headphones, t.audiosVideos],
+    ["songs", Music, t.songs],
   ];
   return (
     <nav className="katha-tabs">
       <div className="seg small">
         {tabs.map(([k, I, label]) => (
-          <button key={k} className={on === k || (k === "audios" && (on === "videos" || on === "songs")) ? "on" : ""} onClick={() => onTab(k)}>
+          <button key={k} className={on === k || (k === "audios" && on === "videos") ? "on" : ""} onClick={() => onTab(k)}>
             <I size={14} /> {label}
           </button>
         ))}

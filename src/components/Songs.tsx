@@ -1,8 +1,8 @@
-// «Canciones», in «Audios y Vídeos» (Whisper, 26-12-2026: «las Canciones, ponlas en Audios y Vídeos con una sección Canciones»):
+// «Canciones», with its own button in the bar since 29-12-2026 (it was a tab of «Audios y Vídeos»):
 // what can be listened to, by the songs of the books (who sings each one, and a click to its words in «Versos») or by who sings
 // (all the recordings, one after another); those of no song of the books, to put them somewhere (LooseSongs.tsx); and all the song
 // books of the library.
-import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, FolderInput, FolderOpen, Music, Pause, Play, Quote, RotateCw, Search, X } from "lucide-react";
 import { DocListItem, libUrl, SONGS_LIB, VerseSet } from "../api";
 import { clock, player, useNow } from "../audioPlayer";
@@ -43,7 +43,7 @@ let was: Was = { by: "song", which: "with", singer: null, group: "", typed: "", 
 const MOST = 200;
 const NONE: never[] = [];
 
-export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Audios, Vídeos and Canciones, in place of the name of the screen */ tabs: ReactNode; docs: DocListItem[]; /** a singer to show (from the bar at the bottom) */ by?: { singer: string; n: number }; onWords: (at: SetAt) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void }) {
+export function Songs({ t, docs, by, onWords, onOpenDoc }: { t: T; docs: DocListItem[]; /** a singer to show (from the bar at the bottom) */ by?: { singer: string; n: number }; onWords: (at: SetAt) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void }) {
   const read = useSongs(docs);
   const audio = read?.audio;
   const now = useNow();
@@ -154,7 +154,7 @@ export function Songs({ t, tabs, docs, by, onWords, onOpenDoc }: { t: T; /** Aud
       <PageHead
         t={t}
         icon={Music}
-        title={tabs}
+        title={t.songs}
         sub={read ? [heard.length > 0 && t.versesSongs(heard.length), t.song.recordings(total)].filter(Boolean).join(" · ") : t.au.loading}
         actions={
           audio && (

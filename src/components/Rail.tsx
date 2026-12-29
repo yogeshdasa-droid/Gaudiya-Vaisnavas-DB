@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Archive, BarChart3, BookCopy, CalendarDays, ChevronDown, Clock3, Flower2, GitFork, Headphones, History, Home, MapPin, Mic, Quote, Search, Settings as Gear, Star, Users } from "lucide-react";
+import { Archive, BarChart3, BookA, BookCopy, CalendarDays, ChevronDown, Clock3, Flower2, GitFork, Headphones, History, Home, MapPin, Mic, Music, Quote, Search, Settings as Gear, Star, Users } from "lucide-react";
 import { T } from "../i18n";
 import type { SideTab } from "./Sidebar";
 import { APP_NAME, LogoMark } from "./Logo";
 
-export type RailView = "home" | "find" | "calendar" | "timeline" | "lineage" | "panorama" | "lectures" | "anthology" | "audios" | "verses";
+export type RailView = "home" | "find" | "calendar" | "timeline" | "lineage" | "panorama" | "lectures" | "anthology" | "audios" | "songs" | "verses" | "dictionary";
 
 interface Props {
   t: T;
@@ -24,20 +24,21 @@ interface Props {
  *  (Vaiṣṇavas), where (Dhāma), when (Time), what they said (Hari-kathā) and the books (Library). No menus that open:
  *  every button in sight. A zone's title folds it. Each button can go to another zone or be hidden, and the order
  *  inside a zone changed (Ajustes › General › «Botones de la barra»). Since 25-12-2026 the Tree and Vaṁśa are tabs of
- *  Linaje, and the videos of the audios (ScreenTabs), and «Search all» is the search box on top. */
+ *  Linaje, and the videos of the audios (ScreenTabs), and «Search all» is the search box on top. The songs, that were
+ *  one more tab there, have their own button since 29-12-2026 (Whisper: «sounds perfect»). */
 export const RAIL_ZONES = ["people", "dhama", "time", "katha", "library"] as const;
 export type RailZone = (typeof RAIL_ZONES)[number];
 export type RailPlace = RailZone | "hidden";
 export type RailLayout = { order: string[]; place: Record<string, RailPlace> };
 export const RAIL_DEFAULT: RailLayout = {
   // the History is never used (Whisper) → hidden
-  order: ["persons", "lineage", "places", "deities", "calendar", "timeline", "panorama", "lectures", "anthology", "audios", "library", "verses", "bookmarks", "history"],
+  order: ["persons", "lineage", "places", "deities", "calendar", "timeline", "panorama", "lectures", "anthology", "audios", "songs", "library", "verses", "dictionary", "bookmarks", "history"],
   place: {
     persons: "people", lineage: "people",
     places: "dhama", deities: "dhama",
     calendar: "time", timeline: "time", panorama: "time",
-    lectures: "katha", anthology: "katha", audios: "katha",
-    library: "library", verses: "library", bookmarks: "library", history: "hidden",
+    lectures: "katha", anthology: "katha", audios: "katha", songs: "katha",
+    library: "library", verses: "library", dictionary: "library", bookmarks: "library", history: "hidden",
   },
 };
 /** the buttons that are now a tab of another one */
@@ -78,9 +79,11 @@ export function railEntries(t: T): Record<string, Entry> {
     panorama: { icon: BarChart3, label: t.panorama, view: "panorama" },
     lectures: { icon: Mic, label: t.lecturesGurudeva, view: "lectures" },
     anthology: { icon: BookCopy, label: t.anthology, view: "anthology" },
-    audios: { icon: Headphones, label: t.audiosVideos, view: "audios", also: ["videos", "songs"] },
+    audios: { icon: Headphones, label: t.audiosVideos, view: "audios", also: ["videos"] },
+    songs: { icon: Music, label: t.songs, view: "songs" },
     library: { icon: Archive, label: t.library, side: "library" },
     verses: { icon: Quote, label: t.verses, view: "verses" },
+    dictionary: { icon: BookA, label: t.dict.title, view: "dictionary" },
     bookmarks: { icon: Star, label: t.bookmarks, side: "bookmarks" },
     history: { icon: History, label: t.history, side: "history" },
   };

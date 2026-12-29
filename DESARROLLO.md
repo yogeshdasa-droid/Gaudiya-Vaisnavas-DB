@@ -147,6 +147,7 @@ Para probar cosas que modifican datos, crear fichas de prueba (p. ej. «Zzprueba
 ```
 src-tauri/src/                       (Rust: datos y lógica)
   verse_index.rs  la base de versos de toda la biblioteca (derivada): reunir, guardar, buscar, página de un verso, obras
+  dictionary.rs   el Diccionario: una palabra en los glosarios y en la palabra por palabra de los versos
   verse_read.rs   saca los versos de un texto cualquiera, con su traducción, palabra por palabra, referencia y comentario
   verse_books.rs  los libros que numeran sus versos (Caitanya-bhāgavata) y los significados de SB, CC, BG
   verse_brs.rs    las tres ediciones del Bhakti-rasāmṛta-sindhu que numeran sus versos (cada una a su manera)
@@ -238,7 +239,7 @@ src/                                 (React: la interfaz)
                     foto, «+12», mover y acercar, «?» y buscador
     audios/   names.ts (qué dice el nombre de un archivo), Transport (controles, barra de abajo, teclas), VideoScreen, Continue, PlayButton (la foto que se pulsa)
     Rail.tsx, Lineage.tsx, Vamsa.tsx, Panorama.tsx, PlaceView.tsx, HariKatha.tsx, Anthology.tsx, Audios.tsx,
-    Verses.tsx (+ VerseList.tsx, los versos de un capítulo; VerseSets.tsx, los del Ślokāmṛtam y el Gīti-guccha; VersePage.tsx, la página de un verso), Songs.tsx (canciones), PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
+    Verses.tsx (+ VerseList.tsx, los versos de un capítulo; VerseSets.tsx, los del Ślokāmṛtam y el Gīti-guccha; VersePage.tsx, la página de un verso), Songs.tsx (canciones), Dictionary.tsx (+ dictionary.ts), PersonLibrary.tsx, PersonAudios.tsx, Convertor.tsx   una pantalla cada uno (ver §5)
     Home.tsx (+ Today.tsx, TodayYears.tsx: «Hoy»), Results.tsx (+ Talks.tsx, VerseCard.tsx, useVerses.ts), ContextMenu.tsx (una opción con `more: [...]` abre las suyas ahí mismo: el «Más…» del menú de una persona), ui.tsx
     ScreenTabs.tsx  las pestañas de las pantallas que comparten botón en la barra; recordings.ts, título y sitio de una grabación
   phrase.ts, find.ts, pdfFind.ts   encontrar una frase por sus letras (sin signos, con una errata) en un texto o en un PDF
@@ -265,8 +266,8 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 | Vaiṣṇavas | Fichas (barra lateral) y Linaje, con tres pestañas: Linaje, Árbol Paramparā, Vaṁśa (genealogías de los Purāṇas) | `Sidebar`, `PersonView`, `Lineage`, `TreeView`, `Vamsa` |
 | Dhāma | Tīrthas (lugares, por zonas) y Deidades (etiqueta fija) | `Sidebar`, `PlaceView`, `places.rs` |
 | Tiempo | Calendario, Línea de tiempo, Panorama (estado, mapa con viajes, ramas, año, obras) | `Calendar`, `Timeline`, `Panorama`, `journeys.ts` |
-| Hari-kathā | Charlas escritas, Antología, y Audios con dos pestañas: Audios, Vídeos (buscar en todo es el buscador de arriba) | `HariKatha`, `Lectures`, `Anthology`, `Audios`, `audioPlayer.ts` |
-| Biblioteca | Textos y libros, Versos, Marcadores | `Sidebar`, `Reader`, `Verses`, `verse_index.rs` |
+| Hari-kathā | Charlas escritas, Antología, Audios con dos pestañas (Audios, Vídeos) y Canciones (buscar en todo es el buscador de arriba) | `HariKatha`, `Lectures`, `Anthology`, `Audios`, `Songs`, `audioPlayer.ts` |
+| Biblioteca | Textos y libros, Versos, Diccionario, Marcadores | `Sidebar`, `Reader`, `Verses`, `verse_index.rs`, `Dictionary`, `dictionary.rs` |
 
 - **Ficha**: datos, notas, enlaces (van en las notas tras `<!-- links -->`: `notesLinks.ts`), foto con marco de loto y
   galería, «Texto principal», «Library» (carpeta del PC en la meta `folder:<id>` + los libros de `Libros/<nombre>`),
@@ -353,7 +354,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
       archivo; `singers`, cómo se llama cada carpeta) y manda sobre el nombre. Un MP3 nuevo en la carpeta sale solo al abrir la app otra vez.
       Suenan en el reproductor de «Audios» con `Track.song` (`at`, dónde está su letra): empiezan por el principio, a su velocidad, no se marcan como escuchadas, y al acabar no
       siguen con la misma canción de otro cantante; «anterior» y «siguiente» cambian de cantante.
-      Toda la música junta está en «Audios y Vídeos» › **Canciones** (`Songs.tsx`): por canción (las que tienen grabación; el nombre abre su letra) o por
+      Toda la música junta está en **Canciones** (`Songs.tsx`; botón propio en la barra desde el 29-12-2026): por canción (las que tienen grabación; el nombre abre su letra) o por
       cantante (`bySinger`: todas las grabaciones, también las que no son de una canción del libro; «Escuchar todos» sigue de una a otra: `Track.song.by`). Lo mirado a mano: `scripts/datos/versos/canciones-mp3.mjs`.
     - **Poner una grabación o un enlace** (Whisper: «an option for me to add a song or link to some canciones that has no audio»): la canción que no tiene nada lleva un «＋»
       (`SongPlay`), y todas, el botón de su hoja; los dos abren `SongPicker` (en una página con lista, `useSongPicker`: el diálogo es de la página, porque la canción puede
@@ -408,6 +409,11 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   - Si cambia la forma de hacerlo: subir `MADE`. El índice viejo se da por caducado y se rehace solo al buscar un verso (también a las 24 h
     si cambió la biblioteca). No es `DATA_VERSION`: es una tabla derivada.
   - Los títulos de los capítulos: `src/data/verse-chapters.json` (`scripts/datos/versos/capitulos.mjs`). SB 11.3–31 y 12 no los tienen.
+- **Diccionario** (`dictionary.rs`, `Dictionary.tsx`, `dictionary.ts`; 29-12-2026): `look_up_word(palabra)` → `{glossary, words, more}`. No tiene tablas suyas ni cambia `DATA_VERSION`: lee lo que ya hay.
+  - Tres fuentes: las secciones «Glossary»/«Glosario» de los libros, `verse_index.synonyms` y la palabra por palabra de la colección «Versos» (por el índice FTS). Las dos primeras se quedan en memoria (`Read`)
+    mientras no cambien la firma de la biblioteca ni `verse_index_at`. Una palabra normal, de 5 a 20 ms; «ca» y «kṛṣṇa», 0,3 s.
+  - Orden: la palabra, sus formas («Sus formas») y las compuestas («Palabras que la llevan»).
+  - Se busca sin signos, pero se enseña separado por ellos (`spelling`): *rati* no es *rāti* ni *bhava* es *bhāva*; el guion no cuenta (sam-bandha = sambandha). Nada inventado: cada significado lleva a su libro o a su verso.
 - **«Hoy»** (`Today.tsx`, en Inicio, junto al calendario): el vaiṣṇava del día (quien aparece o desaparece hoy o, si nadie, uno de la
   Guru Paramparā), las charlas de Śrīla Gurudeva que lo nombran, un verso y su lugar; todo de la misma persona cuando lo hay.
 - **Audios y vídeos** se leen de la Biblioteca del PC (`library.rs`, biblioteca nº 0 = audios, -1 = vídeos); lo que añade el usuario (título, charla
@@ -591,6 +597,13 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.44.0 (29-12-2026): Canciones con su botón, y el Diccionario
+- Cómo van: §5 («Diccionario») y §5, Versos («Canciones»). Archivos nuevos: `dictionary.rs`, `Dictionary.tsx`, `dictionary.ts`, `27-dictionary.css`.
+- **Revistas y libros a dos columnas**: `ocr/pdfjs/convertir-uno.mjs <ficha> <pdf> <salida.json> --columnas` (`inColumns` en `estructura.mjs`): primero la columna de la izquierda y luego la de la derecha; quita el pie con las letras separadas, y no parte los versos en cursiva. Sin la opción, un libro sale como siempre.
+- **«Songs from the web»** (`web:songs`, el último de `SETS` y en `PLAIN`: nunca va delante de un libro): canciones sacadas de una página, cada una con su dirección al final. Una sección por canción («Songs › nombre»), como las de los demás cancioneros. Se pone o se cambia entero con `ocr/pdfjs/cargar-uno.mjs <puerto> nuevo <secciones.json> "Libros/Vaiṣṇava Song Book" "Songs from the web" web:songs` (el mismo origen lo sustituye: el archivo tiene que llevar todas las canciones, no solo la nueva). La dirección, sin «https://»: en esa página un enlace se llevaría la ventana entera.
+- El formato de los datos no cambia (12). 178 pruebas de Rust + 13 «ignored», 304 de la interfaz.
+- Queda: **Temas**, la tercera página, cuando Whisper haya visto estas dos.
 
 ### 0.43.0 (28-12-2026): la búsqueda avanzada
 - Cómo va: §5, «Búsqueda avanzada». Archivos nuevos: `catalog.ts`, `useCatalog.ts`, `Find.tsx`, `26-find.css`. Comandos nuevos: `find_everywhere`, `find_extracts`, `doc_samples`; `library_index` dice además qué PDF no hace falta leer.

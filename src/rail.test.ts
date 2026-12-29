@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { RAIL_DEFAULT, railLayout } from "./components/Rail";
 
 describe("the buttons of the bar", () => {
-  it("without anything saved: 14 buttons, the History hidden", () => {
+  it("without anything saved: 16 buttons, the History hidden", () => {
     const l = railLayout(null);
     expect(l.order).toEqual(RAIL_DEFAULT.order);
-    expect(l.order.length).toBe(14);
+    expect(l.order.length).toBe(16);
     expect(l.place.history).toBe("hidden");
   });
   it("a bar saved before the Tree, Vaṁśa and the videos were tabs: they are dropped, and the order and the places kept", () => {
@@ -14,6 +14,9 @@ describe("the buttons of the bar", () => {
     expect(l.order.filter((k) => ["lineage", "calendar", "persons"].includes(k))).toEqual(["lineage", "calendar", "persons"]);
     expect(l.place.calendar).toBe("library");
     expect([...l.order].sort()).toEqual([...RAIL_DEFAULT.order].sort());
+    // (the songs, that were a tab of the audios, beside them)
+    expect(railLayout({ order: ["audios", "verses"], place: { audios: "library" } }).place.songs).toBe("katha");
+    expect(l.order[l.order.indexOf("audios") + 1]).toBe("songs");
   });
   it("Linaje hidden but not the Tree: the button comes back, for the Tree is reached by it; all hidden: it stays hidden", () => {
     expect(railLayout({ place: { lineage: "hidden", tree: "people" } }).place.lineage).toBe("people");

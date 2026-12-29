@@ -1,0 +1,145 @@
+/* «Diccionario»: what the glossaries say, the word in the verses, its forms and the words made with it */
+.dict-page section {
+  margin: 22px 0 0;
+}
+.dict-page h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.dict-some p {
+  margin: 4px 0 12px;
+}
+.dict-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dict-glosses {
+  margin: 0;
+}
+.dict-glosses > div {
+  display: grid;
+  grid-template-columns: minmax(130px, 210px) minmax(0, 1fr);
+  gap: 4px 18px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.dict-glosses dt,
+.dict-glosses dd,
+.dict-senses,
+.dict-rows {
+  font-family: var(--font-text);
+}
+.dict-glosses dt {
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.dict-glosses dd {
+  margin: 0;
+  line-height: 1.55;
+}
+/* (the book, quiet: the gold is for what matters) */
+.dict-book {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.dict-book:hover {
+  color: var(--accent-text);
+}
+.dict-book svg {
+  flex: none;
+}
+.dict-senses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dict-senses li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+.dict-senses p {
+  margin: 0 0 6px;
+  line-height: 1.5;
+}
+.dict-senses em,
+.dict-rows em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dict-places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.dict-places button {
+  max-width: 330px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.dict-places button:hover {
+  border-color: var(--border-strong);
+  background: var(--hover);
+  color: var(--text);
+}
+.dict-rows button {
+  display: grid;
+  grid-template-columns: minmax(130px, 250px) minmax(0, 1fr) auto;
+  gap: 4px 18px;
+  align-items: baseline;
+  width: 100%;
+  padding: 8px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dict-rows button:hover {
+  background: var(--hover);
+}
+.dict-rows b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dict-rows span {
+  color: var(--text-2);
+}
+@media (max-width: 760px) {
+  .dict-glosses > div,
+  .dict-rows button {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .dict-glosses dd,
+  .dict-rows span {
+    grid-column: 1 / -1;
+  }
+  .dict-rows em {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}

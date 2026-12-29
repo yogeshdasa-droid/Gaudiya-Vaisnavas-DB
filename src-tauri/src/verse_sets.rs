@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 
 /// Where each of them comes from (`docs.source`), how it is called, and whether it is of songs. In this order a song that
 /// several have is that of the first one («Canciones»: src/songs.ts): the best editions go before the others.
-const SETS: [(&str, &str, bool); 24] = [
+const SETS: [(&str, &str, bool); 25] = [
     ("narayana:2177", "Śrī Ślokāmṛtam", false),
     ("narayana:2191", "Śrī Gauḍīya-gīti-guccha", true),
     ("calibre:615", "Songs of the Vaiṣṇava Ācāryas", true),
@@ -38,10 +38,12 @@ const SETS: [(&str, &str, bool); 24] = [
     ("calibre:618", "Rādhā-Giridhārī-gītāvataṁsa", true),
     ("calibre:621", "Śrī Kṛṣṇa-kīrtana", true),
     ("calibre:629", "Śrī Gauḍīya-gīti-guccha (español)", true),
+    // (songs that no book of the library has: each one says the page it comes from)
+    ("web:songs", "Songs from the web", true),
 ];
-/// Those of them that were typed without the signs of Sanskrit, all or in what they say of a stanza: they do not go before the
-/// other books of the library.
-const PLAIN: [&str; 7] = ["calibre:2007", "calibre:3063", "calibre:647", "calibre:1277", "calibre:587", "calibre:618", "calibre:621"];
+/// Those of them that were typed without the signs of Sanskrit, all or in what they say of a stanza, and what comes from the
+/// web: they do not go before the other books of the library.
+const PLAIN: [&str; 8] = ["calibre:2007", "calibre:3063", "calibre:647", "calibre:1277", "calibre:587", "calibre:618", "calibre:621", "web:songs"];
 
 pub fn is_one(source: &str) -> bool {
     SETS.iter().any(|s| s.0 == source)

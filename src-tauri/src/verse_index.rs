@@ -1291,7 +1291,7 @@ impl Seed {
 }
 
 /// what the library looks like now (texts, sizes, last change): the index is out of date when it differs from the one it was built with
-fn signature(conn: &Connection) -> String {
+pub(crate) fn signature(conn: &Connection) -> String {
     conn.query_row("SELECT count(*), COALESCE(sum(size), 0), COALESCE(max(modified), '') FROM docs WHERE deleted IS NULL", [], |r| {
         Ok(format!("{}|{}|{}", r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?))
     })
@@ -1313,7 +1313,7 @@ pub struct Status {
 }
 
 /// How many verses it has, if it can be read: 0 when it is not built, or was made in another way.
-fn ready(conn: &Connection) -> i64 {
+pub(crate) fn ready(conn: &Connection) -> i64 {
     let made = crate::db::get_meta(conn, "verse_index_made").ok().flatten().as_deref() == Some(MADE);
     let verses = || crate::db::get_meta(conn, "verse_index").ok().flatten().and_then(|v| v.parse().ok());
     made.then(verses).flatten().unwrap_or(0)

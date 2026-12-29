@@ -8,6 +8,7 @@ mod check;
 mod chronicle;
 mod convert;
 mod db;
+mod dictionary;
 mod duration;
 mod export;
 mod extract;
@@ -605,6 +606,12 @@ async fn build_verse_index(state: State<'_, AppState>) -> CmdResult<verse_index:
     // (read apart: what is saved in the meantime does not wait)
     let found = state.read(|c| verse_index::gather(c).map_err(err))?;
     verse_index::write(&mut state.db(), found).map_err(err)
+}
+
+/// «Diccionario»: what the verses and the glossaries say of a word.
+#[tauri::command]
+async fn look_up_word(state: State<'_, AppState>, word: String) -> CmdResult<dictionary::Answer> {
+    state.read(|c| dictionary::look_up(c, &word).map_err(err))
 }
 
 /// how many verses the index has (0 = not built yet)
@@ -2216,6 +2223,7 @@ fn main() {
             doc_samples,
             audio_durations,
             build_verse_index,
+            look_up_word,
             verse_index_status,
             search_verse_index,
             verses_typed,
