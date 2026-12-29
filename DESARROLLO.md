@@ -609,10 +609,9 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
-### Sin publicar (29-12-2026): Temas
+### 0.45.0 (29-12-2026): Temas
 - Cómo va: §5, «Temas». Archivos nuevos: `Themes.tsx`, `themes.ts`, `FoundRow.tsx`, `ItemPane.tsx`, `LibViewer.tsx`, `28-themes.css`, `versos/kanthahara.mjs`. Comandos nuevos: `verse_topics`, `verses_quoted_in`.
 - La base de versos se hace de otra manera (`MADE` 15) y se rehace sola. El formato de los datos no cambia (12). 180 pruebas de Rust + 13 «ignored», 312 de la interfaz.
-- Falta ponerlo en la app de Whisper junto con el Kaṇṭhahāra nuevo (`cargar-uno.mjs <puerto> 6174 <kan.json>`): la 0.44.0 no sabe que es un libro de versos.
 
 ### 0.44.0 (29-12-2026): Canciones con su botón, y el Diccionario
 - Cómo van: §5 («Diccionario») y §5, Versos («Canciones»). Archivos nuevos: `dictionary.rs`, `Dictionary.tsx`, `dictionary.ts`, `27-dictionary.css`.
