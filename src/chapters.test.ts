@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byPages, chapterAt, findChapters, fromEnds, fromLines, fromOutline, fromPrinted, keepChapters, numberOf, pagesOf, Part, readChapters, tidyTitle } from "./chapters";
+import { byPages, chapterAt, findChapters, fromEnds, fromLines, fromOutline, fromPrinted, keepChapters, numberOf, pagesOf, Part, readChapters, saidNear, settle, tidyTitle } from "./chapters";
 
 const part = (ordinal: number, a: number, b: number, text: string): Part => ({ ordinal, heading: `pp. ${a}–${b}`, text });
 const FILL = "words of the book that say one thing and another ".repeat(12);
@@ -15,8 +15,8 @@ describe("the chapters of a book kept by pages", () => {
   it("numbers, in figures and in words", () => {
     expect(["7", "XIV", "twenty-one", "tercero", "nothing"].map(numberOf)).toEqual([7, 14, 21, 3, 0]);
   });
-  it("titles in capitals are put in small letters", () => {
-    expect(tidyTitle("**THE NATURE OF BHAKTI** . . . . . 12")).toBe("The nature of bhakti");
+  it("titles in capitals are put in small letters, with a capital in each name", () => {
+    expect(tidyTitle("**THE NATURE OF BHAKTI** . . . . . 12")).toBe("The Nature of Bhakti");
     expect(tidyTitle("Śrī Guru")).toBe("Śrī Guru");
     expect(tidyTitle("1 Nāyaka-bheda_Different Types\rof\u0003He\u00adroes")).toBe("1 Nāyaka-bheda: Different Types of Heroes");
   });
@@ -48,7 +48,7 @@ describe("the chapters of a book kept by pages", () => {
   });
   it("from its «Chapter One» lines, once for each", () => {
     const parts = ["One", "Two", "Three"].map((n, i) => part(i, i * 6 + 1, i * 6 + 6, `CHAPTER ${n.toUpperCase()} THE GREAT JOURNEY\n${FILL}\nChapter ${n}\n${FILL}`));
-    expect(fromLines(parts).map((c) => c.title)).toEqual(["Chapter one — The great journey", "Chapter two — The great journey", "Chapter three — The great journey"]);
+    expect(fromLines(parts).map((c) => c.title)).toEqual(["Chapter One — The Great Journey", "Chapter Two — The Great Journey", "Chapter Three — The Great Journey"]);
   });
   it("from the lines that end them, when there is nothing else", async () => {
     const end = (n: string, title: string) => `THUS ENDS THE ${n} CHAPTER OF JAIVA-DHARMA, ENTITLED "${title.toUpperCase()}"`;
@@ -91,5 +91,20 @@ describe("the chapters of a book kept by pages", () => {
     expect(readChapters(keepChapters([...kept, { x: 1 } as never]))).toEqual(kept);
     // (found in an older way: they are looked for again)
     expect(readChapters(JSON.stringify(kept))).toBeNull();
+  });
+  it("each one goes to its own words, though the text is drawn without its marks", () => {
+    const text = `## The First\n\n**${FILL}**\n\n::: verse\nhari hari\n:::\n\n## The *Second* Step\n\n${FILL}`;
+    const [c] = settle([{ title: "The Second Step", ord: 3, at: text.indexOf("## The *Second*") / text.length, level: 0 }], [part(3, 1, 6, text)]);
+    expect(c.said).toBe("The Second Step");
+    // as it is on the page
+    const page = `The First${FILL}hari hariThe Second Step${FILL}`;
+    expect(saidNear(page, c.said!, Math.floor(c.at * page.length))).toBe(page.indexOf("The Second Step"));
+  });
+  it("words that are read many times: the nearest; and those that are far, not at all", () => {
+    const page = `Chapter 2${"x".repeat(3000)}Chapter 2${"x".repeat(3000)}`;
+    expect(saidNear(page, "Chapter 2", 2900)).toBe(3009);
+    expect(saidNear(page, "Chapter 2", 60)).toBe(0);
+    expect(saidNear(page, "Chapter 2", 5500)).toBe(-1);
+    expect(saidNear(page, "Chapter 9", 10)).toBe(-1);
   });
 });

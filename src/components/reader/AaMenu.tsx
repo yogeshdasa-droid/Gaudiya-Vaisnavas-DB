@@ -5,7 +5,7 @@ import type { ReaderStyle } from "../Reader";
 
 const LETTER: Letter[] = ["mono", "serif", "sans"];
 const PAPER: Paper[] = ["auto", "white", "sepia", "black"];
-export const STYLES: ReaderStyle[] = ["kindle", "plain", "editor"];
+export const STYLES: ReaderStyle[] = ["epub", "kindle", "plain", "editor"];
 
 interface Props {
   t: T;

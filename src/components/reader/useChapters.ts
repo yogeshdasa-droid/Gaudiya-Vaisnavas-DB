@@ -1,18 +1,29 @@
-// The chapters of a book that is kept by pages: written down the first time it is opened (24-12-2026).
+// The chapters of a book that is kept by pages: written down the first time it is opened (24-12-2026). From 30-12-2026 they
+// are looked for in its EPUB too, and the best contents of all is the one that stays (chaptersEpub.ts).
 import { useEffect, useState } from "react";
 import { api, DocInfo, TocEntry } from "../../api";
-import { byPages, Chapter, findChapters, keepChapters, readChapters } from "../../chapters";
+import { byPages, Chapter, findChapters, fromOutline, keepChapters, readChapters, settle } from "../../chapters";
+import { best, fromEpub, fromHeads, fromSongs, withHand } from "../../chaptersEpub";
 import { outlineOf } from "../../pdfjs";
 
 const NONE: Chapter[] = [];
+/** a big scanned PDF may never say its contents: after this long, it is done without them */
+const LONG = 15000;
+const inTime = <V,>(p: Promise<V>, or: V) => Promise.race([p, new Promise<V>((ok) => window.setTimeout(() => ok(or), LONG))]);
 
 async function find(doc: DocInfo, pdf: string | null): Promise<Chapter[]> {
-  const [outline, parts] = await Promise.all([pdf ? outlineOf(pdf) : [], api.getSections(doc.id, 0, doc.sections - 1)]);
-  return findChapters(outline, parts);
+  const [outline, epub, parts] = await Promise.all([
+    pdf ? inTime(outlineOf(pdf), []) : [],
+    api.epubChapters(doc.id).catch(() => []),
+    api.getSections(doc.id, 0, doc.sections - 1),
+  ]);
+  const own = await findChapters(outline, parts);
+  const found = best(fromOutline(outline, parts).length > 0, own, fromSongs(parts), await fromEpub(epub, parts, doc.title), fromHeads(parts, doc.title));
+  return settle(withHand(found, parts), parts);
 }
 
-/** `pdf`: the address of its PDF, null if it has none, undefined while it is being looked for */
-export function useChapters(doc: DocInfo | null, toc: TocEntry[], pdf: string | null | undefined): Chapter[] {
+/** `pdf`: the address of its PDF, null if it has none, undefined while it is being looked for. `looking`: they are not known yet. */
+export function useChapters(doc: DocInfo | null, toc: TocEntry[], pdf: string | null | undefined): { list: Chapter[]; looking: boolean } {
   const [found, setFound] = useState<{ id: number; list: Chapter[] } | null>(null);
   const id = doc && byPages(toc) ? doc.id : null;
   useEffect(() => {
@@ -26,11 +37,14 @@ export function useChapters(doc: DocInfo | null, toc: TocEntry[], pdf: string | 
       // (once the text is on the screen)
       timer = window.setTimeout(
         () =>
-          find(doc, pdf).then((list) => {
-            void api.setChapters(id, keepChapters(list)).catch(() => {});
-            if (live) setFound({ id, list });
-          }, () => {}),
-        900,
+          find(doc, pdf).then(
+            (list) => {
+              void api.setChapters(id, keepChapters(list)).catch(() => {});
+              if (live) setFound({ id, list });
+            },
+            () => live && setFound({ id, list: NONE }),
+          ),
+        500,
       );
     }, () => {});
     return () => {
@@ -38,5 +52,6 @@ export function useChapters(doc: DocInfo | null, toc: TocEntry[], pdf: string | 
       window.clearTimeout(timer);
     };
   }, [id, pdf, doc?.modified]); // eslint-disable-line react-hooks/exhaustive-deps
-  return found && found.id === id ? found.list : NONE;
+  const there = found && found.id === id;
+  return { list: there ? found.list : NONE, looking: id !== null && !there };
 }

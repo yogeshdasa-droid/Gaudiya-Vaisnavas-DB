@@ -212,6 +212,7 @@ src/                                 (React: la interfaz)
   lectures.ts       las charlas escritas en orden: fecha y nombre de cada título, la de antes y la de después, por meses, buscarlas (con pruebas)
   notesLinks.ts     los enlaces de las notas de una ficha, juntos en una línea (con pruebas)
   chapters.ts, pdfjs.ts   capítulos de los libros guardados por páginas («pp. 73–78»)
+  chaptersEpub.ts   …y los de su EPUB, los cancioneros («Song 1»), los títulos marcados, y cuál índice es el mejor (`best`); `goodTitle`, qué es un título (con pruebas)
   leaders.ts        los índices impresos («Preface ........ xxiii»): cada entrada en su línea, sin cambiar ni una letra del texto
   api.ts            tipos y llamadas al backend; fileUrl() para bio://
   i18n.ts           todos los textos en español e inglés
@@ -231,7 +232,7 @@ src/                                 (React: la interfaz)
     PersonView.tsx  la ficha: imagen, datos, textos (uno → se muestra dentro), parecidas
     Reader.tsx      lector de un texto (barra, capítulos, pie, F11) y visor del PDF original
     reader/         ReaderText (el texto por páginas o deslizando), SectionView (una parte dibujada), SelectBar (subrayar),
-                    AaMenu («Aa»), useChapters, PdfView (el PDF con su buscador)
+                    AaMenu («Aa»), useChapters, ContentsPanel (la columna de un libro: portada, capítulos y marcas), PdfView (el PDF con su buscador)
     Topbar.tsx, StatusBar.tsx, Rescue.tsx   barra de arriba, línea de abajo, y la pantalla si la base de datos no se abre
     dialogs/        los diálogos: textos, fichas, tīrthas, versiones (Dialogs.tsx solo los reúne)
     Settings.tsx    Ajustes: General (+ calendario, exportar), Copias de seguridad, Revisar,
@@ -531,9 +532,14 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   Se guarda la letra donde se dejó, no la primera de la página (retrocedería un poco cada vez). Abrir un texto entero vuelve ahí;
   mirar un resultado o un marcador no mueve el sitio hasta la tercera página.
 - **Qué empieza página**: los capítulos de verdad. Ni «(2)», ni el mismo título repetido, ni una frase cortada (`pages.beginsPage`).
-- **Capítulos** de los libros por páginas: el índice del PDF → el índice impreso → las líneas «Chapter…» → las que cierran cada
-  capítulo («Thus ends the First Chapter…», `fromEnds`); se guardan en `doc_chapters` con el número de `FINDER`: si se cambia la forma de
-  buscarlos, subirlo y se buscan otra vez. 189 de 308 libros los tienen; en los demás no hay de dónde sacarlos y se ven las páginas.
+- **Un libro se ve como en Readest** (30-12-2026; Whisper: «can we make it look exactly… as when I open them with the epub reader»): estilo `epub` («Libro» en «Aa»),
+  página sin marco y dos a la vez desde 860 px, y a la izquierda `ContentsPanel`. Solo los libros (`isBook`: colección «Libros» o con EPUB), que tienen su propio estilo
+  guardado (`bio.bookStyle`; la columna, `bio.bookPanel`): charlas y fichas siguen con el suyo (`readerStyle`). Con menos de 860 px o en F11, sin columna y con la lista desplegable. `styles/30-book.css`.
+- **Capítulos** de los libros por páginas: el índice del PDF → los cantos («Song 1», `fromSongs`) → los del EPUB (`epub_chapters` en `library.rs`; solo si tiene el mismo texto) o los de su texto
+  (índice impreso, líneas «Chapter…», las que cierran capítulo: `fromEnds`), los que digan más → los títulos marcados con «##» (`fromHeads`). Los elige `best`; y encima, los **puestos a mano**: una línea que empieza por un solo «# » es un capítulo y sale siempre, como está escrita (`withHand`). Se guardan en `doc_chapters`
+  con el número de `FINDER` (hoy 3): si se cambia la forma de buscarlos, subirlo y se buscan otra vez al abrir cada libro. 248 de 311 los tienen; en los demás se ven las páginas.
+  El sitio guardado es aproximado: `settle` guarda también sus primeras palabras (`said`) y `saidNear` las busca en la página. Al índice de un PDF enorme se le esperan 15 s, no más.
+- El capítulo señalado es el pulsado mientras no se pase la página (`chosen` en `Reader.tsx`); después, el del sitio (`chapterAt`).
 - **Subrayar** guarda la frase y cuál de sus repeticiones es (`quote`, `nth`), no su posición. Nada se subraya dos veces (`underlineOver` en `quotes.ts`, y `add_bookmark`): las mismas palabras
   cambian de color; las del mismo color que se tocan se hacen una, con las notas de las dos. Al pulsar lo subrayado, o al seleccionarlo otra vez, la barra tiene «Quitar», que se puede deshacer.
 - Dorado solo para lo importante; botones y etiquetas, neutros. El loto, solo en Inicio.
@@ -622,6 +628,10 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.49.0 (30-12-2026): los libros, como en Readest
+- La columna de capítulos y el estilo «Libro» (§5). Archivos nuevos: `chaptersEpub.ts`, `ContentsPanel.tsx`, `30-book.css`; comando nuevo `epub_chapters`. El formato de los datos no cambia (12). 181 pruebas de Rust + 13 «ignored», 358 de la interfaz.
+- Idea: 291 libros tienen una sola parte y salen sin índice; se podría sacar de los títulos o cantos de dentro.
 
 ### 0.48.0 (30-12-2026): Parikramā, cuatro vueltas más, y los EPUB desde las listas
 - **Parikramā**: Mathurā, Nandagrāma, Bhāṇḍīravana y la grande de Vraja, por días (§5). **Los EPUB, desde las listas** (`EpubButton.tsx`).

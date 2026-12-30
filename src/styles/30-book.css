@@ -1,0 +1,317 @@
+/* ================================================================ A book, as in a reader of EPUBs (30-12-2026)
+   Its cover and its chapters in a column on the left; the page bare, two at a time, with the chapter on top and the page
+   below. The measures are those of the one Whisper reads with (Readest). */
+.reader.with-panel {
+  display: grid;
+  grid-template-columns: clamp(236px, 22%, 310px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.reader.with-panel > .book-panel {
+  grid-column: 1;
+  grid-row: 1 / -1;
+}
+.reader.with-panel > :not(.book-panel) {
+  grid-column: 2;
+}
+
+/* ---------------------------------------------------------------- the column */
+.book-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--sunken);
+  border-right: 1px solid var(--border);
+}
+.bp-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 8px 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.bp-cover {
+  flex: none;
+  width: 42px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 3px;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+.bp-cover.none {
+  display: grid;
+  place-items: center;
+  background: var(--hover);
+  color: var(--muted);
+  box-shadow: none;
+}
+.bp-names {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.bp-names > * {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.bp-names > b {
+  font-size: 14px;
+  font-weight: 650;
+}
+.bp-names > span {
+  color: var(--muted);
+}
+.bp-head > .icon-btn {
+  align-self: flex-start;
+  color: var(--muted);
+}
+.bp-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+}
+.bp-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px 7px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.42;
+  text-align: left;
+  cursor: pointer;
+}
+.bp-row:hover {
+  background: var(--hover);
+}
+.bp-row.on {
+  background: var(--hover);
+  font-weight: 650;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.bp-row > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bp-row > small {
+  flex: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.bp-row.mark {
+  align-items: flex-start;
+}
+.bp-row.mark > svg,
+.bp-dot {
+  flex: none;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.bp-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #e8c33b;
+}
+.bp-dot.green {
+  background: #5fae5b;
+}
+.bp-dot.blue {
+  background: #4f94d8;
+}
+.bp-dot.pink {
+  background: #d873a4;
+}
+.bp-row em {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.bp-none {
+  margin: 14px 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.bp-tabs {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 7px 8px;
+  border-top: 1px solid var(--border);
+}
+.bp-tabs > button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.bp-tabs > button:hover,
+.bp-tabs > button.on {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* the title and the author are in the column: only the buttons are left on top */
+.reader.with-panel .reader-title > h1,
+.reader.with-panel .reader-title .path {
+  display: none;
+}
+.reader.with-panel .reader-head {
+  align-items: center;
+  padding-block: 7px;
+}
+
+/* ---------------------------------------------------------------- the page */
+.reader.epub-view .reader-stage {
+  background: var(--k-paper);
+}
+:root[data-paper="white"] .reader.epub-view .reader-stage {
+  --k-paper: #fcfbf8;
+}
+:root[data-paper="sepia"] .reader.epub-view .reader-stage {
+  --k-paper: #f2e6cf;
+}
+:root[data-paper="black"] .reader.epub-view .reader-stage {
+  --k-paper: #0b0b0c;
+}
+.reader.epub-view .reader-stage.paged {
+  padding: 0;
+}
+.reader.epub-view .reader-stage.paged .reader-screen {
+  flex: 1;
+  width: auto;
+  max-width: 1500px;
+  border: 0;
+  border-radius: 0;
+}
+/* the arrows over the margins: they are seen when the mouse goes there */
+.reader.epub-view .page-arrow {
+  position: absolute;
+  inset-block: 0;
+  z-index: 2;
+  width: 40px;
+  min-width: 0;
+  padding: 0 4px;
+  opacity: 0;
+}
+.reader.epub-view .page-arrow.back {
+  left: 0;
+  justify-content: flex-start;
+}
+.reader.epub-view .page-arrow.on {
+  right: 0;
+  justify-content: flex-end;
+}
+.reader.epub-view .page-arrow:is(:hover, :focus-visible):not(:disabled) {
+  opacity: 0.75;
+}
+.page-top {
+  flex: none;
+  padding: 12px 46px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--k-dim);
+  user-select: none;
+}
+.reader.epub-view .page-foot {
+  padding: 8px 46px 10px;
+  font-size: 12px;
+}
+.reader.epub-view .page-foot::before {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- the text */
+/* sliding: the bare page too, without its card */
+:root[data-skin="fluent"] .reader.epub-view .reader-scroll > .reader-body {
+  margin-block: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.reader-body.epub {
+  line-height: calc(var(--read-line, 1.7) * 0.87);
+  color: var(--k-ink);
+}
+.reader-body.epub p {
+  margin: 0.62em 0;
+  text-indent: 0;
+  color: var(--k-ink);
+}
+.reader-body.epub :is(h1, h2, h3, h4) {
+  margin: 1.8em 0 1em;
+  border: 0;
+  text-align: center;
+  font-family: inherit;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--k-ink);
+}
+.reader-body.epub h1 {
+  font-size: 1.4em;
+}
+.reader-body.epub h2 {
+  font-size: 1.25em;
+}
+.reader-body.epub h3 {
+  font-size: 1.12em;
+}
+.reader-body.epub h4 {
+  font-size: 1em;
+}
+.reader-body.epub .verse {
+  margin: 1.5em 0 0.8em;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-style: normal;
+  font-size: 1em;
+  font-weight: 700;
+  line-height: inherit;
+  color: var(--k-ink);
+}
+.reader-body.epub .verse .verse-ref {
+  font-weight: 400;
+  font-size: 0.85em;
+}
+/* «5) Then she will place…»: a paragraph with its number, not a list set apart */
+.reader-body.epub ol {
+  margin: 0;
+  padding: 0;
+  list-style-position: inside;
+}
+.reader-body.epub ol > li {
+  margin: 0.62em 0;
+}
+.reader-body.epub ol > li > p:first-child {
+  display: inline;
+}

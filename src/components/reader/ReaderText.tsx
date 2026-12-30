@@ -4,6 +4,7 @@
 import { forwardRef, Fragment, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, SectionText } from "../../api";
 import { foldWord, type Term } from "../../fold";
+import { saidNear } from "../../chapters";
 import { beginsPage, goesOn, pageOf, sideOf } from "../../pages";
 import type { NameIndex } from "../../personLinks";
 import { densest } from "../../phrase";
@@ -19,6 +20,8 @@ export interface Spot {
   c?: number;
   /** …or how far into it (0–1), or the words that are there */
   frac?: number;
+  /** (with `frac`, the words that are read there: it goes right to them) */
+  said?: string;
   line?: { quote: string; nth: number };
   /** to the words looked for in that part: to the phrase, or to where most of them are together */
   hit?: boolean;
@@ -61,6 +64,8 @@ interface Props {
   paged: boolean;
   /** two pages, if they fit */
   wide: boolean;
+  /** …from this width on */
+  twoFrom?: number;
   source: boolean;
   /** the classes of the look */
   look: string;
@@ -102,7 +107,7 @@ function bestHit(el: HTMLElement): HTMLElement | null {
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, handle) {
-  const { docId, count, spot, paged, wide, flowing, onError } = p;
+  const { docId, count, spot, paged, wide, twoFrom = TWO_FROM, flowing, onError } = p;
   const reading = useReading();
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -127,7 +132,7 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
   const secs = text.secs;
   const lo = secs[0]?.ordinal ?? 0;
   const hi = secs[secs.length - 1]?.ordinal ?? -1;
-  const two = paged && wide && size.w >= TWO_FROM;
+  const two = paged && wide && size.w >= twoFrom;
   const margin = Math.min(MARGIN[reading.margin], size.w < 520 ? 22 : 999);
 
   // ---------------------------------------------------------------- what is on the screen
@@ -158,6 +163,8 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
     b.style.transform = at;
   }, []);
 
+  /** (sliding) where the last place left it: until one moves, the place is that one, and not the line that peeps out above */
+  const placed = useRef(-1);
   /** goes where a letter is */
   const place = useCallback(
     (to: { ord: number; c: number }) => {
@@ -168,8 +175,11 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
       const r = letterRect(s, to.c) ?? s.getClientRects()[0];
       if (!r) return;
       if (paged) show(pageOf(r.left - b.getBoundingClientRect().left, bx.clientWidth));
-      else if (to.ord === 0 && to.c === 0) bx.scrollTop = 0;
-      else bx.scrollTop += r.top - bx.getBoundingClientRect().top - (to.c ? 34 : 18);
+      else {
+        if (to.ord === 0 && to.c === 0) bx.scrollTop = 0;
+        else bx.scrollTop += r.top - bx.getBoundingClientRect().top - (to.c ? 34 : 18);
+        placed.current = bx.scrollTop;
+      }
     },
     [paged, show],
   );
@@ -304,15 +314,23 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
         else place(anchor.current);
       } else {
         const inside = el.textContent ?? "";
-        const c = s.line ? (findQuote(inside, s.line.quote, s.line.nth)?.[0] ?? 0) : s.frac ? Math.floor(Math.min(0.9999, s.frac) * inside.length) : (s.c ?? 0);
+        const about = Math.floor(Math.min(0.9999, s.frac ?? 0) * inside.length);
+        const said = s.said ? saidNear(inside, s.said, about) : -1;
+        const c = s.line ? (findQuote(inside, s.line.quote, s.line.nth)?.[0] ?? 0) : said >= 0 ? said : s.frac ? about : (s.c ?? 0);
         anchor.current = { ord: Number(el.dataset.ord), c };
         place(anchor.current);
       }
+      // (it says where it is even if it was there already)
+      told.current = "";
       bx.classList.remove("enter");
       void bx.offsetWidth;
       bx.classList.add("enter");
     } else if (paged || as !== drawnAs.current) place(anchor.current);
-    else if (keepTop.current !== null) bx.scrollTop += bx.scrollHeight - keepTop.current;
+    else if (keepTop.current !== null) {
+      const there = Math.abs(bx.scrollTop - placed.current) < 2;
+      bx.scrollTop += bx.scrollHeight - keepTop.current;
+      if (there) placed.current = bx.scrollTop;
+    }
     keepTop.current = null;
     drawnAs.current = as;
     tellHits();
@@ -412,7 +430,7 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
     if (paged) return;
     window.clearTimeout(slid.current);
     slid.current = window.setTimeout(() => {
-      anchor.current = look() ?? anchor.current;
+      if (Math.abs((box.current?.scrollTop ?? 0) - placed.current) >= 2) (placed.current = -1), (anchor.current = look() ?? anchor.current);
       tell();
       feedNow.current();
     }, 90);

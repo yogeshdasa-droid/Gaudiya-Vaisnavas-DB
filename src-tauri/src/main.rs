@@ -767,6 +767,13 @@ async fn doc_epub(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdRes
     epub_of(&app, &state, id)
 }
 
+/// The chapters its EPUB has, for a book that is kept by pages (none if that EPUB is not the text of the app).
+#[tauri::command]
+async fn epub_chapters(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<Vec<library::EpubChapter>> {
+    let book = epub_of(&app, &state, id)?.filter(|e| e.same);
+    Ok(book.map(|e| library::epub_chapters(std::path::Path::new(&e.path))).unwrap_or_default())
+}
+
 #[derive(Serialize)]
 struct HasEpub {
     id: i64,
@@ -2133,6 +2140,7 @@ fn main() {
             get_doc,
             doc_source_pdf,
             doc_epub,
+            epub_chapters,
             list_epubs,
             open_epub,
             get_calibre_library,

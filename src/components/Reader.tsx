@@ -21,6 +21,7 @@ import {
   FileDown,
   History,
   MoreHorizontal,
+  PanelLeftOpen,
   Pencil,
   Search,
   Star,
@@ -31,12 +32,13 @@ import {
 } from "lucide-react";
 import { BookView, leave, opensIn } from "../bookView";
 import { ALWAYS_ORIGINAL, api, Bookmark, DocInfo, GANODDESA, VRAJA_LILA, fileUrl, srcPdfUrl, SectionText, TocEntry, Underline } from "../api";
-import { chapterAt, pagesOf } from "../chapters";
+import { byPages, chapterAt, pagesOf } from "../chapters";
+import { ownContents } from "../chaptersEpub";
 import type { Term } from "../fold";
 import { toFind } from "../find";
 import { formatDate, Lang, T } from "../i18n";
 import type { Lecture } from "../lectures";
-import { flows, goesOn, minutesFor, paperPage, placeOfPage, readUpTo } from "../pages";
+import { flows, minutesFor, paperPage, placeOfPage, readUpTo } from "../pages";
 import type { Near } from "../pdfFind";
 import { usePersisted } from "../persisted";
 import type { NameIndex } from "../personLinks";
@@ -44,6 +46,7 @@ import { keepPlace, placeLeft, useReading } from "../reading";
 import { CollectionChip } from "./ui";
 import { Mandala } from "./Mandala";
 import { AaMenu } from "./reader/AaMenu";
+import { ContentsPanel } from "./reader/ContentsPanel";
 import { around, Here, ReaderText, Spot, TextHandle } from "./reader/ReaderText";
 import { Colour, Mark, PlacedLine, SelectBar } from "./reader/SelectBar";
 import type { Line } from "./reader/SectionView";
@@ -51,10 +54,11 @@ import { useChapters } from "./reader/useChapters";
 
 const PdfView = lazy(() => import("./reader/PdfView").then((m) => ({ default: m.PdfView })));
 
-/** "editor" shows the markdown as written (coloured signs); "kindle", the frame of the device. The letter is apart (reading.ts). */
-export type ReaderStyle = "editor" | "plain" | "kindle";
+/** "editor" shows the markdown as written (coloured signs); "kindle", the frame of the device; "epub", the bare page of a
+ *  reader of EPUBs, two at a time (30-12-2026: how the books open). The letter is apart (reading.ts). */
+export type ReaderStyle = "editor" | "plain" | "kindle" | "epub";
 /** (until 24-12-2026 there were «serif» and «sans») */
-export const tidyStyle = (s: string): ReaderStyle => (s === "editor" || s === "kindle" ? s : "plain");
+export const tidyStyle = (s: string): ReaderStyle => (s === "editor" || s === "kindle" || s === "epub" ? s : "plain");
 
 export interface ReaderTarget {
   docId: number;
@@ -111,6 +115,13 @@ interface Props {
 /** its text can be read: the ones that keep their own PDF in the database, and the books whose text is the one of their EPUB */
 const goodText = (doc: DocInfo, epub: { same: boolean } | null) => !!doc.original || !!epub?.same;
 
+/** a book, and not a lecture nor the text of a record */
+const isBook = (doc: DocInfo, epub: unknown) => doc.collection === "Libros" || !!epub;
+/** the column of the chapters is seen if there is this much room */
+const PANEL_FROM = 860;
+/** the page of an EPUB is as wide as this: with more room, there are two */
+const TWO_EPUB = 860;
+
 const NO_LINES: Map<number, Line[]> = new Map();
 
 /** what is underlined in this text, by part: the same lists while they do not change (or the text would be drawn again) */
@@ -147,6 +158,11 @@ export function Reader(p: Props) {
   const [aa, setAa] = useState(false);
   const [view, setView] = useState<"text" | "original">("text");
   // the books open in their text; the ones that were left otherwise (the eye button), as they were left
+  // the books have their own style, and the column of their chapters
+  const [bookStyle, setBookStyle] = usePersisted<string>("bookStyle", "epub");
+  const [panel, setPanel] = usePersisted("bookPanel", true);
+  const root = useRef<HTMLDivElement>(null);
+  const [roomy, setRoomy] = useState(false);
   const [bookViews, setBookViews] = usePersisted<Record<string, BookView>>("bookViews", {});
   /** its EPUB, to be read outside */
   const [epub, setEpub] = useState<{ path: string; same: boolean } | null>(null);
@@ -231,16 +247,13 @@ export function Reader(p: Props) {
   const pdfUrl = !doc ? null : isPdf ? fileUrl("original", doc.id) : pcPdf ? srcPdfUrl(doc.id) : null;
 
   // the chapters: the text's own parts, or those found in a book that is kept by pages
-  const found = useChapters(doc, toc, doc && !isPdf && pcPdf === undefined ? undefined : pdfUrl);
+  const { list: found, looking } = useChapters(doc, toc, doc && !isPdf && pcPdf === undefined ? undefined : pdfUrl);
   const chapters = useMemo(() => {
-    if (!found.length)
-      return toc
-        .filter((e, i) => !i || !goesOn(e.heading, toc[i - 1].heading))
-        .map((e, i) => ({ title: `${i + 1}. ${e.heading ?? doc?.title ?? ""}`, ord: e.ordinal, at: 0, level: 0 }));
+    if (!found.length) return ownContents(toc);
     // (what there is before the first one)
     const first = found[0].ord === 0 && found[0].at < 0.01;
     return first ? found : [{ title: t.rd.beginning, ord: 0, at: 0, level: 0 }, ...found];
-  }, [found, toc, doc?.title, t]);
+  }, [found, toc, t]);
   const flowing = useMemo(() => flows(toc), [toc]);
   // the same contents by the pages of the PDF, in the books that are kept by pages
   const pdfContents = useMemo(() => {
@@ -260,11 +273,36 @@ export function Reader(p: Props) {
     },
     [doc, toc, target], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const chapter = here ? chapterAt(chapters, here.aim.ord, here.aim.frac) : 0;
-  const goChapter = (i: number) => {
-    const c = chapters[Math.max(0, Math.min(i, chapters.length - 1))];
-    if (c) setSpot({ ordinal: c.ord, frac: c.at || undefined });
+  // the one that was chosen, while one is where it begins (its place is only more or less in the list); if not, by the place
+  const chosen = useRef<{ i: number; at: string | null; of: unknown } | null>(null);
+  const aimed = here ? `${here.aim.ord}:${here.aim.c}` : "";
+  const picked = chosen.current?.of === chapters && chosen.current.at === aimed ? chosen.current.i : null;
+  const chapter = picked ?? (here ? chapterAt(chapters, here.aim.ord, here.aim.frac) : 0);
+  const goChapter = useCallback(
+    (i: number) => {
+      const c = chapters[Math.max(0, Math.min(i, chapters.length - 1))];
+      if (!c) return;
+      chosen.current = { i, at: null, of: chapters };
+      setSpot({ ordinal: c.ord, frac: c.at || undefined, said: c.said });
+    },
+    [chapters],
+  );
+  /** the next chapter, or the one before (a group and its first chapter begin at the same place) */
+  const stepChapter = (d: 1 | -1) => {
+    const c = chapters[chapter];
+    let i = chapter + d;
+    while (chapters[i] && c && chapters[i].ord === c.ord && chapters[i].at === c.at) i += d;
+    if (chapters[i]) goChapter(i);
   };
+  // the page of each one: the one of the paper book, or how far into the text it is
+  const chapterPages = useMemo(
+    () =>
+      chapters.map((c) => {
+        const at = paperPage(toc, c.ord, c.at);
+        return at ? String(at.page) : `${Math.round(readUpTo(toc, c.ord, c.at) * 100)} %`;
+      }),
+    [chapters, toc],
+  );
   // hundreds of chapters in some books: written once
   const contents = useMemo(
     () =>
@@ -277,12 +315,23 @@ export function Reader(p: Props) {
   );
 
   const lines = useLines(p.bookmarks, doc?.id ?? null);
+  const marks = useMemo(() => p.bookmarks.filter((b) => b.docId === doc?.id).sort((a, b) => a.ordinal - b.ordinal || a.id - b.id), [p.bookmarks, doc?.id]);
+  const drawn = !!doc && !!spot;
+  useEffect(() => {
+    const el = root.current;
+    if (!el || !drawn) return;
+    const ro = new ResizeObserver(() => setRoomy(el.clientWidth >= PANEL_FROM));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [drawn]);
 
   const read = here && doc ? (here.end ? 1 : readUpTo(toc, here.ord, here.frac)) : 0;
   // how many times it has moved since it was opened
   const moved = useRef({ target, at: "", n: 0 });
   const onHere = useCallback(
     (h: Here) => {
+      // (the first place it says after a chapter was chosen is where that chapter begins)
+      if (chosen.current?.at === null) chosen.current.at = `${h.aim.ord}:${h.aim.c}`;
       setHere(h);
       if (!doc) return;
       // (the place is the letter one was left at, not the first of its page: or it would go back a little each time)
@@ -380,7 +429,11 @@ export function Reader(p: Props) {
   const gano = doc.collection === GANODDESA || vraja;
   // a book kept as text whose big PDF stayed in its folder (the Anthology): open that PDF
   const outsidePdf = !doc.original && /\.pdf$/i.test(doc.source ?? "") ? doc.source : null;
-  const style: ReaderStyle = gano ? "plain" : p.readerStyle;
+  const book = !gano && !p.lecture && isBook(doc, epub);
+  const style: ReaderStyle = gano ? "plain" : book ? tidyStyle(bookStyle) : p.readerStyle;
+  const epubLook = style === "epub";
+  const canPanel = book && view === "text" && (chapters.length > 1 || looking);
+  const withPanel = canPanel && panel && roomy && !full;
   // «Kindle» style (Whisper, 23-11-2026): the text on an e-reader screen, the book's title where the brand goes
   const kindle = style === "kindle";
   const paged = reading.pages;
@@ -425,6 +478,8 @@ export function Reader(p: Props) {
     gano && "gano-view",
     vraja && "vraja-view",
     kindle && view === "text" && "kindle-view",
+    epubLook && view === "text" && "epub-view",
+    withPanel && "with-panel",
     peek || someMenu ? "peek" : "",
   ];
   const pageText = (
@@ -439,6 +494,7 @@ export function Reader(p: Props) {
       self={doc.personId}
       paged={paged}
       wide={!kindle || full}
+      twoFrom={epubLook ? TWO_EPUB : undefined}
       source={style === "editor"}
       look={style === "editor" ? "src-view" : style}
       fontSize={fontSize}
@@ -450,6 +506,9 @@ export function Reader(p: Props) {
       onError={(e) => onToast(String(e))}
     />
   );
+  // (on top of the page of a book, the chapter: «pp. 97–102» is not a name)
+  const named = found.length > 0 || (epubLook && chapters.length > 1 && !byPages(toc));
+  const chapterName = named ? (chapters[chapter]?.title ?? "") : multi && !flowing ? (toc[here?.ord ?? 0]?.heading ?? "") : "";
   const foot = here && doc.size >= 50 && (
     <div className="page-foot">
       <i className="pf-line" style={{ transform: `scaleX(${read})` }} />
@@ -459,7 +518,7 @@ export function Reader(p: Props) {
           <b>{t.lects.nextOne}</b> <span>{p.lecture.next.title}</span> <ChevronRight size={13} />
         </button>
       )}
-      <span className="pf-chapter" hidden={here.end && !!p.lecture?.next}>{found.length > 0 ? (chapters[chapter]?.title ?? "") : multi && !flowing ? (toc[here.ord]?.heading ?? "") : ""}</span>
+      <span className="pf-chapter" hidden={here.end && !!p.lecture?.next}>{epubLook ? "" : chapterName}</span>
       {resumed !== null && !here.start && (
         <span className="resumed">
           {t.rd.resumed(Math.round(resumed * 100))}
@@ -484,8 +543,24 @@ export function Reader(p: Props) {
   );
 
   return (
-    <div className={cls.filter(Boolean).join(" ")} onMouseMove={full ? (e) => setPeek((was) => e.clientY < (was ? 150 : 6)) : undefined}>
+    <div ref={root} className={cls.filter(Boolean).join(" ")} onMouseMove={full ? (e) => setPeek((was) => e.clientY < (was ? 150 : 6)) : undefined}>
       {gano && view === "text" && <Mandala className="gano-mandala" />}
+      {withPanel && (
+        <ContentsPanel
+          key={doc.id}
+          t={t}
+          doc={doc}
+          author={doc.dir.split("/").slice(1).join(" › ")}
+          chapters={chapters}
+          pages={chapterPages}
+          looking={looking}
+          now={chapter}
+          onGo={goChapter}
+          marks={marks}
+          onMark={(b) => setSpot(b.quote ? { ordinal: b.ordinal, line: { quote: b.quote, nth: b.nth } } : { ordinal: b.ordinal })}
+          onClose={() => setPanel(false)}
+        />
+      )}
       <header className="reader-head">
         <div className="reader-title">
           <div className="meta">
@@ -536,6 +611,11 @@ export function Reader(p: Props) {
         </div>
         {/* (a button that has been clicked does not keep the space bar, which turns the page) */}
         <div className="reader-tools" onClick={(e) => e.detail > 0 && (document.activeElement as HTMLElement | null)?.blur()}>
+          {canPanel && roomy && !panel && !full && (
+            <button className="icon-btn" title={t.rd.panelShow} onClick={() => setPanel(true)}>
+              <PanelLeftOpen size={18} />
+            </button>
+          )}
           {pdfUrl && (
             <button
               className={`icon-btn ${view === "original" ? "on" : ""}`}
@@ -612,7 +692,7 @@ export function Reader(p: Props) {
               >
                 <span className="aa-mark">Aa</span>
               </button>
-              {aa && <AaMenu t={t} fontSize={fontSize} onFontSize={onFontSize} style={style} onStyle={p.onReaderStyle} fixed={gano} />}
+              {aa && <AaMenu t={t} fontSize={fontSize} onFontSize={onFontSize} style={style} onStyle={book ? setBookStyle : p.onReaderStyle} fixed={gano} />}
             </div>
           )}
           {view === "text" && (
@@ -684,11 +764,11 @@ export function Reader(p: Props) {
             )}
           </div>
         </div>
-        {view === "text" && (chapters.length > 1 || hits.total > 0) && (
+        {view === "text" && ((chapters.length > 1 && !withPanel) || hits.total > 0) && (
           <div className="toc-row">
-            {chapters.length > 1 && (
+            {chapters.length > 1 && !withPanel && (
               <>
-                <button className="icon-btn" disabled={chapter <= 0} title={t.rd.prevChapter} onClick={() => goChapter(chapter - 1)}>
+                <button className="icon-btn" disabled={chapter <= 0} title={t.rd.prevChapter} onClick={() => stepChapter(-1)}>
                   <ChevronLeft size={18} />
                 </button>
                 <select
@@ -702,7 +782,7 @@ export function Reader(p: Props) {
                 >
                   {contents}
                 </select>
-                <button className="icon-btn" disabled={chapter >= chapters.length - 1} title={t.rd.nextChapter} onClick={() => goChapter(chapter + 1)}>
+                <button className="icon-btn" disabled={chapter >= chapters.length - 1} title={t.rd.nextChapter} onClick={() => stepChapter(1)}>
                   <ChevronRight size={18} />
                 </button>
               </>
@@ -755,6 +835,7 @@ export function Reader(p: Props) {
           {/* (the same boxes in every style: the text stays where it is when the style changes) */}
           <div className={kindle ? "kindle-device" : "no-device"}>
             <div className="reader-screen">
+              {epubLook && (withPanel || full) && <div className="page-top">{chapterName || doc.title}</div>}
               {pageText}
               {foot}
             </div>

@@ -10,6 +10,8 @@ export interface Chapter {
   ord: number;
   at: number;
   level: number;
+  /** the first words that are read there: the place is only more or less, and these find it on the page */
+  said?: string;
 }
 export interface Part {
   ordinal: number;
@@ -27,8 +29,9 @@ export function pagesOf(heading: string | null | undefined): [number, number] | 
 export const byPages = (toc: Pick<TocEntry, "heading">[]) => toc.length > 10 && toc.filter((e) => /^pp?\.\s*\d/.test(e.heading ?? "")).length > toc.length * 0.8;
 
 const WORD = /[\p{L}\p{N}\p{M}]+/gu;
-const words = (s: string) => Array.from(s.matchAll(WORD), (m) => ({ w: foldWord(m[0]), i: m.index }));
-const SKIP = /^(?:front|back|title|half.?title|copyright|dedication|cover|tapa|portada|contraportada|index of|contents?|table of contents|[ií]ndice|contenidos?|blank)(?:\s+(?:page|cover))?$/i;
+/** the words of a text, plain and in small letters, and where each one is */
+export const words = (s: string) => Array.from(s.matchAll(WORD), (m) => ({ w: foldWord(m[0]), i: m.index }));
+const SKIP = /^(?:toc|front|back|title|half.?title|copyright|dedication|cover|tapa|portada|contraportada|index of|contents?|table of contents|[ií]ndice|contenidos?|blank)(?:\s+(?:page|cover))?$/i;
 const NUM = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]";
 const LABEL = `(?:chapter|cap[ií]tulo|canto|wave|ray)[ \\t]+(?:\\d{1,3}|[ivxl]{1,7}|(?:${NUM})(?:[ -](?:${NUM}))?)`;
 
@@ -52,12 +55,26 @@ export function numberOf(s: string): number {
   return [...x].reduce((n, c, i) => n + (v[c] < (v[x[i + 1]] ?? 0) ? -v[c] : v[c]), 0);
 }
 
-/** «CHAPTER ONE - THE NATURE OF BHAKTI» → «Chapter one - the nature of bhakti»: all in capitals (or all small) reads badly */
+const SMALL = new Set("a an and as at but by for from in into is nor of on or the to with de del el la las los y en un una con por para que".split(" "));
+/** «THE HARE KRISHNA MANTRA» → «The Hare Krishna Mantra» (what is in capitals and small letters stays) */
+export function calm(s: string): string {
+  const all = s.split(" ");
+  const loud = (w: string) => /\p{Lu}.*\p{Lu}/u.test(w) && !/\p{Ll}/u.test(w) && !/^\P{L}*(?:[IVXLC]+|ISKCON|BBT|SB|BG|CC|(?:\p{Lu}\.)+)\P{L}*$/u.test(w);
+  return all
+    .map((w, i) => {
+      if (!loud(w) && !(/^\p{Lu}$/u.test(w) && all.some(loud) && i)) return w;
+      const low = w.toLowerCase();
+      return i && SMALL.has(low.replace(/\P{L}/gu, "")) && !/[:.—–]$/.test(all[i - 1]) ? low : low.replace(/(?<![\p{L}\p{M}’'])\p{Ll}/gu, (c) => c.toUpperCase());
+    })
+    .join(" ");
+}
+
+/** «CHAPTER ONE - THE NATURE OF BHAKTI» → «Chapter One - The Nature of Bhakti»: all in capitals (or all small) reads badly */
 export function tidyTitle(s: string): string {
   // (in a PDF's list the lines of a title come with a sign of their own between them)
   let x = s.replace(/\p{Cc}+/gu, " ").replace(/\u00ad/g, "").replace(/(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}])/gu, ": ").replace(/[*_#`]+/g, "").replace(/(?:[.…·‧][ \t]?){4,}.*$/s, "").replace(/\s+/g, " ").replace(/^[\s.,:;–—-]+|[\s.,:;–—-]+$/g, "");
   const letters = x.replace(/[^\p{L}]/gu, "");
-  if (letters.length > 3 && letters === letters.toUpperCase()) x = x.toLowerCase();
+  if (letters.length > 3 && letters === letters.toUpperCase()) x = calm(x);
   x = x.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
   return x.length > 110 ? x.slice(0, 107).replace(/\s+\S*$/, "") + "…" : x;
 }
@@ -108,7 +125,7 @@ export function fromOutline(outline: [string, number, number][], parts: Part[]):
 
 /** Lets the window breathe if it has been working for a while (in the worst book this takes more than a second). */
 let since = 0;
-async function breathe() {
+export async function breathe() {
   if (performance.now() - since < 12) return;
   await new Promise((r) => setTimeout(r, 0));
   since = performance.now();
@@ -331,8 +348,28 @@ export function chapterAt(list: Chapter[], ord: number, at: number): number {
   return k;
 }
 
+/** the text without the marks of the markdown, as long as it is on the page, more or less */
+const drawn = (s: string) => s.replace(/^:::.*\n?/gm, "").replace(/^\s*(?:#{1,6}|>)\s+/gm, "").replace(/<[^>\n]*>|\*+/g, "").replace(/\n{2,}/g, "\n");
+/** Chapters found in the text as it is written → where they are in the text as it is drawn, with their first words. */
+export function settle(list: Chapter[], parts: Part[]): Chapter[] {
+  const by = new Map(parts.map((p) => [p.ordinal, p.text]));
+  return list.map((c) => {
+    const text = by.get(c.ord) ?? "";
+    // (half a letter more: the division and the multiplication may leave it one short)
+    const i = Math.floor(c.at * text.length + 0.5);
+    const said = drawn(text.slice(i, i + 160)).trim().split("\n")[0].slice(0, 48).trim();
+    return { ...c, at: drawn(text.slice(0, i)).length / Math.max(1, drawn(text).length), ...(said.length > 3 ? { said } : {}) };
+  });
+}
+/** Where those first words are in the text of a part, the nearest to where they should be; -1 if they are not near. */
+export function saidNear(text: string, said: string, about: number): number {
+  let best = -1;
+  for (let i = text.indexOf(said); i >= 0; i = text.indexOf(said, i + 1)) if (best < 0 || Math.abs(i - about) < Math.abs(best - about)) best = i;
+  return best >= 0 && Math.abs(best - about) <= Math.max(400, text.length * 0.08) ? best : -1;
+}
+
 /** Goes up when they are looked for in a better way: what was kept before is looked for again. */
-const FINDER = 2;
+const FINDER = 3;
 export const keepChapters = (list: Chapter[]) => JSON.stringify({ v: FINDER, list });
 /** What is kept in the database, read back (null: there is none, or it was found in an older way). */
 export function readChapters(json: string | null): Chapter[] | null {

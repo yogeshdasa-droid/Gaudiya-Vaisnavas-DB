@@ -372,6 +372,63 @@ fn epub_in(folder: &Path, line: &serde_json::Value) -> Option<Epub> {
     path.is_file().then(|| Epub { path: path.to_string_lossy().into_owned(), same: line["app"] == true })
 }
 
+/// A chapter of an EPUB: its title in the contents, and what is read where it begins.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct EpubChapter {
+    pub title: String,
+    pub text: String,
+}
+
+/// The contents of one of our EPUBs (scripts/datos/taller/epub.mjs), for the books that the app keeps by pages. None if
+/// it cannot be read. Its chapters are looked for in the text of the app by their first words (chapters.ts).
+pub fn epub_chapters(path: &Path) -> Vec<EpubChapter> {
+    use std::io::Read;
+    const TEXT: usize = 420;
+    let mut out = Vec::new();
+    let Some(mut zip) = std::fs::File::open(path).ok().and_then(|f| zip::ZipArchive::new(std::io::BufReader::new(f)).ok()) else {
+        return out;
+    };
+    let mut read = |name: &str| {
+        let mut s = String::new();
+        zip.by_name(name).ok()?.read_to_string(&mut s).ok()?;
+        Some(s)
+    };
+    let Some(nav) = read("b/nav.xhtml") else { return out };
+    let mut page = (String::new(), String::new());
+    for item in nav.split("<li><a href=\"").skip(1) {
+        let Some((href, title)) = item.split_once("\">").and_then(|(h, r)| Some((h, r.split_once("</a>")?.0))) else { continue };
+        let (file, id) = href.split_once('#').unwrap_or((href, ""));
+        if page.0 != file {
+            page = (file.to_string(), read(&format!("b/{file}")).unwrap_or_default());
+        }
+        let from = if id.is_empty() { page.1.find("<body") } else { page.1.find(&format!("id=\"{id}\"")) }.unwrap_or(page.1.len());
+        let rest = page.1[from..].split_once('>').map_or("", |x| x.1);
+        out.push(EpubChapter { title: words_of(title, 300), text: words_of(rest, TEXT) });
+    }
+    out
+}
+
+/// The text of a piece of XHTML, without its marks: about so many letters of it.
+fn words_of(html: &str, most: usize) -> String {
+    let (mut out, mut n) = (String::new(), 0);
+    for (i, piece) in html.split('<').enumerate() {
+        // («b>text» after a mark; the first one has none before it)
+        let text = if i == 0 { piece } else { piece.split_once('>').map_or("", |x| x.1) };
+        let text = text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&");
+        for w in text.split_whitespace() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(w);
+            n += w.chars().count() + 1;
+        }
+        if n >= most {
+            break;
+        }
+    }
+    out
+}
+
 /// The books that Calibre can read, and Windows usually cannot.
 const EBOOKS: [&str; 5] = ["epub", "mobi", "azw3", "azw", "fb2"];
 
@@ -975,6 +1032,27 @@ mod tests {
         std::fs::write(dir.join("indice.jsonl"), list + "\n" + r#"{"source":"calibre:2309","file":"Bhānu Svāmī/Ujjvala-nīlamaṇi.epub","app":true}"#).unwrap();
         assert!(epub_of(&dir, "calibre:2309").unwrap().same);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_chapters_of_an_epub() {
+        use std::io::Write;
+        let file = std::env::temp_dir().join(format!("chapters-{}.epub", std::process::id()));
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&file).unwrap());
+        for (name, text) in [
+            ("b/nav.xhtml", r#"<nav><ol><li><a href="c001.xhtml#s0">Rādhā &amp; Kṛṣṇa</a></li><li><a href="c001.xhtml#s2">Song 1</a></li><li><a href="no.xhtml">Lost</a></li></ol></nav>"#),
+            ("b/c001.xhtml", r#"<html><head><title>no</title></head><body><div id="s0"></div><h2>Rādhā</h2><p>One<br/>two <em>three</em></p><div id="s2"></div><p class="v">bhuliyā &lt;tomāre&gt;</p></body></html>"#),
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        let got = epub_chapters(&file);
+        std::fs::remove_file(&file).unwrap();
+        let ch = |title: &str, text: &str| EpubChapter { title: title.into(), text: text.into() };
+        assert_eq!(got, [ch("Rādhā & Kṛṣṇa", "Rādhā One two three bhuliyā <tomāre>"), ch("Song 1", "bhuliyā <tomāre>"), ch("Lost", "")]);
+        // one that is not there, or that is not an EPUB: none
+        assert!(epub_chapters(&file).is_empty());
     }
 
     #[test]
