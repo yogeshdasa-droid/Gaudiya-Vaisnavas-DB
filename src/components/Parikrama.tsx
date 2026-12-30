@@ -7,7 +7,7 @@ import { AUDIOS_LIB, DocListItem, fileUrl, libUrl, PersonListItem, Place } from 
 import { audioKey, useAudioData } from "../audioData";
 import { player } from "../audioPlayer";
 import { inOrder, Match, matching } from "../catalog";
-import { isAbout, kmOf, marksIt, PARIKRAMAS, ParikramaKey, ParikramaRule, pathsOf, Stop, stopsOf } from "../parikramas";
+import { DayRule, isAbout, kmOf, marksIt, PARIKRAMAS, ParikramaKey, ParikramaRule, pathsOf, Stop, stopsOf } from "../parikramas";
 import { FOUND } from "../themes";
 import { ROOM, useBeside } from "./Beside";
 import { Openers, useFoundRow } from "./FoundRow";
@@ -165,11 +165,11 @@ function Round({ p, rule }: { p: Props; rule: ParikramaRule }) {
       </div>
       {at.tab === "route" ? (
         <div className="route-body">
-          <StopList t={t} lang={lang} rule={rule} kms={kms} stops={stops} on={at.stop} onPick={(stop) => go({ stop })} onDay={(day, stop) => (go({ stop }), setFit({ day }))}>
+          <StopList t={t} lang={lang} rule={rule} kms={kms} stops={stops} on={at.stop} onPick={(stop) => go({ stop })} onDay={(day, stop) => (go({ stop }), setFit({ day }))} onRound={p.onAt}>
             {rule.source}. {rule.days ? P.sumDays(lengthOf(long, lang)) : P.sum(rule.miles, lengthOf(long, lang))}
           </StopList>
           <RouteMap t={t} paths={paths} stops={stops} on={at.stop} fit={fit} onPick={(stop) => go({ stop })} credit={rule.credit} />
-          <StopPage key={at.stop} p={p} catalog={catalog} long={long} days={!!rule.days} stops={stops} stop={stops[at.stop]} onStop={(stop) => go({ stop })} />
+          <StopPage key={at.stop} p={p} catalog={catalog} long={long} rule={rule} stops={stops} stop={stops[at.stop]} onStop={(stop) => go({ stop })} />
         </div>
       ) : (
         <div className={`find-body ${beside ? "with-pane" : ""}`}>
@@ -201,9 +201,13 @@ const photoOf = (place: Place) => `${fileUrl("placephoto", place.id)}?v=${encode
 /** how far a stop is along a path that is so long */
 const farOf = (P: Props["t"]["parikrama"], lang: string, km: number, long: number) => (long < 2 ? P.metres(Math.round(km * 100) * 10) : P.km(km.toLocaleString(lang, { maximumFractionDigits: 1, minimumFractionDigits: 1 })));
 
-/** what is said of a stop beside its name: how far it is, and what is not sure of it (`days`: it is of several) */
-const saysOf = (P: Props["t"]["parikrama"], lang: string, s: Stop, long: number, days: boolean) =>
-  [s.n === 0 ? (days ? P.startDays : P.start) : s.off ? P.off : s.km !== undefined ? farOf(P, lang, s.km, long) : "", s.at && !s.point ? P.noPoint : s.about ? P.about : ""].filter(Boolean).join(" · ");
+/** what is said of a stop beside its name: how far it is, and what is not sure of it */
+const saysOf = (P: Props["t"]["parikrama"], lang: string, s: Stop, long: number, rule: ParikramaRule) =>
+  [s.n === 0 ? (rule.moves ? P.startMoves : rule.days ? P.startDays : P.start) : s.off ? P.off : s.km !== undefined ? farOf(P, lang, s.km, long) : "", s.at && !s.point ? P.noPoint : s.about ? P.about : ""].filter(Boolean).join(" · ");
+
+/** what is said of a day under its name: how long it is, its date and how one went */
+const daySays = (P: Props["t"]["parikrama"], lang: string, d: DayRule, km: number) =>
+  [lengthOf(km, lang), d.date && new Date(`${d.date}T12:00`).toLocaleDateString(lang, { day: "numeric", month: "long" }), d.bus && P.bus, d.says].filter(Boolean).join(" · ");
 
 interface ListProps {
   t: Props["t"];
@@ -216,12 +220,16 @@ interface ListProps {
   onPick: (n: number) => void;
   /** a day chosen by its name, and its first stop */
   onDay: (day: number, n: number) => void;
+  /** the short round that is done one day */
+  onRound: (key: ParikramaKey) => void;
   children: ReactNode;
 }
 
-function StopList({ t, lang, rule, kms, stops, on, onPick, onDay, children }: ListProps) {
+function StopList({ t, lang, rule, kms, stops, on, onPick, onDay, onRound, children }: ListProps) {
   const P = t.parikrama;
   const long = sum(kms);
+  /** the short round of a day, before its first stop */
+  const round = (s: Stop) => (s.day && s.day !== stops[s.n - 1].day ? rule.days?.[s.day - 1].round : undefined);
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     box.current?.querySelector(".on")?.scrollIntoView({ block: "nearest" });
@@ -251,16 +259,19 @@ function StopList({ t, lang, rule, kms, stops, on, onPick, onDay, children }: Li
               }}
             >
               <strong>{P.day(s.day)}</strong> {rule.days[s.day - 1].name}
-              <small>
-                {lengthOf(kms[s.day - 1], lang)} · {rule.days[s.day - 1].says}
-              </small>
+              <small>{daySays(P, lang, rule.days[s.day - 1], kms[s.day - 1])}</small>
+            </button>
+          )}
+          {round(s) && (
+            <button className="route-round" onClick={() => onRound(round(s)!)}>
+              <Footprints size={14} /> {P.seeRound(P.list[round(s)!][0])}
             </button>
           )}
           <button data-n={s.n} className={s.n === on ? "on" : ""} aria-current={s.n === on} onClick={() => onPick(s.n)}>
             <b className={s.off ? "off" : ""}>{s.n || "★"}</b>
             <span>
               {s.name}
-              <small>{saysOf(P, lang, s, long, !!rule.days)}</small>
+              <small>{saysOf(P, lang, s, long, rule)}</small>
             </span>
             {s.at?.hasPhoto && <img src={photoOf(s.at)} alt="" loading="lazy" />}
           </button>
@@ -270,10 +281,10 @@ function StopList({ t, lang, rule, kms, stops, on, onPick, onDay, children }: Li
   );
 }
 
-function StopPage({ p, catalog, long, days, stops, stop, onStop }: { p: Props; catalog: Catalog; long: number; days: boolean; stops: Stop[]; stop: Stop; onStop: (n: number) => void }) {
+function StopPage({ p, catalog, long, rule, stops, stop, onStop }: { p: Props; catalog: Catalog; long: number; rule: ParikramaRule; stops: Stop[]; stop: Stop; onStop: (n: number) => void }) {
   const P = p.t.parikrama;
   const [before, after] = [stops[stop.n - 1], stops[stop.n + 1] ?? stops[0]];
-  const says = [stop.day && P.day(stop.day), saysOf(P, p.lang, stop, long, days)].filter(Boolean).join(" · ");
+  const says = [stop.day && P.day(stop.day), saysOf(P, p.lang, stop, long, rule)].filter(Boolean).join(" · ");
   const finds = <StopFinds p={p} catalog={catalog} stop={stop} />;
   return (
     <div className="stop-page">

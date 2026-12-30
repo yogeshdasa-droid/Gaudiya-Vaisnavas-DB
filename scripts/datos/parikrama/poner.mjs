@@ -1,6 +1,7 @@
 // node poner.mjs <plan.mjs> <folder of fotos.mjs> [port]   (29-12-2026)
 // Makes the tīrthas of a plan that are not there yet (found by their exact name: twice = nothing), each with its photographs: the first
-// one is its picture, all of them go in its gallery with their caption; and with the records of its people (`people`). Of a tīrtha that
+// one is its picture, all of them go in its gallery with their caption; and with the records of its people (`people`: by their name, or
+// «#989» when two have the same one). Of a tīrtha that
 // exists it only adds to its gallery the maps of the plan (`MAPS`; one with the same caption is there already: nothing), and puts a better
 // point (`POINTS`) in place of the one the plan says it had; if it has another one now, it is left alone.
 import fs from "node:fs";
@@ -14,7 +15,7 @@ const {
   CREDIT = " Photos: Śrī Vraja-maṇḍala Parikramā (Gaudiya Vedanta Publications, 2007; photographs courtesy of Hemant Kumar, Kāliya-damana dāsa, Śāradā dāsī, Rūpa-Raghunātha dāsa Brahmacārī, Bhakta Charles and others), for private use.",
 } = await import(pathToFileURL(path.resolve(plan)).href);
 const all = PLACES.map((p) => ({
-  fields: { name: p.name, aka: p.aka, region: REGION, location: p.location, about: p.about, source: p.source ?? `${BOOK}, p. ${p.p}.${p.lat ? MAPPED : ""}${p.photo.length ? CREDIT : ""}`, lat: p.lat, lon: p.lon, people: [] },
+  fields: { name: p.name, aka: p.aka, region: p.region ?? REGION, location: p.location, about: p.about, source: p.source ?? `${BOOK}, p. ${p.p}.${p.lat ? MAPPED : ""}${p.photo.length ? CREDIT : ""}`, lat: p.lat, lon: p.lon, people: [] },
   people: p.people ?? [],
   photos: p.photo.map((x) => ({ path: path.resolve(photos, x.file ?? `${x.page}-${x.n}.jpg`).replaceAll("\\", "/"), cap: x.cap })),
 }));
@@ -27,7 +28,7 @@ await new Promise((r) => (ws.onopen = r));
 const expression = `(async () => { try {
   const inv = window.__TAURI_INTERNALS__.invoke, plan = ${JSON.stringify(all)}, maps = ${JSON.stringify(maps)}, points = ${JSON.stringify(POINTS)}, made = [], there = [], added = [], moved = [], left = [];
   const names = new Map((await inv("list_places")).map((p) => [p.name, p.id]));
-  const persons = new Map((await inv("list_persons")).map((p) => [p.name, p.id]));
+  const persons = new Map((await inv("list_persons")).flatMap((p) => [[p.name, p.id], ["#" + p.id, p.id]]));
   const lost = plan.flatMap((g) => g.people.map((x) => x[0])).filter((n) => !persons.has(n)).concat([...maps.map((m) => m.name), ...points.map((x) => x[0])].filter((n) => !names.has(n)));
   if (lost.length) throw new Error("not in the library: " + lost.join(", "));
   for (const g of plan) {

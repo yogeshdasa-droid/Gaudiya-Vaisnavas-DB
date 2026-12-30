@@ -4,6 +4,7 @@
 // known has no point.
 import type { Place } from "./api";
 import { bare, type Item } from "./catalog";
+import { VRAJA_PATHS } from "./parikramaPaths";
 import { placeCalled, placeKeys, textKeys } from "./places";
 
 export type Point = [lat: number, lon: number];
@@ -20,10 +21,16 @@ export interface StopRule {
 }
 export interface DayRule {
   name: string;
-  says: string;
+  says?: string;
+  /** of a programme with its dates: that day, and if one went by bus */
+  date?: string;
+  bus?: true;
+  /** a short round that is done that day: its stops are there */
+  round?: ParikramaKey;
 }
+export type ParikramaKey = "vrndavana" | "govardhana" | "radha-kunda" | "mathura" | "nandagrama" | "bhandiravana" | "vraja" | "navadvipa";
 export interface ParikramaRule {
-  key: "vrndavana" | "govardhana" | "radha-kunda" | "mathura" | "nandagrama" | "bhandiravana" | "navadvipa";
+  key: ParikramaKey;
   /** walked in a day, or in several */
   group: "short" | "long";
   /** the tīrtha whose picture is on its card */
@@ -38,6 +45,8 @@ export interface ParikramaRule {
   words: string;
   /** what each day is about, if it is of several */
   days?: DayRule[];
+  /** the days set out from somewhere else later on */
+  moves?: true;
   /** the first one is where it begins and ends: it has no number */
   stops: StopRule[];
   /** (of several days: that of each) */
@@ -609,8 +618,141 @@ export const BHANDIRAVANA: ParikramaRule = {
     "27.65589,77.70690",
 };
 
-export const PARIKRAMAS = [VRNDAVANA, RADHA_KUNDA, GOVARDHANA, MATHURA, NANDAGRAMA, BHANDIRAVANA, NAVADVIPA];
-export type ParikramaKey = ParikramaRule["key"];
+const KAMYAVANA = "kamyavana OR kamyavan OR kaman";
+const LUTA = '"carana pahadi" OR "carana pahari" OR "charan pahari" OR "charan pahadi"';
+const VRAJA_ROUNDS = [VRNDAVANA, GOVARDHANA, NANDAGRAMA, BHANDIRAVANA];
+/** (a stop of one of the short rounds, looked for as there) */
+const same = (...places: string[]) => places.map((place) => at(place, VRAJA_ROUNDS.flatMap((r) => r.stops).find((s) => s.place === place)!.find));
+
+/** The great round of Vraja (30-12-2026), by days: those of the programme of Kārtika 2009 that Whisper keeps, with its order. The days of
+ *  rest, of festival or of hari-kathā only are not here. Until the 16th of October the party set out from Vṛndāvana, and from then on from
+ *  the Giridhārī Gauḍīya Maṭha of Govardhana. Of a day that is a short round, its stops are in that round. (Two names of the programme are
+ *  not in the book: «Nandakhirak» and «Dohni kunda» by Śyāma-ḍhāka.) */
+export const VRAJA: ParikramaRule = {
+  key: "vraja",
+  group: "long",
+  cover: "Mānasī-gaṅgā",
+  source: "Śrī Vraja-maṇḍala Parikramā, 2009 (Kārtika)",
+  credit: "© OpenStreetMap contributors",
+  says: /(?:vraja?|braja?) ?(?:mandal|pari[kl]r)|kartik[^/]*parik|bah[ua]l[ua]?van|madhu ?van|tala? ?van|kumud|bh?adra ?van|loh[ae]?van|raval|brahman?da ?gh|b[ea]l[ae]?van|bilva ?van|mana? ?sarov|khadir|kokil|[jy]avat|khelan|kam[iy]+a? ?van|[vb]ar[sh]+ana|u[nc]+ha?ga|surya ?kun|candra ?sarov/,
+  words: '"vraja mandala" OR "braja mandala" OR "vraja parikrama" OR "vraj mandal"',
+  moves: true,
+  days: [
+    { name: "Durvāsā’s āśrama", date: "2009-10-02" },
+    { name: "Keśī-ghāṭa", date: "2009-10-04", says: "saṅkalpa · Śarat-pūrṇimā" },
+    { name: "Kāliya-daha · Madana-mohana", date: "2009-10-05" },
+    { name: "Seva-kuñja · Śṛṅgāravaṭa", date: "2009-10-06" },
+    { name: "Bilvavana", date: "2009-10-07" },
+    { name: "Nidhuvana · Rādhā-ramaṇa", date: "2009-10-08" },
+    { name: "Madhuvana · Bhāṇḍīravana", date: "2009-10-09", bus: true, round: "bhandiravana" },
+    { name: "Vaṁśīvaṭa · Govindajī", date: "2009-10-10" },
+    { name: "Gokula-Mahāvana · Dāūjī", date: "2009-10-11", bus: true },
+    { name: "Khelanvana · Vatsavana", date: "2009-10-13", bus: true },
+    { name: "Vṛndāvana", date: "2009-10-14", says: "parikramā · Ekādaśī", round: "vrndavana" },
+    { name: "Bhātarola · Akrūra-ghāṭa", date: "2009-10-15" },
+    { name: "Vṛndāvana → Govardhana", date: "2009-10-16", bus: true },
+    { name: "Govardhana", date: "2009-10-17", says: "parikramā", round: "govardhana" },
+    { name: "Rādhā-kuṇḍa", date: "2009-10-19", says: "parikramā · Govardhana-pūjā", round: "radha-kunda" },
+    { name: "Mānasī-gaṅgā", date: "2009-10-20" },
+    { name: "Gvāla-pokharā · Nārada-kuṇḍa", date: "2009-10-23" },
+    { name: "Kāmyavana", date: "2009-10-24", bus: true },
+    { name: "Śyāma-ḍhāka", date: "2009-10-25" },
+    { name: "Nandagrāma", date: "2009-10-26", bus: true, says: "Gopāṣṭamī", round: "nandagrama" },
+    { name: "Khadiravana · Jāvaṭa", date: "2009-10-28", bus: true },
+    { name: "Varṣāṇā", date: "2009-10-31", bus: true },
+  ],
+  stops: [
+    ...same("Gopīnātha Bhavana (Vṛndāvana)"),
+    ...onDay(1, [at("Durvāsā’s āśrama (Mathurā)", 'durvasa asrama OR ashram OR asram OR tila OR "durvasa rsi" OR "durvasa muni"')]),
+    ...onDay(2, same("Keśī-ghāṭa")),
+    ...onDay(3, same("Kāliya-daha", "Prabodhānanda Sarasvatī’s bhajana-kuṭī and samādhi", "Sanātana Gosvāmī’s bhajana-kuṭī and samādhi (Vṛndāvana)", "Madana-mohana temple", "The four galīs: Dāna, Māna, Gumāna and Kuñja")),
+    ...onDay(4, same("Seva-kuñja", "Rādhā-Dāmodara temple", "Imlītalā", "Śṛṅgāravaṭa")),
+    ...onDay(5, [at("Bilvavana (Bel-vana)", 'bilvavana OR baelvana OR belvana OR belavana OR belvan OR "bel van"')]),
+    ...onDay(6, same("Nidhuvana", "Rādhā-ramaṇa temple", "Gokulānanda temple", "Gopīnātha temple", "Śyāmasundara temple")),
+    ...onDay(7, [
+      at("Madhuvana", "madhuvana OR madhuvan OR madhuban"),
+      at("Tālavana", "talavana OR talavan"),
+      at("Kumudavana", "kumudavana OR kumudvana OR kumudavan OR kumudvan"),
+      at("Māna-sarovara (Vraja)", '"mana sarovara" OR "mana sarovar" OR "man sarovar" OR mansarovar'),
+      at("Māṭavana (Māṭa)", 'matavana OR mathavana OR "mata gaon" OR "matha grama"'),
+      at("Bhadravana", 'bhadravana OR bhadravan OR "bhadra vana"'),
+      ...same("Bhāṇḍīravana"),
+    ]),
+    ...onDay(8, same("Dhīra-samīra", "Vaṁśīvaṭa", "Gopīśvara Mahādeva", "Govindajī temple")),
+    ...onDay(9, [
+      at("Lohavana", 'lohavana OR lauhavana OR lohavan OR lauhavan OR "loha vana"'),
+      at("Rāval", "raval OR rawal OR ravel"),
+      at("Brahmāṇḍa-ghāṭa", '"brahmanda ghata" OR "brahmanda ghat"'),
+      at("Mahāvana", "mahavana OR mahavan"),
+      at("Gokula (Nanda-bhavana)", '"nanda bhavana" OR "nanda bhavan" gokula OR mahavana'),
+      at("Dāūjī (Baladeva)", 'dauji OR "dau ji" OR daoji'),
+    ]),
+    ...onDay(10, [
+      at("Khelanvana (Śergaḍh)", "khelanvana OR khelanavana OR khelanvan OR sergadh OR sergarh OR shergarh"),
+      at("Rāma-ghāṭa", '"rama ghata" OR "rama ghat" OR "ram ghat"'),
+      at("Vihāravana", 'viharavana OR viharvana OR viharvan OR biharavana OR "vihara vana"'),
+      at("Cīra-ghāṭa (Siyāro)", '"cira ghata" OR "cira ghat" OR "chira ghata" OR "chir ghat" katyayani OR siyaro OR gopis'),
+      at("Vatsavana (Basaī)", 'vatsavana OR bacchavana OR "vatsa vana" OR "brahma vimohana"'),
+      at("Garuḍa-Govinda", '"garuda govinda" OR "garud govind" OR "garuda govind"'),
+    ]),
+    ...onDay(11, [at("Vṛndāvana", VRNDAVANA.words)]),
+    ...onDay(12, [
+      at("Bhātarola: Bhojana-sthala and Yajña-sthala", 'bhatrola OR bhatarola OR bhatrol OR bhatarol OR "yajna patnis" OR "yajna patni"'),
+      at("Akrūra-ghāṭa", '"akrura ghata" OR "akrura ghat" OR "akrur ghat"'),
+    ]),
+    ...onDay(13, [
+      at("Bahulāvana", 'bahulavana OR bahulavan OR "bahula vana"'),
+      ...same("Paiṭhā-grāma", "Candra-sarovara (Paraśaulī)"),
+      at("Giridhārī Gauḍīya Maṭha (Govardhana)", '"giridhari gaudiya matha" OR "giridhari gaudiya math" OR "giridhari matha" OR "giridhari math"'),
+    ]),
+    ...onDay(14, [at("Govardhana", GOVARDHANA.words)]),
+    ...onDay(15, same("Rādhā-kuṇḍa", "Uddhava-kuṇḍa", "Kusuma-sarovara")),
+    ...onDay(16, same("Harideva", "Brahma-kuṇḍa (Govardhana)", "Cakleśvara", "Mukhāravinda (Mānasī-gaṅgā)", "Sanātana Gosvāmī’s bhajana-kuṭī (Govardhana)")),
+    ...onDay(17, same("Killola-kuṇḍa", "Gvāla-pokharā", "Śyāma-kuṭī", "Ratna-siṁhāsana", "Nārada-kuṇḍa")),
+    ...onDay(18, [
+      at("Gāṅṭholī and Gulāla-kuṇḍa", 'gantholi OR ganthuli OR gathuli OR "gulala kunda" OR "gulal kunda" OR "gulal kund"'),
+      at("Ḍīg (Dīrghapura)", "dirghapura OR deeg"),
+      at("Bhojana-thālī", '"bhojana thali" OR "bhojan thali" OR "bhojana sthali"'),
+      at("Phisalanī-śilā and Vyomāsura’s cave (Kāmyavana)", 'vyomasura OR "phisalani sila" OR "pichala pahadi" OR "medhavi muni"'),
+      at("Vṛndā-devī and Govindadeva Temple (Kāmyavana)", `"vrnda devi" OR "vrinda devi" OR govindadeva ${KAMYAVANA}`),
+      at("Kāmeśvara Mahādeva", "kamesvara OR kameshvara OR kameshwar"),
+      at("Vimala-kuṇḍa", '"vimala kunda" OR "vimala kund" OR "vimal kund"'),
+      at("Caraṇa-pahāḍī (Kāmyavana)", `${LUTA} ${KAMYAVANA}`),
+    ]),
+    ...onDay(19, same("Śyāma-ḍhāka")),
+    ...onDay(20, [
+      at("Prema-sarovara", '"prema sarovara" OR "prema sarovar" OR "prem sarovar"'),
+      at("Saṅket", 'sanket OR "sanketa kunja" OR "sanketa vihari"'),
+      ...same("Uddhava-kyārī", "Lalitā-kuṇḍa (Nandagrāma)", "Nandagrāma", "Ṭer-kadamba", "Āśeśvara Mahādeva", "Pāvana-sarovara", "Caraṇa-pahāḍī (Nandagrāma)"),
+    ]),
+    ...onDay(21, [
+      at("Khadiravana (Khāyaro)", 'khadiravana OR khadiravan OR "khadira vana" OR khayaro'),
+      at("Kokilāvana", 'kokilavana OR kokilavan OR "kokila vana"'),
+      at("Jāvaṭa", "javata OR yavata OR javat"),
+      at("Baiṭhana (Baḍī and Choṭī)", "baithana OR baithan"),
+      at("Caraṇa-pahāḍī (Choṭī-baiṭhana)", `${LUTA} baithana OR baithan OR kokilavana OR javata OR "carana ganga"`),
+    ]),
+    ...onDay(22, [
+      at("Sāṅkarī-khor", '"sankari khor" OR "sankari khora" OR "sankari khol" OR "sakari khor" OR "sankiri khora"'),
+      at("Cikasaulī (Varṣāṇā)", "cikasauli OR ciksauli OR chiksauli"),
+      at("Gahvaravana (Varṣāṇā)", 'gahvaravana OR gahvarvana OR gahvaravan OR gahavaravana OR gahvarvan OR "gahvara vana"'),
+      at("Vilāsa-garh (Varṣāṇā)", '"vilasa garh" OR "vilasa gadh" OR "vilas garh" OR "vilasa mandira"'),
+      at("Māna-garh", '"mana garh" OR "mana gadh" OR "man garh" OR "mana mandira" OR "man mandir"'),
+      at("Dāna-garh", '"dana garh" OR "dana gadh" OR "dan garh" OR "dana mandira"'),
+      at("Mayūra-kuṭī", '"mayura kuti" OR "mayura kutir" OR "mor kuti" OR "mor kutir" OR "mora kuti"'),
+      at("Śrījī Temple (Varṣāṇā)", '"sriji temple" OR "sriji mandira" OR "sriji mandir" OR ladliji OR ladiliji OR "narayana bhatta" varsana OR barsana OR varshana'),
+      at("Varṣāṇā", "varsana OR barsana OR varshana OR vrsabhanupura"),
+      at("Pīlī-pokharā", '"pili pokhara" OR "pila pokhara" OR "piri pokhara" OR "priya kunda"'),
+      at("Ūñcagāṁv", 'uncagaon OR "unca gaon" OR unchagaon OR uncagrama OR uncagava OR uchagaon'),
+      at("Sakhīgiri-parvata (Ūñcagāṁv)", 'sakhigiri OR "sakhi giri" OR "lalita vivaha"'),
+      at("Sūrya-kuṇḍa (Choṭā Bharanā)", '"surya kunda" OR "surya kund" OR "suraj kund"'),
+    ]),
+  ],
+  // (by the route service of OpenStreetMap; that of the days that are a short round is its own)
+  path: Object.values({ ...VRAJA_PATHS, 11: VRNDAVANA.path as string, 14: GOVARDHANA.path as string }),
+};
+
+export const PARIKRAMAS = [VRNDAVANA, RADHA_KUNDA, GOVARDHANA, MATHURA, NANDAGRAMA, BHANDIRAVANA, VRAJA, NAVADVIPA];
 
 // ------------------------------------------------------------------ the path
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Place } from "./api";
 import { nameMatcher, type Item } from "./catalog";
-import { BHANDIRAVANA, GOVARDHANA, isAbout, kmAlong, kmBetween, kmOf, marksIt, MATHURA, NANDAGRAMA, NAVADVIPA, PARIKRAMAS, pathsOf, Point, RADHA_KUNDA, stopsOf, VRNDAVANA } from "./parikramas";
+import { BHANDIRAVANA, GOVARDHANA, isAbout, kmAlong, kmBetween, kmOf, marksIt, MATHURA, NANDAGRAMA, NAVADVIPA, PARIKRAMAS, pathsOf, Point, RADHA_KUNDA, stopsOf, VRAJA, VRNDAVANA } from "./parikramas";
 
 const place = (name: string, more: Partial<Place> = {}): Place => ({ id: 1, name, aka: "", region: "Govardhana, Vraja", location: "", about: "", source: "", lat: null, lon: null, people: [], texts: [], modified: "", hasPhoto: false, images: [], ...more });
 
@@ -72,6 +72,26 @@ describe("the path of a parikramā", () => {
     // (each of the four that begin on this side of the river sets out from the maṭha)
     for (const d of days.slice(1)) expect(kmBetween(d[0], [23.39065, 88.36012])).toBeLessThan(0.15);
   });
+  it("those of the twenty-two days of Vraja: each comes back to where it set out, but for the one that moves to Govardhana", () => {
+    const days = pathsOf(VRAJA);
+    expect(days.length).toBe(22);
+    expect(VRAJA.days!.length).toBe(22);
+    expect(days.flat().every((p) => p[0] > 27.38 && p[0] < 27.82 && p[1] > 77.22 && p[1] < 77.84)).toBe(true);
+    // (those of the short rounds are their own)
+    expect(days[10]).toEqual(pathsOf(VRNDAVANA)[0]);
+    expect(days[13]).toEqual(pathsOf(GOVARDHANA)[0]);
+    days.forEach((d, i) => {
+      const day = VRAJA.days![i];
+      // (the longest piece is the road to Śergaḍh, all but straight for six kilometres)
+      expect(Math.max(...d.slice(1).map((p, k) => kmBetween(d[k], p))), day.name).toBeLessThan(6.5);
+      if (i !== 12) expect(kmBetween(d[0], d[d.length - 1]), day.name).toBeLessThan(0.1);
+      // (what is far is by bus; the first day the programme does not say how)
+      if (i) expect(kmOf(d) > 25, day.name).toBe(!!day.bus);
+    });
+    // from Vṛndāvana to Govardhana
+    expect(kmBetween(days[12][0], [27.5841, 77.695])).toBeLessThan(0.1);
+    expect(kmBetween(days[12][days[12].length - 1], [27.497, 77.463])).toBeLessThan(0.1);
+  });
   it("measures how far along it each place is, one after another", () => {
     // a square of about 11 km each side, walked to the east first
     const square: Point[] = [[0, 0], [0, 0.1], [0.1, 0.1], [0.1, 0], [0, 0]];
@@ -126,6 +146,16 @@ describe("the stops", () => {
     expect(km[3]).toBeLessThan(9);
     expect(km[4]).toBeCloseTo(0.9, 0);
     expect(km[5]).toBeCloseTo(4.5, 0);
+  });
+  it("of Vraja: the days of the programme, in order; a day that is a short round opens it, and the stops of the others are looked for in the same way", () => {
+    const dates = VRAJA.days!.map((d) => d.date!);
+    expect(dates).toEqual([...dates].sort());
+    expect(dates.every((d) => /^2009-10-\d\d$/.test(d))).toBe(true);
+    expect([...new Set(VRAJA.stops.slice(1).map((s) => s.day))]).toEqual(VRAJA.days!.map((_, i) => i + 1));
+    expect(VRAJA.days!.flatMap((d) => d.round ?? [])).toEqual(["bhandiravana", "vrndavana", "govardhana", "radha-kunda", "nandagrama"]);
+    const find = (r: { stops: { place: string; find: string }[] }, name: string) => r.stops.find((s) => s.place === name)!.find;
+    expect(find(VRAJA, "Harideva")).toBe(find(GOVARDHANA, "Harideva"));
+    expect(find(VRAJA, "Seva-kuñja")).toBe(find(VRNDAVANA, "Seva-kuñja"));
   });
   it("in a round of a kilometre they go on, and do not jump to its end", () => {
     const at = (name: string, lat: number, lon: number) => place(name, { region: "Rādhā-kuṇḍa, Vraja", lat, lon });
@@ -198,6 +228,10 @@ describe("what is about it", () => {
     for (const s of ["Nandgram Dhām — Śrīla Bhaktivinoda Ṭhākura", "Nandotsava", "Nanda Mahārāja", "Ānandavana"]) expect(isAbout(NANDAGRAMA, item(s)), s).toBe(false);
     for (const s of ["VRAJATATTVA BANDIRVAT MARRIAGE", "Bhāṇḍīravana", "20001015_Vrindavan Bhandirvan Vamsi Vat"]) expect(isAbout(BHANDIRAVANA, item(s)), s).toBe(true);
     for (const s of ["Rādhā-Govinda Mandir", "Vamsi Vat"]) expect(isAbout(BHANDIRAVANA, item(s)), s).toBe(false);
+  });
+  it("Vraja: its parikramā, and its places that have no round of their own", () => {
+    for (const s of ["1993_Braja mandal parikrama", "Vraj Parikrama tape 25", "Sri Vraja-Mandala Parikrama - 1st e", "20021111BRAJ PARIKRAMA", "1999BRAJA_MANDALA_PARILRAMA_TER_KADAMBA", "Kartik_2007 Nov 16 parikrama - Kamyavana", "19971109_BARSANA_714_715", "Khadiravana", "Bahulavan"]) expect(isAbout(VRAJA, item(s)), s).toBe(true);
+    for (const s of ["Vraja-līlā", "20070225 Sri Gaura-mandala Parikrama p1", "Vrajanātha", "Mathurā", "Kartik class"]) expect(isAbout(VRAJA, item(s)), s).toBe(false);
   });
   it("Navadvīpa: its parikramā, its glories and its islands; not every class given there", () => {
     for (const s of ["Navadvīpa-Dhāma", "Śrī Navadvīpa-dhāma-māhātmya", "Navadvip Parikrama day 2", "20040302_ANTARDVIPA", "Godrumadvīpa 1998", "Glories of Navadvip", "Mayapur 1997", "Champahati", "Rtudvipa"]) expect(isAbout(NAVADVIPA, item(s)), s).toBe(true);

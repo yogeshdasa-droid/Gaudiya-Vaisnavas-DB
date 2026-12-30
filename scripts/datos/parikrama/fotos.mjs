@@ -1,6 +1,6 @@
 // node fotos.mjs <plan.mjs> <folder>   (29-12-2026)
 // The photographs of the places of a plan, taken out of Whisper's own copy of the book (for private use: they are never put in the
-// repository) and cut without the frame that the book draws round them; and its maps (`MAPS`). The book is the Śrī Vraja-maṇḍala
+// repository) and cut without the frame that the book draws round them (and `turn`ed, one that lies on its side); and its maps (`MAPS`). The book is the Śrī Vraja-maṇḍala
 // Parikramā, or the one the plan names (`PDF`, and `GUIDE` for maps: how the folder of each begins). Needs Calibre's pdftohtml and ffmpeg.
 import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -32,7 +32,7 @@ const picture = (page, n) => {
 };
 for (const p of PLACES) for (const x of p.photo) {
   const [l, t, r, b] = x.cut;
-  execFileSync(ffmpeg, ["-v", "error", "-y", "-i", picture(x.page, x.n), "-vf", `crop=iw-${l + r}:ih-${t + b}:${l}:${t}`, "-q:v", "2", path.join(out, x.file ?? `${x.page}-${x.n}.jpg`)]);
+  execFileSync(ffmpeg, ["-v", "error", "-y", "-i", picture(x.page, x.n), "-vf", `crop=iw-${l + r}:ih-${t + b}:${l}:${t}${x.turn ? ",transpose=1" : ""}`, "-q:v", "2", path.join(out, x.file ?? `${x.page}-${x.n}.jpg`)]);
 }
 // (its maps: a page of the book or of its guide, two that are one drawing, a picture of a page, or a file that Whisper left in «read me»)
 for (const [i, [, from, , [l, t, r, b] = [0, 0, 0, 0]]] of MAPS.entries()) {
