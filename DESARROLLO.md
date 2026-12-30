@@ -623,7 +623,7 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
-### Sin publicar (para la 0.48.0)
+### 0.48.0 (30-12-2026): Parikramā, cuatro vueltas más, y los EPUB desde las listas
 - **Parikramā**: Mathurā, Nandagrāma, Bhāṇḍīravana y la grande de Vraja, por días (§5). **Los EPUB, desde las listas** (`EpubButton.tsx`).
 - El formato de los datos no cambia (12). 180 pruebas de Rust + 13 «ignored», 340 de la interfaz.
 
