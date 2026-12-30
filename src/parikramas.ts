@@ -15,20 +15,33 @@ export interface StopRule {
   find: string;
   /** it is not on the path: one goes there from it */
   off?: true;
+  /** in a round of several days, the one it is visited on (1 for the first) */
+  day?: number;
+}
+export interface DayRule {
+  name: string;
+  says: string;
 }
 export interface ParikramaRule {
-  key: string;
-  /** what the book says it measures */
-  miles: number;
+  key: "vrndavana" | "govardhana" | "radha-kunda" | "navadvipa";
+  /** walked in a day, or in several */
+  group: "short" | "long";
+  /** the tīrtha whose picture is on its card */
+  cover: string;
+  /** what the book says it measures, if it does */
+  miles?: number;
   /** where the order is told, and the path taken from */
   source: string;
   credit: string;
   /** the names of the things that are about it, and how the rest is looked for */
   says: RegExp;
   words: string;
+  /** what each day is about, if it is of several */
+  days?: DayRule[];
   /** the first one is where it begins and ends: it has no number */
   stops: StopRule[];
-  path: string;
+  /** (of several days: that of each) */
+  path: string | string[];
 }
 
 const at = (place: string, find: string, off?: true): StopRule => ({ place, find, ...(off ? { off } : {}) });
@@ -37,6 +50,8 @@ const HERE = ' govardhana OR giriraja OR "manasi ganga"';
 
 export const GOVARDHANA: ParikramaRule = {
   key: "govardhana",
+  group: "short",
+  cover: "Govardhana",
   miles: 14,
   source: "Śrī Vraja-maṇḍala Parikramā, p. 193–244",
   credit: "© OpenStreetMap contributors",
@@ -112,32 +127,352 @@ export const GOVARDHANA: ParikramaRule = {
     "27.52455,77.49202",
 };
 
+const KUNDA = '"radha kunda" OR radhakunda OR "radha kund" OR radhakund OR "syama kunda"';
+/** (a name that is also of someone or something else: only where Rādhā-kuṇḍa is said too) */
+const kunda = (place: string, find: string): StopRule => at(place, `${KUNDA} ${find}`);
+
+/** The round of the two kuṇḍas (30-12-2026: Whisper found the maps of the book). The order is that of its map; the places of the
+ *  detailed one, which are between Rādhā-kuṇḍa and Śyāma-kuṇḍa, go where the path passes by them. */
+export const RADHA_KUNDA: ParikramaRule = {
+  key: "radha-kunda",
+  group: "short",
+  cover: "Rādhā-kuṇḍa",
+  source: "Śrī Vraja-maṇḍala Parikramā, p. 147–181",
+  credit: "© OpenStreetMap contributors",
+  says: /radha ?kun?d|s(?:y|hy)ama? ?kun?d|bahulast/,
+  words: KUNDA,
+  stops: [
+    at("Rādhā-kuṇḍa", KUNDA),
+    at("Jhūlana-talā", '"jhulana tala" OR "jhulan tala" OR "jhulana ghata" OR "vyalangana"'),
+    kunda("Rādhā-Kṛṣṇa Temple (Rādhā-kuṇḍa)", '"radha krsna temple" OR "temple of radha krsna"'),
+    kunda("Śyāmasundara Temple (Rādhā-kuṇḍa)", "syamasundara syamananda"),
+    kunda("Rādhā-Dāmodara Temple (Rādhā-kuṇḍa)", '"radha damodara"'),
+    kunda("Śrīnivāsa Ācārya’s bhajana-kuṭī (Rādhā-kuṇḍa)", '"srinivasa acarya"'),
+    kunda("Jāhnavā-devī’s baiṭhaka", "jahnava"),
+    kunda("Gopīnātha Temple (Rādhā-kuṇḍa)", "gopinatha"),
+    kunda("Raghunātha dāsa Gosvāmī’s puṣpa-samādhi", '"raghunatha dasa" OR "dasa gosvami" samadhi'),
+    kunda("Govindadeva Temple (Rādhā-kuṇḍa)", '"govindadeva" OR "radha govinda" "jihva sila" OR kaviraja OR "dasa gosvami"'),
+    at("Jihvā-śilā", '"jihva sila" OR "tongue of giriraja" OR "tongue of govardhana"'),
+    kunda("Kṛṣṇadāsa Kavirāja Gosvāmī’s bhajana-kuṭī (Rādhā-kuṇḍa)", '"krsnadasa kaviraja" bhajana OR kuti'),
+    kunda("Raghunātha dāsa Gosvāmī’s bhajana-kuṭī (Rādhā-kuṇḍa)", '"raghunatha dasa" OR "dasa gosvami" bhajana'),
+    kunda("The samādhis of the three Gosvāmīs (Rādhā-kuṇḍa)", "samadhi OR samadhis kaviraja"),
+    kunda("Gopāla Bhaṭṭa Gosvāmī’s bhajana-kuṭī (Rādhā-kuṇḍa)", '"gopala bhatta"'),
+    at("Mānasa-pāvana-ghāṭa", '"manasa pavana" OR "manasa ghata" OR "manas pavan"'),
+    kunda("Pañca-Pāṇḍava-ghāṭa", "pandavas trees OR tree"),
+    kunda("Gadādhara-Caitanya Temple (Rādhā-kuṇḍa)", '"gadadhara caitanya" OR "gaura gadadhara"'),
+    kunda("Bhaktivinoda Ṭhākura’s bhajana-kuṭī (Rādhā-kuṇḍa)", '"bhaktivinoda thakura" bhajana OR kuti OR kunja'),
+    kunda("Lalitā-kuṇḍa (Rādhā-kuṇḍa)", '"lalita kunda"'),
+    kunda("Jīva Gosvāmī’s bhajana-kuṭī and ghāṭa (Rādhā-kuṇḍa)", '"jiva gosvami"'),
+    at("Gayā-ghāṭa (Rādhā-kuṇḍa)", '"gaya ghata" OR "madhava ghera"'),
+    kunda("Mādhavendra Purī’s baiṭhaka (Rādhā-kuṇḍa)", '"madhavendra puri"'),
+    at("Gopī-kūpa", '"gopi kupa" OR "gopi kuan" OR "gopi well"'),
+    at("Aṣṭa-sakhī-ghāṭa", '"asta sakhi ghata" OR "asta sakhi ka ghata"'),
+    kunda("Tamāla-talā (Rādhā-kuṇḍa)", '"tamala tala" OR "kali kheta" OR "gauri kheta" OR "kali khet" OR "gauri khet" OR "rice fields" OR "paddy fields"'),
+    kunda("Bankhaṇḍī Mahādeva (Rādhā-kuṇḍa)", "bankhandi OR vankhandi"),
+    kunda("Vallabha-ghāṭa", 'vallabhacarya OR "vallabha ghata"'),
+    kunda("Madana-mohana Temple and ghāṭa (Rādhā-kuṇḍa)", '"madana mohana"'),
+    kunda("Saṅgama-ghāṭa", '"sangama" OR yogapitha'),
+    at("Kuṇḍeśvara Mahādeva", "kundesvara OR kundeshwar"),
+    at("Śivakhora", "sivakhora OR shivokhar OR sivokhara", true),
+    at("Mālyahāriṇī-kuṇḍa", 'malyaharini OR malyahari OR malihari OR "mukta carita"', true),
+    { ...kunda("Rādhā-Kuñjabihārī Gauḍīya Maṭha", 'kunjabihari OR "kunja bihari" OR kunjavihari matha OR math'), off: true },
+  ],
+  // (the street round them in OpenStreetMap, 335534884, and its west side, 673308096, with the bends of less than a metre left out)
+  path:
+    "27.52531,77.49065 27.52539,77.49072 27.52570,77.49088 27.52575,77.49098 27.52593,77.49154 27.52599,77.49162 " +
+    "27.52623,77.49173 27.52625,77.49177 27.52625,77.49225 27.52627,77.49248 27.52627,77.49258 27.52624,77.49274 " +
+    "27.52607,77.49311 27.52596,77.49346 27.52593,77.49349 27.52582,77.49351 27.52551,77.49353 27.52533,77.49352 " +
+    "27.52522,77.49351 27.52502,77.49345 27.52484,77.49337 27.52474,77.49331 27.52472,77.49328 27.52471,77.49309 " +
+    "27.52473,77.49278 27.52471,77.49265 27.52466,77.49249 27.52460,77.49239 27.52456,77.49228 27.52455,77.49202 " +
+    "27.52448,77.49174 27.52452,77.49125 27.52451,77.49121 27.52461,77.49118 27.52475,77.49111 27.52506,77.49092 " +
+    "27.52531,77.49065",
+};
+
+const VRNDAVANA_WORDS = 'vrndavana OR vrndavan OR vrindavan OR vrindavana';
+/** (a name that is also of someone or something else: only where Vṛndāvana is said too) */
+const vrnda = (place: string, find: string, off?: true): StopRule => at(place, `${VRNDAVANA_WORDS} ${find}`, off);
+
+/** The round of Vṛndāvana (30-12-2026). The stops are those of the map of the book and of its lists of temples, forests and ghāṭas, in the
+ *  order in which its path passes by them, from its number 1; the temples inside the town go after the stop from which one goes to them. */
+export const VRNDAVANA: ParikramaRule = {
+  key: "vrndavana",
+  group: "short",
+  cover: "Keśī-ghāṭa",
+  miles: 10,
+  source: "Śrī Vraja-maṇḍala Parikramā, p. 570–666",
+  credit: "© OpenStreetMap contributors",
+  says: /vr[ia]?n?da?van\w*[ ,]*(?:parikram|mahim|dham|is made|the forest|going to the forest)\w*(?!\w*\/)|imli ?tal|v[ai][mn]s[ih]+ ?vat|gop[ie]sh?va?r|seva ?kunj|nid[hi]+u? ?van|k[ea]s[ih]+ ?gh|kaliya|dhira ?sam|jhadu|bank[ey]+ ?bih|sanatan gos/,
+  words: `${VRNDAVANA_WORDS} parikrama OR temples OR ghata OR kunja`,
+  stops: [
+    at("Kāliya-daha", '"kaliya daha" OR "kaliya hrada" OR "kaliya lake" OR "kaliya ghata" OR kaliyadaha OR "keli kadamba"'),
+    at("Prabodhānanda Sarasvatī’s bhajana-kuṭī and samādhi", '"prabodhananda sarasvati" samadhi OR "bhajana kuti" OR kaliya'),
+    vrnda("Gopālavana and Gopāla-ghāṭa (Vṛndāvana)", '"gopalavana" OR "gopala vana" OR "gopala ghata"'),
+    vrnda("Madana-mohana temple", '"madana mohana" sanatana OR tila OR temple'),
+    vrnda("Sanātana Gosvāmī’s bhajana-kuṭī and samādhi (Vṛndāvana)", '"sanatana gosvami" "bhajana kuti" OR samadhi OR "aditya tila" OR "dvadasaditya tila"'),
+    at("Āditya-ghāṭa and Praskandana-kṣetra", 'praskandana OR "aditya ghata" OR "surya ghata" OR dvadasaditya OR "dvadasa aditya" OR "aditya tila"'),
+    at("Aṣṭa-sakhī-kuñja", '"asta sakhi kunja" OR "asta sakhi temple" OR "ashta sakhi temple"', true),
+    at("Advaita-vaṭa", '"advaita vata" OR advaitavata OR "advaita vat"'),
+    at("Bāṅke-bihārī temple", '"banke bihari" OR "bankey bihari" OR "banke vihari"', true),
+    at("Rādhā-vallabha temple", '"radha vallabha temple" OR "radha vallabha mandira" OR "hita harivamsa" OR "hari vamsa gosvami" OR "harivamsa gosvami"', true),
+    at("Yugala-ghāṭa", '"yugala ghata" OR "yugal ghat"'),
+    at("Vihāra-ghāṭa and Āndhera-ghāṭa", '"vihara ghata" OR "andhera ghata" OR "bihara ghata"'),
+    at("The four galīs: Dāna, Māna, Gumāna and Kuñja", '"dana gali" OR "mana gali" OR "gumana gali" OR "prema gali" OR "kunja gali" OR "dan gali"', true),
+    at("Rūpa-Sanātana Gauḍīya Maṭha (Vṛndāvana)", '"rupa sanatana gaudiya" OR "rupa sanatan gaudiya"', true),
+    at("Seva-kuñja", '"seva kunja" OR sevakunja OR "seva kunj" OR nikunjavana', true),
+    at("Vaṅkhaṇḍī Mahādeva", "vankhandi OR bankhandi sanatana OR vrndavana", true),
+    at("Imlītalā", 'imlitala OR "imli tala" OR "imli tree" OR "tamarind tree"'),
+    at("Gopīnātha Bhavana (Vṛndāvana)", '"gopinatha bhavana" OR "gopinatha bhavan" OR "gopinath bhavan" OR "gopinath bhavana"'),
+    vrnda("Śyāmasundara temple", '"syamasundara temple" OR "syamasundara mandira" OR "radha syamasundara" syamananda OR baladeva', true),
+    vrnda("Rādhā-Dāmodara temple", '"radha damodara"', true),
+    at("Śṛṅgāravaṭa", '"srngara vata" OR srngaravata OR "sringar vat" OR "nityananda vata"'),
+    at("Jhāḍū-maṇḍala", '"jhadu mandala" OR jhadumandala OR syamananda anklet OR "ankle bell" OR nupura'),
+    vrnda("Govinda-ghāṭa (Vṛndāvana)", '"govinda ghata"'),
+    at("Cīra-ghāṭa", '"cira ghata" OR "chir ghat" OR "cira ghat"'),
+    at("Nidhuvana", 'nidhuvana OR nidhivana OR nidhivan OR "nidhu vana"'),
+    at("Śāhajī temple", '"sahaji temple" OR "sahaji mandira" OR "shahji temple" OR "kundanalala"'),
+    vrnda("Rādhā-ramaṇa temple", '"radha ramana" "gopala bhatta" OR temple OR salagrama'),
+    vrnda("Gokulānanda temple", 'gokulananda "visvanatha cakravarti" OR temple OR mandira OR lokanatha'),
+    at("Bhramara-ghāṭa", '"bhramara ghata" OR "jayadeva gosvami" "radha madhava"'),
+    at("Gadādhara Paṇḍita’s danta-samādhi", '"danta samadhi" OR "tooth samadhi" OR "gadadhara pandita" tooth OR danta'),
+    at("Keśī-ghāṭa", '"kesi ghata" OR kesighata OR "keshi ghat" OR "kesi tirtha"'),
+    vrnda("Gopīnātha temple", 'gopinatha "madhu pandita" OR "madhu pandit" OR "paramananda bhattacarya"', true),
+    at("Dhīra-samīra", '"dhira samira" OR dhirasamira OR "dhira samire"'),
+    at("Vaṁśīvaṭa", 'vamsivata OR "vamsi vata" OR "vamsi vat"'),
+    at("Gopīśvara Mahādeva", 'gopisvara OR "gopesvara" OR gopeshwar', true),
+    at("Lālā Bābū temple", '"lala babu"', true),
+    at("Raṅgajī temple", '"rangaji" OR "ranganatha temple" OR "rangaji temple" vrndavana OR vrindavan', true),
+    at("Veṇu-kūpa (Vṛndāvana)", '"venu kupa" OR "venukupa" OR "flute well"', true),
+    vrnda("Brahma-kuṇḍa (Vṛndāvana)", '"brahma kunda"', true),
+    vrnda("The samādhis of the sixty-four mahāntas (Vṛndāvana)", 'samadhi OR samadhis "sixty four" OR "64" OR "raghunatha bhatta"', true),
+    vrnda("Govindajī temple", '"govinda deva" OR govindadeva OR govindaji "rupa gosvami" OR temple OR mansingh OR manasimha', true),
+    at("Sākṣī-gopāla temple (Vṛndāvana)", '"saksi gopala"', true),
+    at("Jñāna-gudaḍī", '"jnana gudadi" OR "jnana gudari" OR "gyan gudri" OR "jnana gudri"'),
+    at("Rādhā-bāga and Ṭaṭīyā-sthāna", '"radha baga" OR "radha bagh" OR "tatiya sthana" OR "tatiya sthan"'),
+    vrnda("Jhūlanavana (Vṛndāvana)", '"jhulana vana" OR jhulanavana OR "dola kadamba"'),
+    at("Pānī-ghāṭa", '"pani ghata" OR "pani ghat" OR durvasa yamuna gopis cross OR crossed'),
+    at("Ādi-badrī-ghāṭa (Vṛndāvana)", '"adi badri ghata" OR "adibadri ghata" OR papadavana'),
+    vrnda("Rāja-ghāṭa (Vṛndāvana)", '"raja ghata"'),
+    at("Aṭalavana", 'atalavana OR "atala vana" OR bhatrola OR bhatarola'),
+    at("Taḍāsa temple: Rādhā-Vinoda", '"vanamali raya" OR "vanamali ray" OR tadasa OR "jamai thakura" OR "tarash"', true),
+    at("Jaipura temple (Vṛndāvana)", '"jaipur temple" OR "jaipura mandira" OR "jaipura temple" OR "jaipura vala"', true),
+    at("Dāvānala-kuṇḍa (Vṛndāvana)", '"davanala kunda" OR "davanal kund" OR kevarivana OR "davagni kunda"', true),
+    at("Bhāgavat-nivāsa (Vṛndāvana)", '"bhagavat nivasa" OR "bhagavat nivas"', true),
+    at("Rādhā-kūpa (Vṛndāvana)", '"radha kupa" OR "radha\'s well" OR viharavana'),
+    at("Kṛṣṇa-Balarāma Mandira", '"krsna balarama mandira" OR "krsna balarama temple" OR "krishna balaram mandir" OR "ramana reti" OR "raman reti"'),
+    at("Varāha-ghāṭa", '"varaha ghata" OR "varah ghat" OR gocaranavana OR "varaha deva" vrndavana'),
+    vrnda("Gautama Ṛṣi’s āśrama (Vṛndāvana)", '"gautama muni" OR "gautama rsi"'),
+    at("Sonaraka: Saubhari Ṛṣi’s āśrama", "saubhari OR sonaraka", true),
+  ],
+  // (the «Parikram Marg» of OpenStreetMap: 99418389, 970910718 and 16707911, and the streets that join them; bends of less than four metres left out)
+  path:
+    "27.57836,77.68443 27.58013,77.68681 27.58081,77.68751 27.58110,77.68820 27.58146,77.68980 27.58169,77.69048 " +
+    "27.58315,77.69296 27.58329,77.69340 27.58450,77.69500 27.58490,77.69541 27.58583,77.69675 27.58569,77.69690 " +
+    "27.58557,77.69690 27.58529,77.69713 27.58430,77.69739 27.58415,77.69748 27.58419,77.69761 27.58450,77.69764 " +
+    "27.58501,77.69829 27.58511,77.69855 27.58626,77.69851 27.58636,77.69865 27.58654,77.69866 27.58658,77.69895 " +
+    "27.58670,77.69915 27.58691,77.69919 27.58726,77.69951 27.58742,77.70013 27.58770,77.70024 27.58730,77.70097 " +
+    "27.58724,77.70121 27.58694,77.70300 27.58694,77.70398 27.58689,77.70418 27.58650,77.70463 27.58622,77.70528 " +
+    "27.58577,77.70598 27.58459,77.70725 27.58348,77.70795 27.58328,77.70801 27.58251,77.70783 27.58100,77.70796 " +
+    "27.57949,77.70798 27.57768,77.70771 27.57504,77.70681 27.57367,77.70671 27.57201,77.70612 27.57135,77.70580 " +
+    "27.57092,77.70544 27.57060,77.70543 27.56994,77.70454 27.56936,77.70351 27.56813,77.70213 27.56767,77.70187 " +
+    "27.56759,77.70172 27.56736,77.70038 27.56724,77.70007 27.56697,77.69967 27.56624,77.69909 27.56556,77.69841 " +
+    "27.56527,77.69819 27.56421,77.69766 27.56323,77.69749 27.56288,77.69724 27.56282,77.69697 27.56295,77.69664 " +
+    "27.56352,77.69610 27.56371,77.69562 27.56406,77.69542 27.56449,77.69498 27.56594,77.69343 27.56663,77.69252 " +
+    "27.56718,77.69152 27.56734,77.69055 27.56761,77.68986 27.56810,77.68890 27.56818,77.68829 27.56867,77.68640 " +
+    "27.56888,77.68443 27.56873,77.68403 27.56878,77.68325 27.56860,77.68228 27.56884,77.68159 27.56885,77.68107 " +
+    "27.56880,77.68076 27.56869,77.68054 27.56760,77.67888 27.56741,77.67854 27.56743,77.67846 27.56892,77.67690 " +
+    "27.56920,77.67673 27.57146,77.67628 27.57443,77.67540 27.57531,77.67557 27.57554,77.67521 27.57644,77.67536 " +
+    "27.57700,77.67561 27.57662,77.67937 27.57668,77.68007 27.57687,77.68113 27.57738,77.68257 27.57781,77.68348 " +
+    "27.57836,77.68443",
+};
+
+const NAV = 'navadvipa OR navadvip OR nabadwip OR mayapura OR mayapur';
+/** (a name that is also of someone or something else: only where Navadvīpa or Māyāpura is said too) */
+const nav = (place: string, find: string, off?: true): StopRule => at(place, `${NAV} ${find}`, off);
+const onDay = (day: number, stops: StopRule[]) => stops.map((s) => ({ ...s, day }));
+
+/** The five days of Śrī Navadvīpa-dhāma (30-12-2026), in the order of the Pocket Guide, the one walked before Gaura-pūrṇimā from the
+ *  Keśavajī Gauḍīya Maṭha. Each island is one of the nine limbs of bhakti. The first day begins across the river, and the first, the
+ *  third and the fifth end where their last place is. */
+export const NAVADVIPA: ParikramaRule = {
+  key: "navadvipa",
+  group: "long",
+  cover: "Yogapīṭha (Māyāpura)",
+  source: "Śrī Navadvīpa-dhāma, p. 13–197, and its Pocket Guide, p. 3, 55–59",
+  credit: "© OpenStreetMap contributors",
+  says: /navad(?:vi|iv|wi)pa? ?(?:dham|parikram|maha?tm|mahim|and kola|and dif)|(?:puri (?:and )?|of )navad|antar ?dvi|simanta ?dvi|godrum|madhya ?dvi|kola ?dvi|r[iu]?tu ?dvi|jahnu ?dvi|mod(?:ad)?rum|rudra ?dvi|[ck]h?amp[ak]+ ?hat|mama?gach|samudra ?ga[rd]|mayapur|gaura ?dham|gaura ?mandal/,
+  words: `${NAV} parikrama OR dhama OR mahatmya OR antardvipa OR godruma OR koladvipa`,
+  days: [
+    { name: "Antardvīpa · Sīmantadvīpa", says: "ātma-nivedanam · śravaṇam" },
+    { name: "Godrumadvīpa · Madhyadvīpa", says: "kīrtanam · smaraṇam" },
+    { name: "Koladvīpa · Rudradvīpa", says: "pāda-sevanam · sakhyam" },
+    { name: "Koladvīpa · Ṛtudvīpa", says: "pāda-sevanam · arcanam" },
+    { name: "Jahnudvīpa · Modadrumadvīpa", says: "vandanam · dāsyam" },
+  ],
+  stops: [
+    nav("Keśavajī Gauḍīya Maṭha (Navadvīpa)", '"kesavaji gaudiya matha" OR "kesavaji gaudiya math" OR "keshavaji gaudiya math"'),
+    ...onDay(1, [
+      nav("Gopīnātha Gauḍīya Maṭha (Māyāpura)", '"gopinatha gaudiya matha" OR "gopinath gaudiya math" OR "bhakti pramoda puri"'),
+      nav("Caitanya Gauḍīya Maṭha (Māyāpura)", '"caitanya gaudiya matha" OR "caitanya gaudiya math" OR "dayita madhava"'),
+      at("Nandana Ācārya’s house and Gaura-Nityānanda Mandira", '"nandana acarya" OR "nandan acarya" OR isodyana'),
+      at("Caitanya-Candrodaya Mandira (Māyāpura)", '"candrodaya mandira" OR "candrodaya mandir" OR "chandrodaya mandir" OR iskcon mayapura OR mayapur'),
+      at("Vṛddha-Śiva (Māyāpura)", '"vrddha siva" OR "vriddha siva" OR "siva dova"'),
+      at("Mahāprabhu-ghāṭa (Māyāpura)", '"mahaprabhu ghata" OR "mahaprabhu ghat"', true),
+      at("Mādhāi-ghāṭa (Māyāpura)", "jagai madhai", true),
+      at("Bārakonā-ghāṭa (Māyāpura)", '"barakona ghata" OR "barkona ghat" OR "kesava kasmiri" OR "keshava kashmiri" OR digvijayi', true),
+      at("Nāgariyā-ghāṭa and Gaṅgā-nagara", '"nagariya ghata" OR "ganga nagara" OR ganganagara OR "gangadasa pandita" OR "gangadas pandit"', true),
+      nav("Yogapīṭha (Māyāpura)", 'yogapitha OR "yoga pitha" OR yogapith OR "yoga pith"'),
+      at("Gaura-kuṇḍa (Māyāpura)", '"gaura kunda" OR "gaura kund" OR "gaur kund"'),
+      at("Śrīvāsa-aṅgana (Māyāpura)", '"srivasa angana" OR srivasangana OR "srivas angan" OR "srivasa pandita" OR "srivas pandit"'),
+      at("Advaita-bhavana (Māyāpura)", '"advaita bhavana" OR "advaita bhavan"'),
+      nav("Gadādhara-aṅgana (Māyāpura)", '"gadadhara angana" OR "gadadhara pandita" OR "gadadhar pandit"'),
+      at("Murāri Gupta’s house (Māyāpura)", '"murari gupta"', true),
+      at("Caitanya Maṭha and Candraśekhara-bhavana (Māyāpura)", '"caitanya matha" OR "chaitanya math" OR "caitanya math" OR "candrasekhara bhavana" OR "candrasekhara acarya" OR "vraja pattana"'),
+      at("Śrīla Bhaktisiddhānta Sarasvatī Ṭhākura’s samādhi (Māyāpura)", '"bhaktisiddhanta sarasvati" OR "sarasvati thakura" OR "sarasvati prabhupada" samadhi OR disappearance OR tirobhava'),
+      nav("Rādhā-kuṇḍa, Śyāma-kuṇḍa and Gaura-kiśora dāsa Bābājī’s samādhi (Māyāpura)", '"gaura kisora" OR gaurakisora OR "gaura kishora" samadhi OR disappearance'),
+      at("Pṛthu-kuṇḍa, or Ballāla-dīghi", '"prthu kunda" OR "ballala dighi" OR "ballala dirghi" OR ballaladighi OR "ballal dighi" OR "ballala sena"'),
+      at("Chānd Kāzī's samādhi", '"chand kazi" OR "cand kazi" OR "chand kaji" OR "cand kaji" OR "canda kazi"'),
+      at("Śrīdhara-aṅgana", 'kholaveca OR kholavecha OR "khola veca" OR "sridhara angana"', true),
+      at("Jagannātha temple of Sīmantadvīpa", 'jagannatha simantadvipa OR "simanta dvipa" OR saradanga OR "savara ksetra"', true),
+      at("Sīmantadvīpa", 'simantadvipa OR "simanta dvipa" OR simuliya', true),
+      at("Belpukur", 'belpukur OR bilvapuskarini OR bilvapaksa OR "bela pokhariya" OR "nilambara cakravarti"', true),
+      at("Bhāradvāja-ṭilā", '"bharadvaja tila" OR bharuidanga OR bharaidanga', true),
+    ]),
+    ...onDay(2, [
+      at("Godrumadvīpa", 'godrumadvipa OR "godruma dvipa" OR godruma'),
+      at("Surabhī-kuñja", '"surabhi kunja" OR "surabhi kunj"'),
+      at("Svānanda-sukhada-kuñja", '"svananda sukhada" OR "svananda sukhad" OR "bhaktivinoda thakura" samadhi OR godruma OR kunja'),
+      at("Harihara-kṣetra", '"harihara ksetra" OR "harihara kshetra" OR "hari hara ksetra" OR "maha varanasi"'),
+      at("Suvarṇa-vihāra", '"suvarna vihara" OR "suvarna bihar" OR suvarnavihara OR "suvarna sena"'),
+      at("Nṛsiṁhapallī (Devapallī)", 'nrsimhapalli OR "nrsimha palli" OR narasimhapalli OR "narasimha palli" OR devapalli OR "deva palli"'),
+      at("Madhyadvīpa", 'madhyadvipa OR "madhya dvipa" OR "saptarsi tila" OR majida', true),
+      nav("Naimiṣāraṇya and Haṁsavāhana Śiva (Navadvīpa)", 'hamsavahana OR "hamsa vahana" OR naimisaranya', true),
+      at("Brāhmaṇa-puṣkara (Navadvīpa)", '"brahmana puskara" OR "brahmana puskarini" OR "vamana pokhara" OR "vamana pukura"', true),
+      at("Uccahaṭṭa", 'uccahatta OR "ucca hatta" OR hatadanga OR "hata danga"', true),
+      at("Pañcaveṇī (Navadvīpa)", 'pancaveni OR "panca veni" OR "pancha veni"', true),
+    ]),
+    ...onDay(3, [
+      at("Devānanda Gauḍīya Maṭha (Navadvīpa)", '"devananda gaudiya matha" OR "devananda gaudiya math" OR "devananda matha" OR "devananda math"'),
+      at("Kuliyā", 'kuliya OR koladvipa OR "kola dvipa" OR "aparadha bhanjana"'),
+      at("Prauḍhāmāyā and Vṛddha-Śiva (Poḍā-mā-talā)", 'praudhamaya OR "praudha maya" OR "poda ma" OR "pora ma" OR "paudha ma"'),
+      at("Mālañcapāḍā", 'malancapada OR malancapara OR "sanatana misra"', true),
+      at("Jagannātha dāsa Bābājī’s bhajana-kuṭī and samādhi (Navadvīpa)", '"jagannatha dasa babaji" OR "jagannath das babaji" OR "jagannatha das babaji"'),
+      at("Kuliyā-dharmaśālā (Navadvīpa)", '"gaura kisora" OR gaurakisora OR "gaura kishora" dharmasala OR latrine OR toilet OR kuliya', true),
+      at("Vaṁśī dāsa Bābājī’s bhajana-kuṭī (Navadvīpa)", '"vamsi dasa babaji" OR "vamsi das babaji" OR "vamsidasa babaji"', true),
+      at("Caitanya Sārasvata Gauḍīya Maṭha (Navadvīpa)", '"caitanya sarasvata" OR "caitanya saraswat" OR "chaitanya saraswat"', true),
+      at("Rudradvīpa", 'rudradvipa OR "rudra dvipa"', true),
+      at("Nidayā-ghāṭa", '"nidaya ghata" OR "nidaya ghat" OR "nirdaya ghata" OR "nirdaya ghat"'),
+    ]),
+    ...onDay(4, [
+      at("Samudragaḍa", 'samudragada OR samudragadha OR samudragarh OR "samudra gada" OR "samudra sena"'),
+      at("Cāṁpāhāṭi", 'campahati OR "campa hati" OR "campaka hatta" OR campakahatta OR champahati OR "champa hati"'),
+      at("Vidyānagara", 'vidyanagara OR "vidya nagara" navadvipa OR rtudvipa OR sarvabhauma'),
+      at("The hidden Rādhā-kuṇḍa of Ṛtudvīpa", 'rtudvipa OR "rtu dvipa" OR ritudvipa OR ratupura'),
+    ]),
+    ...onDay(5, [
+      at("Jānnagara", 'jahnudvipa OR "jahnu dvipa" OR jannagara OR "jahnu muni"', true),
+      at("Bhīṣma-ṭilā (Navadvīpa)", '"bhisma tila" OR bhismatila', true),
+      at("Sāraṅga Murāri’s house (Māmagāchi)", '"saranga murari" OR "saranga thakura" OR sarangadeva OR "saranga deva"'),
+      at("Vṛndāvana dāsa Ṭhākura’s house (Māmagāchi)", '"vrndavana dasa thakura" OR "vrndavan das thakur" mamagachi OR birthplace OR narayani OR modadruma'),
+      at("Māmagāchi", 'mamagachi OR mamgachi OR "mama gachi" OR modadruma OR modadrumadvipa'),
+      nav("Vaikuṇṭhapura", 'vaikunthapura OR "vaikuntha pura"', true),
+      at("Mahatpura", 'mahatpura OR matapura OR "mahat pura"', true),
+    ]),
+  ],
+  // (the five maps of the guide laid over the streets of OpenStreetMap; where it has no street, the line of the guide)
+  path: [
+    // day 1
+    "23.41398,88.38309 23.41435,88.38309 23.41501,88.38331 23.41919,88.38504 23.42008,88.38563 23.42009,88.38579 " +
+    "23.42008,88.38563 23.42168,88.38655 23.42331,88.38718 23.42453,88.38780 23.42558,88.38813 23.42764,88.38831 " +
+    "23.42912,88.38819 23.43003,88.38801 23.43031,88.38811 23.43082,88.38850 23.43256,88.38872 23.43275,88.38882 " +
+    "23.43407,88.39019 23.43510,88.39110 23.43876,88.39280 23.43913,88.39311 23.43974,88.39389 23.44136,88.39521 " +
+    "23.44177,88.39589 23.44231,88.39736 23.44272,88.39918 23.44342,88.40063 23.44353,88.40131 23.44352,88.40212 " +
+    "23.44332,88.40401 23.44343,88.40432 23.44355,88.40444 23.44419,88.40457 23.44602,88.40466 23.44628,88.40502 " +
+    "23.44625,88.40531",
+    // day 2
+    "23.39145,88.36075 23.39316,88.36279 23.39410,88.36313 23.39525,88.36323 23.39560,88.36314 23.39616,88.36332 " +
+    "23.39955,88.36380 23.40074,88.36433 23.40316,88.36572 23.40473,88.36630 23.40502,88.36681 23.40542,88.36777 " +
+    "23.40599,88.36834 23.40738,88.36883 23.40825,88.36929 23.40903,88.36959 23.41049,88.36992 23.41021,88.37096 " +
+    "23.40995,88.37145 23.40986,88.37200 23.41032,88.37210 23.41048,88.37244 23.41047,88.37281 23.41055,88.37293 " +
+    "23.41030,88.37360 23.40976,88.37436 23.40947,88.37527 23.40894,88.37635 23.40845,88.37991 23.40792,88.38116 " +
+    "23.41127,88.38317 23.41176,88.38333 23.41186,88.38343 23.41304,88.38663 23.41306,88.38736 23.41252,88.38831 " +
+    "23.41253,88.38841 23.41302,88.38882 23.41357,88.38909 23.41374,88.39084 23.41497,88.39160 23.41518,88.39203 " +
+    "23.41552,88.39444 23.41490,88.39455 23.40968,88.40160 23.40883,88.40627 23.40890,88.41561 23.40711,88.41688 " +
+    "23.40657,88.41773 23.40548,88.41764 23.40555,88.41917 23.40594,88.42070 23.40602,88.42047 23.40616,88.42063 " +
+    "23.40649,88.42077 23.40849,88.42104 23.40873,88.42070 23.40926,88.42048 23.40986,88.42058 23.41065,88.42059 " +
+    "23.41206,88.42043 23.41230,88.42049 23.41264,88.42085 23.41069,88.42613 23.41261,88.42691 23.41325,88.42703 " +
+    "23.41331,88.42702 23.41335,88.42677 23.41349,88.42669 23.41335,88.42677 23.41331,88.42702 23.41325,88.42703 " +
+    "23.41261,88.42691 23.41069,88.42613 23.40899,88.43069 23.40805,88.43300 23.40624,88.43675 23.40573,88.43928 " +
+    "23.40546,88.44019 23.40525,88.44053 23.40426,88.44130 23.40378,88.44182 23.40341,88.44254 23.40244,88.44547 " +
+    "23.39683,88.44235 23.38981,88.44082 23.38880,88.44082 23.38787,88.44346 23.38644,88.44318 23.38565,88.44207 " +
+    "23.38250,88.43723 23.38216,88.43667 23.38204,88.43613 23.37941,88.41386 23.37903,88.41148 23.37885,88.40943 " +
+    "23.37790,88.40142 23.37805,88.40080 23.38112,88.39555 23.38157,88.39445 23.38104,88.38934 23.38059,88.38611 " +
+    "23.38141,88.37895 23.38180,88.37640 23.38227,88.37457 23.38342,88.37202 23.38394,88.37065 23.38459,88.36941 " +
+    "23.38842,88.36099 23.38893,88.36003 23.39098,88.36160 23.39145,88.36075",
+    // day 3
+    "23.39078,88.36027 23.39052,88.36063 23.39159,88.36130 23.39306,88.36270 23.39308,88.36348 23.39516,88.36327 " +
+    "23.39552,88.36313 23.39616,88.36332 23.39955,88.36380 23.40074,88.36433 23.40316,88.36572 23.40473,88.36630 " +
+    "23.40502,88.36681 23.40536,88.36768 23.40578,88.36818 23.40622,88.36845 23.40738,88.36883 23.40825,88.36929 " +
+    "23.40903,88.36959 23.41061,88.36996 23.41296,88.37028 23.41457,88.37067 23.41537,88.37099 23.41627,88.37111 " +
+    "23.41745,88.37203 23.41792,88.37227 23.41952,88.37204 23.41996,88.37174 23.42047,88.37152 23.42444,88.37450 " +
+    "23.42466,88.37472 23.42473,88.37574 23.42512,88.37604",
+    // day 4
+    "23.39080,88.36035 23.39041,88.36061 23.38895,88.35998 23.39075,88.35759 23.39071,88.35752 23.39211,88.35503 " +
+    "23.39316,88.35335 23.39352,88.35231 23.39434,88.34918 23.39193,88.34778 23.38878,88.34648 23.38785,88.34556 " +
+    "23.38588,88.33995 23.38268,88.33670 23.38146,88.33584 23.37997,88.33507 23.37955,88.33478 23.37394,88.32857 " +
+    "23.37366,88.32842 23.37182,88.32796 23.37126,88.32873 23.37136,88.32783 23.37318,88.32830 23.37326,88.32787 " +
+    "23.37351,88.32730 23.37360,88.32671 23.37381,88.32667 23.37376,88.32600 23.37461,88.32688 23.37451,88.32794 " +
+    "23.37446,88.32786 23.37458,88.32817 23.37496,88.32775 23.37577,88.32777 23.37590,88.32745 23.37635,88.32733 " +
+    "23.37665,88.32697 23.37697,88.32689 23.37736,88.32648 23.37795,88.32646 23.37806,88.32639 23.37871,88.32582 " +
+    "23.37885,88.32556 23.37958,88.32479 23.38042,88.32418 23.38146,88.32582 23.38185,88.32757 23.38166,88.32926 " +
+    "23.38266,88.33018 23.38330,88.33027 23.38567,88.33005 23.38736,88.32962 23.39088,88.32861 23.39245,88.32827 " +
+    "23.39492,88.32699 23.39625,88.32685 23.39702,88.32654 23.39694,88.32646 23.39707,88.32665 23.39669,88.32809 " +
+    "23.39634,88.32875 23.39585,88.32900 23.39468,88.33011 23.39138,88.33424 23.39148,88.33588 23.39128,88.33747 " +
+    "23.39089,88.33906 23.39075,88.34091 23.39133,88.34277 23.39221,88.34435 23.39308,88.34563 23.39333,88.34577 " +
+    "23.39396,88.34648 23.39372,88.34686 23.39357,88.34827 23.39269,88.34817 23.39434,88.34918 23.39352,88.35231 " +
+    "23.39316,88.35335 23.39211,88.35503 23.39071,88.35752 23.38895,88.35998 23.39041,88.36061 23.39080,88.36035",
+    // day 5
+    "23.39064,88.36025 23.39045,88.36053 23.38978,88.36022 23.38889,88.35997 23.39126,88.35656 23.39211,88.35503 " +
+    "23.39316,88.35335 23.39352,88.35231 23.39434,88.34918 23.39523,88.34951 23.39565,88.34957 23.39640,88.34952 " +
+    "23.39689,88.34941 23.39852,88.34860 23.40019,88.34851 23.40348,88.34805 23.40743,88.34706 23.40824,88.34709 " +
+    "23.40973,88.34766 23.41023,88.34772 23.41081,88.34759 23.41116,88.34810 23.41231,88.34931 23.41266,88.34992 " +
+    "23.41300,88.35029 23.41446,88.35151 23.41453,88.35195 23.41396,88.35396",
+  ],
+};
+
+export const PARIKRAMAS = [VRNDAVANA, RADHA_KUNDA, GOVARDHANA, NAVADVIPA];
+export type ParikramaKey = ParikramaRule["key"];
+
 // ------------------------------------------------------------------ the path
 
 /** the points of a path as it is kept: «27.52,77.49 27.51,77.48» */
 export const pointsOf = (path: string): Point[] => path.split(" ").map((p) => p.split(",").map(Number) as Point);
+/** the path of each day of a round (of a single day: one) */
+export const pathsOf = (rule: ParikramaRule): Point[][] => [rule.path].flat().map(pointsOf);
 
 /** kilometres from one point to another (near ones: as on a flat map) */
 export const kmBetween = (a: Point, b: Point) => Math.hypot((a[0] - b[0]) * 111.2, (a[1] - b[1]) * 111.2 * Math.cos((((a[0] + b[0]) / 2) * Math.PI) / 180));
 export const kmOf = (path: Point[]) => path.reduce((km, p, i) => (i ? km + kmBetween(path[i - 1], p) : 0), 0);
 
 /** How far along the path each of these points is (km), one after another: where the path passes twice near one, the time that comes
- *  sooner after the one before it. (`BACK`: two places on both sides of the path may be told the other way round.) */
+ *  sooner after the one before it. (`BACK`: two places on both sides of the path may be told the other way round. A round of a few
+ *  hundred metres has all its sides near: there, going back and going far count for more.) */
 const BACK = 0.6;
 export function kmAlong(path: Point[], points: Point[]): number[] {
   const at: number[] = [0];
   for (let i = 1; i < path.length; i++) at.push(at[i - 1] + kmBetween(path[i - 1], path[i]));
+  const long = at[at.length - 1];
+  const back = Math.min(BACK, long * 0.15), dear = 0.04 * Math.max(1, 5 / long);
   let far = 0;
   return points.map((p) => {
     const k = Math.cos((p[0] * Math.PI) / 180);
     let best = Infinity, km = far;
     for (let i = 1; i < path.length; i++) {
-      if (at[i] < far - BACK) continue;
+      if (at[i] < far - back) continue;
       const [a, b] = [path[i - 1], path[i]];
       const [bx, by, px, py] = [(b[1] - a[1]) * k, b[0] - a[0], (p[1] - a[1]) * k, p[0] - a[0]];
       const part = Math.min(1, Math.max(0, (px * bx + py * by) / (bx * bx + by * by || 1)));
       const here = at[i - 1] + part * (at[i] - at[i - 1]);
-      const cost = Math.hypot(px - part * bx, py - part * by) * 111.2 + Math.abs(here - far) * 0.04;
+      const cost = Math.hypot(px - part * bx, py - part * by) * 111.2 + Math.abs(here - far) * dear;
       if (cost < best) [best, km] = [cost, here];
     }
     far = Math.max(far, km);
@@ -156,7 +491,7 @@ export interface Stop extends StopRule {
   point?: Point;
   /** its point is not sure: its tīrtha says «coordinates approximate» */
   about: boolean;
-  /** how far along the path */
+  /** how far along the path (of its day) */
   km?: number;
 }
 
@@ -170,8 +505,10 @@ export function stopsOf(rule: ParikramaRule, places: Place[]): Stop[] {
     const at = byName.get(s.place) ?? (s.place.includes("(") ? undefined : placeCalled(s.place, places));
     return { ...s, n, at, name: short(at?.name ?? s.place), about: !!at && /approximate/i.test(at.location), point: at?.lat != null && at.lon != null ? [at.lat, at.lon] : undefined };
   });
-  const on = stops.filter((s) => s.point && !s.off);
-  kmAlong(pointsOf(rule.path), on.map((s) => s.point!)).forEach((km, i) => (on[i].km = km));
+  pathsOf(rule).forEach((path, i) => {
+    const on = stops.filter((s) => s.point && !s.off && (!rule.days || s.day === i + 1));
+    kmAlong(path, on.map((s) => s.point!)).forEach((km, k) => (on[k].km = km));
+  });
   return stops;
 }
 

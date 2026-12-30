@@ -24,7 +24,23 @@ const NAME = 15;
 type Rect = [left: number, top: number, right: number, bottom: number];
 const meets = (a: Rect, l: Rect[]) => l.some((b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]);
 
-export function RouteMap({ t, path, stops, on, onPick, credit }: { t: T; path: Point[]; stops: Stop[]; /** the number of the stop that is chosen */ on: number; onPick: (n: number) => void; credit: string }) {
+/** a day whose path is to be seen whole (another one each time it is asked for) */
+export interface Fit {
+  day: number;
+}
+interface Props {
+  t: T;
+  /** the path of each day */
+  paths: Point[][];
+  stops: Stop[];
+  /** the number of the stop that is chosen */
+  on: number;
+  fit: Fit | null;
+  onPick: (n: number) => void;
+  credit: string;
+}
+
+export function RouteMap({ t, paths, stops, on, fit, onPick, credit }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [[w, h], setSize] = useState<[number, number]>([0, 0]);
   const [view, setView] = useState<View | null>(null);
@@ -39,9 +55,11 @@ export function RouteMap({ t, path, stops, on, onPick, credit }: { t: T; path: P
   }, []);
 
   // ---- all the path in sight
-  const line = useMemo(() => path.map(([la, lo]) => [worldX(lo), worldY(la)] as const), [path]);
-  const whole = (): View | null => {
+  const lines = useMemo(() => paths.map((path) => path.map(([la, lo]) => [worldX(lo), worldY(la)] as const)), [paths]);
+  /** (that of one day, or of all) */
+  const whole = (day?: number): View | null => {
     if (!w || !h) return null;
+    const line = day ? lines[day - 1] : lines.flat();
     const xs = line.map((p) => p[0]), ys = line.map((p) => p[1]);
     const [l, r, u, d] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     return { x: (l + r) / 2, y: (u + d) / 2, z: Math.log2(Math.min((w - 50) / (r - l), (h - 60) / (d - u)) / TILE) };
@@ -55,7 +73,9 @@ export function RouteMap({ t, path, stops, on, onPick, credit }: { t: T; path: P
   const scale = view ? TILE * 2 ** view.z : 1;
   const px = (x: number) => (x - (view?.x ?? 0)) * scale + w / 2;
   const py = (y: number) => (y - (view?.y ?? 0)) * scale + h / 2;
-  const kept = (v: View): View => ({ ...v, z: Math.min(CLOSEST + 0.6, Math.max(9, v.z)) });
+  // (a short path fills the map with the last pictures: it can still come closer, for its stops to have room)
+  const closest = Math.max(CLOSEST + 0.6, (whole()?.z ?? 0) + 2);
+  const kept = (v: View): View => ({ ...v, z: Math.min(closest, Math.max(9, v.z)) });
   /** closer or farther, with that point of the screen staying where it is */
   const zoom = (by: number, cx = w / 2, cy = h / 2) => {
     moved.current = true;
@@ -78,6 +98,13 @@ export function RouteMap({ t, path, stops, on, onPick, credit }: { t: T; path: P
     moved.current = true;
     setView((v) => (v ? { x: worldX(at[1]), y: worldY(at[0]), z: Math.max(v.z, CLOSE) } : v));
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const v = fit && whole(fit.day);
+    if (!v) return;
+    moved.current = true;
+    setView(v);
+  }, [fit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the wheel (React's own does not let the page be held still) and the hand
   const wheel = useRef<(e: WheelEvent) => void>(() => {});
@@ -134,7 +161,10 @@ export function RouteMap({ t, path, stops, on, onPick, credit }: { t: T; path: P
 
   // ---- the stops: the chosen one first, and the ones that would be over another only as a dot until there is room
   const dots: Rect[] = [], names: Rect[] = [];
-  const order = [...stops].filter((s) => s.point).sort((a, b) => Number(b.n === on) - Number(a.n === on) || Number(b.n === hover) - Number(a.n === hover) || Number(!!a.off) - Number(!!b.off) || a.n - b.n);
+  // (of several days, that of the stop that is chosen before the others)
+  const day = stops[on]?.day;
+  const today = (s: Stop) => !day || !s.day || s.day === day;
+  const order = [...stops].filter((s) => s.point).sort((a, b) => Number(b.n === on) - Number(a.n === on) || Number(b.n === hover) - Number(a.n === hover) || Number(today(b)) - Number(today(a)) || Number(!!a.off) - Number(!!b.off) || a.n - b.n);
   const drawn = order.map((s) => {
     const x = px(worldX(s.point![1])), y = py(worldY(s.point![0]));
     const r: Rect = [x - DOT / 2, y - DOT / 2, x + DOT / 2, y + DOT / 2];
@@ -163,12 +193,13 @@ export function RouteMap({ t, path, stops, on, onPick, credit }: { t: T; path: P
         })}
       {view && (
         <svg width={w} height={h}>
-          {["under", "over"].map((k) => (
-            <polyline key={k} className={`route-path ${k}`} points={line.map(([x, y]) => `${px(x).toFixed(1)},${py(y).toFixed(1)}`).join(" ")} />
-          ))}
+          {lines
+            .map((line, i) => ({ i, other: !!day && day !== i + 1, points: line.map(([x, y]) => `${px(x).toFixed(1)},${py(y).toFixed(1)}`).join(" ") }))
+            .sort((a, b) => Number(b.other) - Number(a.other))
+            .flatMap(({ i, other, points }) => ["under", "over"].map((k) => <polyline key={`${i}${k}`} className={`route-path ${k}${other ? " other" : ""}`} points={points} />))}
           {/* (the chosen one is drawn last, over the others) */}
           {[...named].reverse().map(({ s, x, y, big, name }) => (
-            <g key={s.n} className={`route-stop${s.n === on ? " on" : ""}${s.off ? " off" : ""}${big ? "" : " small"}`} onClick={() => pick(s.n)} onPointerEnter={() => setHover(s.n)} onPointerLeave={() => setHover((v) => (v === s.n ? null : v))}>
+            <g key={s.n} className={`route-stop${s.n === on ? " on" : ""}${s.off ? " off" : ""}${big ? "" : " small"}${today(s) ? "" : " other"}`} onClick={() => pick(s.n)} onPointerEnter={() => setHover(s.n)} onPointerLeave={() => setHover((v) => (v === s.n ? null : v))}>
               <circle cx={x} cy={y} r={big ? DOT / 2 : 4.5} />
               {big && (
                 <text className="n" x={x} y={y}>

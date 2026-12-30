@@ -91,6 +91,7 @@ import { showsResults, useSidePanel } from "./sidePanel";
 import { enterGoes } from "./enter";
 import { EditDialog, GuruDialog, LinkNameDialog, MoveTextDialog, NameSpot, LinesDialog, RelateDialog, ImportDialog, MergeDialog, PersonDialog, PlaceDialog, TrashDialog, VersionsDialog } from "./components/Dialogs";
 import { Parikrama } from "./components/Parikrama";
+import type { ParikramaKey } from "./parikramas";
 import { PlaceView } from "./components/PlaceView";
 import { Home, RecentDoc } from "./components/Home";
 import { EMPTY_FILTERS, Filters, hasFilter, Results } from "./components/Results";
@@ -155,7 +156,7 @@ const sameVamsa = (a?: VamsaPlace, b?: VamsaPlace) => !a || !b || vamsaChart(a) 
 /** the tab where the results begin, by the screen where the words are typed */
 const firstTab = (page: Main["kind"]): ResultTab => (page === "verses" ? "verses" : page === "katha" || page === "lectures" || page === "anthology" || page === "audios" || page === "videos" ? "talks" : "all");
 const sameLineage = (a?: LineagePlace, b?: LineagePlace) => !a || !b || (a.pp ?? a.id) === (b.pp ?? b.id);
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "dictionary" } | { kind: "parikrama" } | { kind: "themes"; at?: ThemeAt } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number; file?: LibFile } | { kind: "find"; words?: { q: string; n: number } } | { kind: "web"; url: string; title: string };
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "dictionary" } | { kind: "parikrama"; at?: ParikramaKey } | { kind: "themes"; at?: ThemeAt } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number; file?: LibFile } | { kind: "find"; words?: { q: string; n: number } } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
@@ -1838,6 +1839,8 @@ export default function App() {
               readerStyle={readerStyle}
               fontSize={fontSize}
               placePage={placePage}
+              at={main.at}
+              onAt={(at) => setMain({ kind: "parikrama", at })}
               onFind={(q) => setMain({ kind: "find", words: { q, n: Date.now() } })}
             />
           )}

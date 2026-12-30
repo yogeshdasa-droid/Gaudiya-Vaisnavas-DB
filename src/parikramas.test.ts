@@ -1,19 +1,52 @@
 import { describe, expect, it } from "vitest";
 import type { Place } from "./api";
 import { nameMatcher, type Item } from "./catalog";
-import { GOVARDHANA, isAbout, kmAlong, kmBetween, kmOf, marksIt, Point, pointsOf, stopsOf } from "./parikramas";
+import { GOVARDHANA, isAbout, kmAlong, kmBetween, kmOf, marksIt, NAVADVIPA, PARIKRAMAS, pathsOf, Point, RADHA_KUNDA, stopsOf, VRNDAVANA } from "./parikramas";
 
 const place = (name: string, more: Partial<Place> = {}): Place => ({ id: 1, name, aka: "", region: "Govardhana, Vraja", location: "", about: "", source: "", lat: null, lon: null, people: [], texts: [], modified: "", hasPhoto: false, images: [], ...more });
 
 describe("the path of a parikramā", () => {
   it("that of Govardhana is a round of some twenty kilometres that ends where it begins", () => {
-    const path = pointsOf(GOVARDHANA.path);
+    const [path] = pathsOf(GOVARDHANA);
     expect(path.every((p) => p.length === 2 && p[0] > 27.4 && p[0] < 27.6 && p[1] > 77.4 && p[1] < 77.5)).toBe(true);
     expect(path[0]).toEqual(path[path.length - 1]);
     expect(kmOf(path)).toBeGreaterThan(20);
     expect(kmOf(path)).toBeLessThan(21.5);
     // (no piece is a jump)
     expect(Math.max(...path.slice(1).map((p, i) => kmBetween(path[i], p)))).toBeLessThan(1.5);
+  });
+  it("that of Rādhā-kuṇḍa is a round of less than a kilometre, round the two kuṇḍas", () => {
+    const [path] = pathsOf(RADHA_KUNDA);
+    expect(path[0]).toEqual(path[path.length - 1]);
+    expect(kmOf(path)).toBeGreaterThan(0.7);
+    expect(kmOf(path)).toBeLessThan(1);
+    expect(Math.max(...path.slice(1).map((p, i) => kmBetween(path[i], p)))).toBeLessThan(0.1);
+    // (it goes with the kuṇḍas on the right: north first, then east)
+    const [north, east] = [Math.max(...path.map((p) => p[0])), Math.max(...path.map((p) => p[1]))];
+    expect(path.findIndex((p) => p[0] === north)).toBeLessThan(path.findIndex((p) => p[1] === east));
+  });
+  it("that of Vṛndāvana is a round of some ten kilometres, from Kāliya-daha down the Yamunā first", () => {
+    const [path] = pathsOf(VRNDAVANA);
+    expect(path[0]).toEqual(path[path.length - 1]);
+    expect(path.every((p) => p[0] > 27.55 && p[0] < 27.6 && p[1] > 77.67 && p[1] < 77.72)).toBe(true);
+    expect(kmOf(path)).toBeGreaterThan(9.5);
+    expect(kmOf(path)).toBeLessThan(11);
+    expect(Math.max(...path.slice(1).map((p, i) => kmBetween(path[i], p)))).toBeLessThan(0.5);
+    const [north, south] = [Math.max(...path.map((p) => p[0])), Math.min(...path.map((p) => p[0]))];
+    expect(path.findIndex((p) => p[0] === north)).toBeLessThan(path.findIndex((p) => p[0] === south));
+  });
+  it("those of the five days of Navadvīpa: all of them in the dhāma, without jumps, and two of them come back", () => {
+    const days = pathsOf(NAVADVIPA);
+    expect(days.length).toBe(5);
+    expect(days.length).toBe(NAVADVIPA.days!.length);
+    expect(days.flat().every((p) => p[0] > 23.36 && p[0] < 23.45 && p[1] > 88.31 && p[1] < 88.46)).toBe(true);
+    expect(days.map((d) => Math.round(kmOf(d)))).toEqual([5, 24, 5, 14, 4]);
+    // (the longest piece is the straight road of the second day, on the way back)
+    for (const d of days) expect(Math.max(...d.slice(1).map((p, i) => kmBetween(d[i], p)))).toBeLessThan(2.4);
+    const back = days.map((d) => kmBetween(d[0], d[d.length - 1]) < 0.05);
+    expect(back).toEqual([false, true, false, true, false]);
+    // (each of the four that begin on this side of the river sets out from the maṭha)
+    for (const d of days.slice(1)) expect(kmBetween(d[0], [23.39065, 88.36012])).toBeLessThan(0.15);
   });
   it("measures how far along it each place is, one after another", () => {
     // a square of about 11 km each side, walked to the east first
@@ -34,6 +67,62 @@ describe("the path of a parikramā", () => {
 });
 
 describe("the stops", () => {
+  it("of every round: each one once, and each can be looked for", () => {
+    for (const rule of PARIKRAMAS) {
+      expect(new Set(rule.stops.map((s) => s.place)).size, rule.key).toBe(rule.stops.length);
+      for (const s of rule.stops) expect(nameMatcher(s.find), s.place).toBeTruthy();
+    }
+    expect(RADHA_KUNDA.stops.length).toBe(34);
+    expect(VRNDAVANA.stops.length).toBe(58);
+  });
+  it("of several days: one day after another, each with its own, and the kilometres begin again with it", () => {
+    expect(NAVADVIPA.stops[0].day).toBeUndefined();
+    const days = NAVADVIPA.stops.slice(1).map((s) => s.day!);
+    expect(days).toEqual([...days].sort((a, b) => a - b));
+    expect([...new Set(days)]).toEqual([1, 2, 3, 4, 5]);
+    for (const r of PARIKRAMAS.filter((r) => !r.days)) expect(r.stops.some((s) => s.day), r.key).toBe(false);
+    const at = (name: string, lat: number, lon: number) => place(name, { region: "Navadvīpa-dhāma, West Bengal", lat, lon });
+    const stops = stopsOf(NAVADVIPA, [
+      at("Keśavajī Gauḍīya Maṭha (Navadvīpa)", 23.39065, 88.36012),
+      at("Caitanya Gauḍīya Maṭha (Māyāpura)", 23.41921, 88.38588),
+      at("Yogapīṭha (Māyāpura)", 23.43829, 88.39298),
+      at("Chānd Kāzī's samādhi", 23.44639, 88.40516),
+      at("Surabhī-kuñja", 23.41469, 88.39086),
+      at("Devānanda Gauḍīya Maṭha (Navadvīpa)", 23.39765, 88.36337),
+      at("Nidayā-ghāṭa", 23.42512, 88.37604),
+    ]).filter((s) => s.point);
+    expect(stops[0]).toMatchObject({ n: 0, name: "Keśavajī Gauḍīya Maṭha" });
+    expect(stops[0].km).toBeUndefined();
+    const km = stops.slice(1).map((s) => s.km!);
+    expect(km[0]).toBeCloseTo(0.6, 0);
+    expect(km[1]).toBeCloseTo(3, 0);
+    expect(km[2]).toBeCloseTo(4.8, 0);
+    expect(km[3]).toBeGreaterThan(3);
+    expect(km[3]).toBeLessThan(9);
+    expect(km[4]).toBeCloseTo(0.9, 0);
+    expect(km[5]).toBeCloseTo(4.5, 0);
+  });
+  it("in a round of a kilometre they go on, and do not jump to its end", () => {
+    const at = (name: string, lat: number, lon: number) => place(name, { region: "Rādhā-kuṇḍa, Vraja", lat, lon });
+    const km = stopsOf(RADHA_KUNDA, [
+      at("Jhūlana-talā", 27.52531, 77.49081),
+      at("Rādhā-Kṛṣṇa Temple (Rādhā-kuṇḍa)", 27.52491, 77.49041),
+      at("Govindadeva Temple (Rādhā-kuṇḍa)", 27.52621, 77.49204),
+      at("The samādhis of the three Gosvāmīs (Rādhā-kuṇḍa)", 27.52549, 77.49187),
+      at("Mānasa-pāvana-ghāṭa", 27.52537, 77.49206),
+      at("Tamāla-talā (Rādhā-kuṇḍa)", 27.52484, 77.49291),
+      at("Kuṇḍeśvara Mahādeva", 27.52468, 77.49086),
+      at("Śivakhora", 27.5239, 77.4876),
+    ]).filter((s) => s.point).map((s) => s.km);
+    expect(km.slice(0, 2).every((x) => x! < 0.05)).toBe(true);
+    expect(km[2]).toBeCloseTo(0.2, 1);
+    // (these are between the two kuṇḍas, near all the sides)
+    expect(km[3]).toBeLessThan(0.25);
+    expect(km[4]).toBeLessThan(0.25);
+    expect(km[5]).toBeGreaterThan(0.45);
+    expect(km[6]).toBeCloseTo(0.72, 1);
+    expect(km[7]).toBeUndefined();
+  });
   it("the forty of the book, and where it begins", () => {
     expect(GOVARDHANA.stops.length).toBe(41);
     expect(new Set(GOVARDHANA.stops.map((s) => s.place)).size).toBe(41);
@@ -66,6 +155,18 @@ describe("what is about it", () => {
     for (const s of ["Govinda-kuṇḍa", "Giridhārī", "Vṛndāvana parikramā", "Goloka"]) expect(isAbout(GOVARDHANA, item(s)), s).toBe(false);
     expect(isAbout(GOVARDHANA, item("Track 04", { open: { rec: "audio", rel: "1996/Goverdhan/Track 04.mp3", playable: true } }))).toBe(true);
     expect(isAbout(GOVARDHANA, item("Govardhana-vāsa-prārthanā", { type: "song" }))).toBe(false);
+  });
+  it("Rādhā-kuṇḍa and Śyāma-kuṇḍa, as they are written in the names of the recordings", () => {
+    for (const s of ["Radha Kund", "Rādhā-kuṇḍa", "Sri Radhakunda mahima", "19971023_Shyama kunda", "Śyāma-kuṇḍa", "Bahulāṣṭamī 2004"]) expect(isAbout(RADHA_KUNDA, item(s)), s).toBe(true);
+    for (const s of ["Rādhāṣṭamī", "Govinda-kuṇḍa", "Śyāmasundara", "Rādhā-Kṛṣṇa"]) expect(isAbout(RADHA_KUNDA, item(s)), s).toBe(false);
+  });
+  it("Vṛndāvana: its parikramā, its glories and its places; not every class given there, nor who is called so", () => {
+    for (const s of ["20071028VRINDAVAN Imlitala P1 OF PARIKRAMA", "Vamsivat", "20021118VRINDAVAN MAHIMA", "Seva Kunj 1996", "Kesi ghat"]) expect(isAbout(VRNDAVANA, item(s)), s).toBe(true);
+    for (const s of ["20081017_Vrindavan Class AM", "Śrīla Vṛndāvana dāsa Ṭhākura", "Govardhana"]) expect(isAbout(VRNDAVANA, item(s)), s).toBe(false);
+  });
+  it("Navadvīpa: its parikramā, its glories and its islands; not every class given there", () => {
+    for (const s of ["Navadvīpa-Dhāma", "Śrī Navadvīpa-dhāma-māhātmya", "Navadvip Parikrama day 2", "20040302_ANTARDVIPA", "Godrumadvīpa 1998", "Glories of Navadvip", "Mayapur 1997", "Champahati", "Rtudvipa"]) expect(isAbout(NAVADVIPA, item(s)), s).toBe(true);
+    for (const s of ["20050316_NAVADVIP_PM_BANGLAENG", "Navadvīpacandra Gosvāmī", "Vṛndāvana parikramā", "Madhya-līlā"]) expect(isAbout(NAVADVIPA, item(s)), s).toBe(false);
   });
   it("a minute marked in a recording is of the stop that its note names", () => {
     const [stop] = stopsOf(GOVARDHANA, [place("Kusuma-sarovara", { aka: "Kusum Sarovar" })]).filter((s) => s.at);

@@ -4,9 +4,11 @@ La página es `src/components/Parikrama.tsx`; las rutas, `src/parikramas.ts` (DE
 puntos, órdenes, distancias ni pasatiempos. Lo que no es seguro se dice («approximate» en «Dónde») o se queda sin punto.
 
 ## Los pasos (así se hizo Govardhana)
-1. **El orden y los textos**, del Śrī Vraja-maṇḍala Parikramā (2.ª ed., ficha de texto #5894; la página del PDF es la del libro + 22), o del libro de esa vuelta.
+1. **El orden y los textos** (Whisper, 30-12-2026: «we have for reference» estos libros): Vraja, el Śrī Vraja-maṇḍala Parikramā. **Leer la 1.ª ed. (#5893)**: el mismo texto, limpio y con todos los signos; la 2.ª (#5894)
+   está sin signos y con fallos de lectura, pero tiene las fotos y los mapas buenos (la página del PDF es la del libro + 22), y a veces corrige a la 1.ª. Navadvīpa: *Navadvīpa-Dhāma* (#5843) y su *Pocket Guide* (#5878), con signos.
 2. **El camino**: su relación en OpenStreetMap (la de Govardhana es la 4745103), simplificada a 100–150 puntos (`path`). Poner el `credit`.
 3. **Los puntos** de los lugares que falten: OpenStreetMap (Overpass) → el estanque, el templo o la aldea en el satélite (`satelite.mjs`), donde lo ponen el libro y sus mapas.
+   Con un mapa dibujado (los de `read me`: Rādhā-kuṇḍa, Mathurā y Nandagāon), `mapa.mjs`: con las esquinas de los estanques y los cruces lo pone sobre el terreno, y dice cuánto se equivoca.
 4. **Los tīrthas que falten**: un plan como `govardhana.mjs`. `node fotos.mjs <plan> <carpeta>` saca las fotos del PDF (uso privado: nunca al repositorio);
    `node poner.mjs <plan> <carpeta> <puerto>` los crea por su nombre exacto (dos veces = nada). Primero en una copia.
 5. La ruta en `parikramas.ts`, con su prueba. Comprobar que cada parada encuentra lo suyo en la biblioteca (`find`): «Pālei» sola traía a la gopī Pālī.
@@ -14,9 +16,9 @@ puntos, órdenes, distancias ni pasatiempos. Lo que no es seguro se dice («appr
 
 ## Las vueltas cortas que faltan (Whisper, 29-12-2026; `read me\Small PArikramas.txt`)
 El texto dice él mismo que el orden cambia según por dónde se empiece: **comprobar cada parada con el libro**; lo que no cuadre, «por comprobar».
-- **Vṛndāvana** (≈ 11–13 km; el libro dice 10 millas para la suya: mirar si es la misma vuelta): Bāṅke-bihārī, ISKCON o Govindadeva → Sevā-kuñja y Nidhuvana → Madana-mohana → Imlītalā y los ghāṭas → Cīra-ghāṭa → Keśī-ghāṭa.
+- **Vṛndāvana**: hecha (`vrndavana.mjs`; 30-12-2026), 10,1 km. El orden es el del camino por el mapa del libro, desde su número 1; los templos de dentro de la ciudad, detrás de la parada desde la que se va a ellos.
 - **Bhāṇḍīravana**: Bhāṇḍīravana → Vaṁśīvaṭa → templo de Dāūjī → Bhāṇḍīra-bihārī.
-- **Rādhā-kuṇḍa**: la buscará Whisper.
+- **Rādhā-kuṇḍa**: hecha (`radha-kunda.mjs`; 30-12-2026).
 
 Distancias del libro: Govardhana 14 millas, Kāmyavana 14, Vṛndāvana 10, Mathurā 10, Varṣāṇā 4, Nandagāon 4.
 
@@ -30,13 +32,33 @@ Distancias del libro: Govardhana 14 millas, Kāmyavana 14, Vṛndāvana 10, Math
 - 19: Rādhā-kuṇḍa, Uddhava-kuṇḍa, Kusuma-sarovara · 20: Harideva, Brahma-kuṇḍa, Cakaleśvara, Mukhāravinda, Sanātana · 23: Killola, Gvāla-pokharā, Śyāma-talaiyā, Ratna-vedī, Caraṇa-cihna, Nārada-kuṇḍa
 - 24 BUS: Kāmyavana · 26 BUS: Nandagrāma · 28 BUS: Khadiravana, Kokilāvana, Jāvaṭa, Baiṭhana, Caraṇa-pahāḍī · 31 BUS: Varṣāṇā
 
-**Navadvīpa-dhāma, 2008** (purebhakti.com/events/upcoming-events/863-sri-gaura-mandala-parikrama-march-15th-22nd-2008; marzo). Tīrthas en la biblioteca: #25–37, 77, 138, 234–238.
+**Navadvīpa-dhāma, 2008** (purebhakti.com/events/upcoming-events/863-sri-gaura-mandala-parikrama-march-15th-22nd-2008; marzo). La de la app no es esta: es la del Pocket Guide (cinco días, `navadvipa.mjs`). De este programa solo queda por usar el calendario.
 - 15: llegada, saṅkalpa, samādhi de Śrīla Bhaktivedānta Trivikrama Mahārāja
 - 16, Antardvīpa (1): Janmabhiṭā, Śrīvāsa Aṅgan, Advaita Bhavan, Caitanya Gauḍīya Maṭha, samādhi de Śrīla Bhaktisiddhānta Sarasvatī Ṭhākura, Śrīdhara Aṅgan, Murāri Gupta, Chānd Kāzī
 - 17, Rudradvīpa (2): Rudrapāḍa, Śaṅkapura, Idrākapura, Gaṅgeraḍāṅga; Sīmantadvīpa (3): Simuliyā, Śaraḍāṅga, Meghāra Caḍā, Belapukura, samādhi de Jagannātha dāsa Bābājī, Pauḍāmātalā
 - 18, Godrumadvīpa (4): Svarūpagañja, Gādigāchā, Surabhi-kuñja, Svānanda-sukhada-kuñja, Suvarṇa-vihāra, Harihara-kṣetra, Narasiṁha Palli; Madhyadvīpa (5): Mājidā, Hāṭḍāṅgā, Ānandavāsa, Vāmanapurā, Haṁsavāhana
 - 19, Koladvīpa (6): Gadakhālir Kola, Tegharira Kola, Koler āmāda, Kolera Gaṅgā, Kolera Daha, Samudragaḍa, Cāṁpāhāṭi; Ṛtudvīpa (7): Rātupura
 - 20, Jahnudvīpa (8): Jānnagara, Vidyānagara; Modadrumadvīpa (9): Māmagāchi, Ārkaṭīlā, Ekaḍālā, Mātāpura · 21: Gaura-pūrṇimā · 22: fiesta de Jagannātha Miśra
+
+## Una de varios días (así se hizo Navadvīpa)
+- Los días y su orden, del *Pocket Guide* (p. 3 y 55–59, con un mapa por día); los textos, de *Navadvīpa-Dhāma*. En `parikramas.ts`: `days`, `day` en cada parada y un `path` por día.
+- El plan dice de qué libro son las fotos (`PDF`, `GUIDE`) y qué se pone en «Fuente» (`BOOK`, `MAPPED`, `CREDIT`); sin ellos, los del Vraja-maṇḍala Parikramā.
+- Un tīrtha que ya estaba con el punto mal: `POINTS`. Fue con 11 de Navadvīpa (Māyāpur, Sīmantadvīpa, Godrumadvīpa…).
+- Se quedó fuera Pūrvasthalī: no está en los cinco días del Pocket Guide.
+- Las fotos viejas de los tīrthas de Navadvīpa que ya estaban (Godrumadvīpa…) tienen el borde roto del libro: se podrían recortar otra vez.
+
+## Navadvīpa: lo que falta por comprobar
+- **Sin punto**: Naimiṣāraṇya y Haṁsavāhana, Brāhmaṇa-puṣkara, Pañcaveṇī, Kuliyā-dharmaśālā, la kuṭī de Vaṁśī dāsa Bābājī, el Caitanya Sārasvata Gauḍīya Maṭha, Rudradvīpa y Bhīṣma-ṭilā.
+- **Aproximados**: Gopīnātha y Caitanya Gauḍīya Maṭha, los cuatro ghāṭas, el samādhi de Śrīla Bhaktisiddhānta Sarasvatī Ṭhākura, el Rādhā-kuṇḍa del Caitanya Maṭha, Svānanda-sukhada-kuñja, Harihara-kṣetra, Mālañcapāḍā, Nidayā-ghāṭa, Samudragaḍa, Vidyānagara,
+  el Rādhā-kuṇḍa escondido, las casas de Sāraṅga Murāri y de Vṛndāvana dāsa Ṭhākura, Māmagāchi, Jānnagara, Vaikuṇṭhapura, Mahatpura, Madhyadvīpa y Uccahaṭṭa.
+
+## Vṛndāvana: lo que hay que saber
+- Exactos, los templos y ghāṭas que OpenStreetMap tiene por su nombre; los demás («approximate»), del mapa del libro (p. 570–571) puesto sobre las calles con `mapa.mjs`.
+
+## Rādhā-kuṇḍa: lo que hay que saber
+- Exactos: Jāhnavā-devī, el puṣpa-samādhi, Lalitā-kuṇḍa, Tamāla-talā, Saṅgama y Mālyahāriṇī-kuṇḍa (la guía de holydham.com la pone en el mismo estanque: a 250 m del templo de Kuñjabihārī, a la izquierda donde el camino tuerce). Los otros 27, del mapa del libro: «approximate», a unos diez o veinte metros.
+- Los tres samādhis: la foto y el letrero de la puerta dicen Raghunātha Bhaṭṭa; el mapa y la 1.ª edición, Bhūgarbha. La ficha dice las dos cosas.
+- La visión de Sanātana Gosvāmī: el libro la cuenta en Jhūlana-talā (p. 154) y en Govinda-ghāṭa (p. 168).
 
 ## Govardhana: lo que falta por comprobar
 - **Sin punto**: Go-ghāṭa, Indradhvaja-vedī y el lugar donde apareció Śrī Nāthajī.

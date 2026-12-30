@@ -1,5 +1,17 @@
 /* «Parikramā» (29-12-2026, Parikrama.tsx and RouteMap.tsx): the stops, the map of the path and the page of the stop that is chosen.
    The frame of the page is that of «Advanced search» (26-find.css), and its lists are those of a theme (28-themes.css). */
+/* ---- all the rounds */
+.route-card {
+  overflow: hidden;
+}
+.route-card img {
+  align-self: stretch;
+  width: calc(100% + 30px);
+  height: 150px;
+  margin: -13px -15px 8px;
+  object-fit: cover;
+}
+/* ---- one of them */
 .route-body {
   flex: 1;
   display: grid;
@@ -76,6 +88,37 @@
   border-radius: 5px;
   object-fit: cover;
 }
+/* (of several days: the name of each stays over its stops) */
+.route-list.of-days {
+  padding-top: 0;
+}
+.route-list.of-days > p {
+  padding-top: 10px;
+}
+.route-list.of-days button {
+  scroll-margin-top: 54px;
+}
+.route-list .route-day {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: block;
+  min-height: 0;
+  margin-top: 10px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--bg);
+  font-size: 13px;
+}
+.route-list .route-day:hover {
+  background: color-mix(in srgb, var(--text) 6%, var(--bg));
+}
+.route-list .route-day strong {
+  margin-right: 4px;
+  font-weight: 700;
+  color: var(--accent-text);
+}
 /* ---- the map */
 .route-map {
   grid-area: map;
@@ -115,8 +158,18 @@
   stroke: #ffe08a;
   stroke-width: 3px;
 }
+/* (the paths of the other days) */
+.route-path.other {
+  opacity: 0.45;
+}
 .route-stop {
   cursor: pointer;
+}
+.route-stop.other {
+  opacity: 0.62;
+}
+.route-stop.other:hover {
+  opacity: 1;
 }
 .route-stop circle {
   fill: #fff;

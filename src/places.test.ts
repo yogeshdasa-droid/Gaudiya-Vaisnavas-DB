@@ -23,6 +23,10 @@ describe("the area of a place", () => {
   it("one without a point goes where its region says", () => {
     const at = (region: string) => placeZone({ lat: null, lon: null, region, location: "", name: "Go-ghāṭa (Govardhana)" });
     expect(at("Govardhana, Vraja")).toEqual({ zone: "vraja", area: "govardhana" });
+    // (Rādhā-kuṇḍa has a folder of its own, with a point and without)
+    expect(at("Rādhā-kuṇḍa, Vraja")).toEqual({ zone: "vraja", area: "radhakunda" });
+    const near = (region: string) => placeZone({ lat: 27.5139, lon: 77.4766, region, location: "", name: "Uddhava-kuṇḍa" }).area;
+    expect([near("Rādhā-kuṇḍa, Vraja"), near("Govardhana, Vraja")]).toEqual(["radhakunda", "govardhana"]);
     expect(at("Vraja")).toEqual({ zone: "vraja", area: "rest" });
   });
 });
@@ -34,6 +38,11 @@ describe("two places called the same", () => {
     expect(says(field, "Brahma-kuṇḍa (Vṛndāvana)")).toBe(true);
     expect(says(field, "Brahma-kuṇḍa (Govardhana)")).toBe(false);
     expect(says("Kāśī (Gaṇeśa-mahallā by Brahma-kuṇḍa)", "Brahma-kuṇḍa (Vṛndāvana)")).toBe(false);
+  });
+  it("also in Navadvīpa-dhāma: the maṭha of Māyāpura is not the one of Calcutta, nor that of Navadvīpa the one of Mathurā", () => {
+    expect(says("Śrī Caitanya Maṭha, Māyāpura; later the Śrī Caitanya Gauḍīya Maṭha (Calcutta)", "Caitanya Gauḍīya Maṭha (Māyāpura)")).toBe(false);
+    expect(says("Māyāpura (Śrī Caitanya Maṭha, his samādhi)", "Caitanya Maṭha (Māyāpura)")).toBe(true);
+    expect(says("Navadvīpa (dīkṣā 1947); in charge of Keśavajī Gauḍīya Maṭha, Mathurā", "Keśavajī Gauḍīya Maṭha (Navadvīpa)")).toBe(false);
   });
   it("in Bengal the records say the name alone", () => expect(says("Jhāmaṭapura", "Jhāmaṭapura (Bardhamān)")).toBe(true));
 });

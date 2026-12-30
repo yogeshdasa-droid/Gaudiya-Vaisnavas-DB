@@ -12,7 +12,9 @@ export const placeKey = (s: string) => foldName(s).split(" ").filter(Boolean).ma
 /** In brackets after a name, these say where the place is and are not another name of it: «Brahma-kuṇḍa (Vṛndāvana)»
  *  is not the place of everyone who lived in Vṛndāvana (25-12-2026). */
 const IN_VRAJA = ["Vraja", "Vṛndāvana", "Mathurā", "Govardhana", "Mānasī-gaṅgā", "Rādhā-kuṇḍa", "Nandagrāma", "Varṣāṇā", "Kāmyavana", "Gokula", "Choṭī-baiṭhana"].map(placeKey);
-const WHERE = new Set([...IN_VRAJA, ...["Navadvīpa", "Nadīyā", "Bardhamān", "Vardhamāna", "Hugli", "Murshidabad", "Purī", "Orissa", "Bengal", "Bangladesh"].map(placeKey)]);
+/** (and those of Navadvīpa-dhāma, 30-12-2026: «Caitanya Gauḍīya Maṭha (Māyāpura)» is not the one of Calcutta) */
+const AREAS = [...IN_VRAJA, ...["Navadvīpa", "Māyāpura", "Māmagāchi"].map(placeKey)];
+const WHERE = new Set([...AREAS, ...["Nadīyā", "Bardhamān", "Vardhamāna", "Hugli", "Murshidabad", "Purī", "Orissa", "Bengal", "Bangladesh"].map(placeKey)]);
 
 /** The keys of a place: its name, its other spellings and what is in brackets
  *  or after a slash ("Kālnā (Ambikā)", "Navadvīpa / Māyāpur"). */
@@ -48,13 +50,13 @@ export function textKeys(text: string): Set<string> {
 
 export const namesPlace = (keys: Set<string>, place: string[]) => place.some((k) => keys.has(k));
 
-/** Whether a record's "Place" says this one. In Vraja a name with its area in brackets has others called the same: «Vṛndāvana
+/** Whether a record's "Place" says this one. In Vraja and in Navadvīpa a name with its area in brackets has others called the same: «Vṛndāvana
  *  (Brahma-kuṇḍa); Govardhana» is not the «Brahma-kuṇḍa (Govardhana)», so the area has to be said in the same part of the
  *  field (29-12-2026; the records of Bengal say «Jhāmaṭapura» alone). `said`: the textKeys of the whole field. */
 export function saysPlace(field: string, said: Set<string>, place: { name: string; aka: string }): boolean {
   const mine = placeKeys(place);
   if (!namesPlace(said, mine)) return false;
-  const area = Array.from(place.name.matchAll(/\(([^)]*)\)/g), (m) => placeKey(m[1])).filter((k) => IN_VRAJA.includes(k));
+  const area = Array.from(place.name.matchAll(/\(([^)]*)\)/g), (m) => placeKey(m[1])).filter((k) => AREAS.includes(k));
   return !area.length || field.split(";").some((part) => ((keys) => namesPlace(keys, mine) && namesPlace(keys, area))(textKeys(part)));
 }
 
@@ -70,7 +72,7 @@ export function placesOfPerson(id: number, placeField: string, places: Place[]) 
 export const ZONES = ["navadvipa", "gauda", "ksetra", "vraja", "other"] as const;
 export type Zone = (typeof ZONES)[number];
 /** Vraja is large: its places go by the area of the parikramā they belong to. */
-export const VRAJA_AREAS = ["vrndavana", "mathura", "govardhana", "varsana", "kamyavana", "gokula", "rest"] as const;
+export const VRAJA_AREAS = ["vrndavana", "mathura", "radhakunda", "govardhana", "varsana", "kamyavana", "gokula", "rest"] as const;
 export type VrajaArea = (typeof VRAJA_AREAS)[number];
 /** Gauḍa-maṇḍala is large too: by district (Bangladesh together). */
 export const GAUDA_AREAS = ["nadia", "bardhaman", "hugli", "parganas", "murshidabad", "birbhum", "medinipur", "bangladesh", "rest"] as const;
@@ -115,6 +117,9 @@ const VRAJA_CENTRES: [VrajaArea, number, number][] = [
   ["gokula", 27.44, 77.72],
 ];
 
+/** (Rādhā-kuṇḍa is beside Govardhana and has some thirty places of its own: they go by what their "region" says) */
+const ofKunda = (region: string) => /^radha ?kund/.test(foldName(region));
+
 /** The area of a holy place: by its coordinates, or else by the district written in it. */
 export function placeZone(p: { lat: number | null; lon: number | null; region: string; location: string; name: string }): { zone: Zone; area?: VrajaArea | GaudaArea } {
   const { lat, lon } = p;
@@ -126,7 +131,7 @@ export function placeZone(p: { lat: number | null; lon: number | null; region: s
         const e = Math.hypot(lat - la, (lon - lo) * 0.89);
         if (e < d) [best, d] = [a, e];
       }
-      return { zone: "vraja", area: best };
+      return { zone: "vraja", area: best === "govardhana" && ofKunda(p.region) ? "radhakunda" : best };
     }
     if (lat >= 23.33 && lat <= 23.52 && lon >= 88.26 && lon <= 88.5) return { zone: "navadvipa" };
     if (lat >= 18 && lat < 21.7 && lon >= 83.5 && lon <= 87.6) return { zone: "ksetra" };
@@ -135,7 +140,7 @@ export function placeZone(p: { lat: number | null; lon: number | null; region: s
   }
   const f = foldName(`${p.region} ${p.location} ${p.name}`);
   if (/navadvip/.test(f)) return { zone: "navadvipa" };
-  if (/vraja|braj|mathur|vrndavan|govardhan|nandagram|varsan/.test(f)) return { zone: "vraja", area: /govardhan/.test(foldName(p.region)) ? "govardhana" : "rest" };
+  if (/vraja|braj|mathur|vrndavan|govardhan|nandagram|varsan/.test(f)) return { zone: "vraja", area: ofKunda(p.region) ? "radhakunda" : /govardhan/.test(foldName(p.region)) ? "govardhana" : "rest" };
   if (/orissa|odisha|utkal|puri\b|nilacal/.test(f)) return { zone: "ksetra" };
   if (/nadiy|nadia|bardham|vardham|burdwan|murs[hi]*d|hugl|hooghl|birbhum|virabhum|bankur|bankud|medin|midnap|parga|caubis|bengal|bangladesh|jessore|yasohar|dhaka|chittagong|cattagram|srihatt|sylhet|rajsah|rajshah|malda|khuln|barisal|mymens/.test(f)) return { zone: "gauda", area: gaudaArea(p) };
   return { zone: "other" };

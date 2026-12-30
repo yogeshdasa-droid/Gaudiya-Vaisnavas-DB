@@ -425,10 +425,12 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   - **El Kaṇṭhahāra** (#6174, `calibre:1234`) se rehizo entero con `versos/kanthahara.mjs <biblioteca.db> <salida.json> [informe.txt]` (963 versos, 19 capítulos; su letra, la de los mismos versos en los otros libros). Trae pasajes de varios versos en un bloque:
     por eso no cuenta verso a verso (`one_by_one`), y un pasaje no se lleva lo que otro libro tiene suelto (`NOTHING`, en `verse_index.rs`).
 - **Parikramā** (`Parikrama.tsx`, `RouteMap.tsx`, `parikramas.ts`; 29-12-2026, idea de Whisper). En el código solo están **el orden de las paradas y el camino**; dónde está cada una, su texto y sus fotos son los de su tīrtha, en la biblioteca.
-  - **No se inventa nada**: el orden es el del libro (`source`), el camino es el de OpenStreetMap (`path`, con su `credit`), y los kilómetros se miden sobre él (`kmAlong`). Un tīrtha con «approximate» en «Dónde» sale como «punto aproximado»; sin coordenadas, no sale en el mapa. `off`: no está en el camino.
+  - **La portada** (`Rounds`; 30-12-2026): las de `PARIKRAMAS`, en dos grupos (`group`: `short`, `long`), con la foto del tīrtha `cover`. La abierta va en `main.at`, como en Temas; cada una recuerda su parada y su pestaña (`seen`).
+  - **No se inventa nada**: el orden es el del libro (`source`), el camino es el de OpenStreetMap (`path`, con su `credit`), y los kilómetros se miden sobre él (`kmAlong`). Un tīrtha con «approximate» en «Dónde» sale como «punto aproximado»; sin coordenadas, no sale en el mapa. `off`: no está en el camino. En una vuelta de menos de 2 km se cuenta en metros, y `kmAlong` es más estricto: todos sus lados están cerca.
   - **Una ruta nueva** es otro `ParikramaRule`: `stops` (el nombre exacto del tīrtha y cómo se busca en la biblioteca, `find`), `path`, y `says` (qué grabaciones y libros son de ese lugar, por su nombre y su carpeta: una que diga «Goverdhan» entra sola).
-  - **Los tīrthas que falten**: `node scripts/datos/parikrama/fotos.mjs <plan> <carpeta>` saca las fotos de su PDF, y `poner.mjs <plan> <carpeta> [puerto]` crea los que no estén (por su nombre; dos veces = nada). Las fotos son del libro, para uso privado: **nunca al repositorio ni a una web**.
-  - **Dos lugares que se llaman igual** («Brahma-kuṇḍa» de Vṛndāvana y de Govardhana): la zona va entre paréntesis en el nombre, y una ficha es de uno solo si dice esa zona en el mismo trozo de «Lugar» (`saysPlace`, `places.ts`; solo en Vraja).
+  - **De varios días** (Navadvīpa): `days` (el nombre de cada día y lo que dice), `day` en cada parada, y `path` es una lista, un camino por día (`pathsOf`). Los kilómetros se cuentan desde el principio de cada día. En el mapa, los otros días van apagados (`.other`), y al pulsar un día `fit` (`Fit`, en `RouteMap.tsx`) enseña su camino entero.
+  - **Los tīrthas que falten**: `node scripts/datos/parikrama/fotos.mjs <plan> <carpeta>` saca las fotos de su PDF, y `poner.mjs <plan> <carpeta> [puerto]` crea los que no estén (por su nombre; dos veces = nada), con su gente (`people`, por el nombre de la ficha), añade los mapas del plan (`MAPS`) a la galería del suyo y corrige el punto de uno que ya estaba (`POINTS`, solo si sigue teniendo el que dice el plan: si lo movió Whisper, no se toca). `mapa.mjs` pone un mapa dibujado del libro sobre el terreno y dice dónde cae cada número. Las fotos son del libro, para uso privado: **nunca al repositorio ni a una web**.
+  - **Dos lugares que se llaman igual** («Brahma-kuṇḍa» de Vṛndāvana y de Govardhana): la zona va entre paréntesis en el nombre, y una ficha es de uno solo si dice esa zona en el mismo trozo de «Lugar» (`saysPlace`, `places.ts`; las zonas, en `AREAS`: Vraja, Navadvīpa, Māyāpura y Māmagāchi).
 - **Diccionario** (`dictionary.rs`, `Dictionary.tsx`, `dictionary.ts`; 29-12-2026): `look_up_word(palabra)` → `{glossary, words, more}`. No tiene tablas suyas ni cambia `DATA_VERSION`: lee lo que ya hay.
   - Tres fuentes: las secciones «Glossary»/«Glosario» de los libros, `verse_index.synonyms` y la palabra por palabra de la colección «Versos» (por el índice FTS). Las dos primeras se quedan en memoria (`Read`)
     mientras no cambien la firma de la biblioteca ni `verse_index_at`. Una palabra normal, de 5 a 20 ms; «ca» y «kṛṣṇa», 0,3 s.
@@ -618,9 +620,12 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
+### 0.47.0 (30-12-2026): Parikramā, Rādhā-kuṇḍa, Vṛndāvana y Navadvīpa
+- Cómo va: §5, «Parikramā». Ningún archivo nuevo en `src`; planes nuevos en `scripts/datos/parikrama/`. El Rust no cambia, ni el formato de los datos (12). 180 pruebas de Rust + 13 «ignored», 332 de la interfaz.
+- **Sigue**: Bhāṇḍīravana, Mathurā y Nandagāon, y la grande de Vraja, con su horario por días.
+
 ### 0.46.0 (29-12-2026): Parikramā
 - Cómo va: §5, «Parikramā». Archivos nuevos: `Parikrama.tsx`, `RouteMap.tsx`, `Beside.tsx`, `parikramas.ts`, `tiles.ts`, `29-parikrama.css`, `scripts/datos/parikrama/`. El Rust no cambia, ni el formato de los datos (12). 180 pruebas de Rust + 13 «ignored», 322 de la interfaz.
-- **Sigue**: las vueltas cortas (Vṛndāvana, Bhāṇḍīravana, Rādhā-kuṇḍa) y las grandes de varios días (Vraja, Navadvīpa), con su horario; la portada, entonces, en dos grupos: «Cortos» y «Grandes».
 
 ### 0.45.0 (29-12-2026): Temas
 - Cómo va: §5, «Temas». Archivos nuevos: `Themes.tsx`, `themes.ts`, `FoundRow.tsx`, `ItemPane.tsx`, `LibViewer.tsx`, `28-themes.css`, `versos/kanthahara.mjs`. Comandos nuevos: `verse_topics`, `verses_quoted_in`.

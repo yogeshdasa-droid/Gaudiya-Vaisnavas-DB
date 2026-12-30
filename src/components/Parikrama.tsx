@@ -1,19 +1,19 @@
 // «Parikramā» (29-12-2026, Whisper: «go well under the section Dhama, under Tirthas and Deities»): the round of a holy place, as in the
 // Śrī Vraja-maṇḍala Parikramā. Its stops in order, on the left; the path on the map; and the page of the stop that is chosen, with
 // what the library says of it. The other tabs, as those of a theme: the talks, books and recordings about the whole place.
-import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Footprints, Play, Search } from "lucide-react";
 import { AUDIOS_LIB, DocListItem, fileUrl, libUrl, PersonListItem, Place } from "../api";
 import { audioKey, useAudioData } from "../audioData";
 import { player } from "../audioPlayer";
 import { inOrder, Match, matching } from "../catalog";
-import { GOVARDHANA, isAbout, kmOf, marksIt, pointsOf, Stop, stopsOf } from "../parikramas";
+import { isAbout, kmOf, marksIt, PARIKRAMAS, ParikramaKey, ParikramaRule, pathsOf, Stop, stopsOf } from "../parikramas";
 import { FOUND } from "../themes";
 import { ROOM, useBeside } from "./Beside";
 import { Openers, useFoundRow } from "./FoundRow";
 import type { Shower } from "./ItemPane";
 import { PageHead } from "./PageHead";
-import { RouteMap } from "./RouteMap";
+import { Fit, RouteMap } from "./RouteMap";
 import { Catalog, useCatalog, useExtracts, useInTexts, usePrepared } from "./useCatalog";
 
 const TABS = ["route", ...FOUND] as const;
@@ -24,6 +24,9 @@ const SOME = 6;
 const NONE: Match[] = [];
 
 interface Props extends Openers, Shower {
+  /** the round that is open (none: all of them) */
+  at?: ParikramaKey;
+  onAt: (key?: ParikramaKey) => void;
   /** how wide the page is */
   room: number;
   docs: DocListItem[];
@@ -43,15 +46,66 @@ interface Was {
   tops: Partial<Record<Tab, number>>;
   picked: Partial<Record<Tab, string>>;
 }
-let was: Was = { tab: "route", stop: 0, rows: ROWS, tops: {}, picked: {} };
+const seen = new Map<ParikramaKey, Was>();
 
 export function Parikrama(p: Props) {
+  const rule = PARIKRAMAS.find((r) => r.key === p.at);
+  return rule ? <Round key={rule.key} p={p} rule={rule} /> : <Rounds {...p} />;
+}
+
+/** a length: what is walked in a moment, in metres */
+const lengthOf = (km: number, lang: string) => (km < 2 ? `${Math.round(km * 100) * 10} m` : `${km.toLocaleString(lang, { maximumFractionDigits: 1 })} km`);
+
+const sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
+
+/** all of them, as cards */
+function Rounds({ t, lang, places, onAt }: Props) {
+  const P = t.parikrama;
+  return (
+    <div className="verses-page parikrama-home">
+      <PageHead t={t} icon={Footprints} title={P.title} sub={P.sub} help={P.help} />
+      {(["short", "long"] as const).map((g) => {
+        const own = PARIKRAMAS.filter((r) => r.group === g);
+        return own.length ? (
+          <section key={g} className="theme-group">
+            <h2>
+              {P.groups[g][0]} <small>{P.groups[g][1]}</small>
+            </h2>
+            <div className="theme-cards">
+              {own.map((r) => {
+                const cover = places.find((x) => x.name === r.cover && x.hasPhoto);
+                return (
+                  <button key={r.key} className="theme-card route-card" onClick={() => onAt(r.key)}>
+                    {cover && <img src={photoOf(cover)} alt="" />}
+                    <b>{P.list[r.key][0]}</b>
+                    <span>{P.list[r.key][1]}</span>
+                    <em>
+                      {[r.days && P.days(r.days.length), P.stops(r.stops.length - 1), lengthOf(sum(pathsOf(r).map(kmOf)), lang)].filter(Boolean).join(" · ")}
+                    </em>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ) : null;
+      })}
+    </div>
+  );
+}
+
+function Round({ p, rule }: { p: Props; rule: ParikramaRule }) {
   const { t, lang, docs, persons, places } = p;
   const P = t.parikrama;
-  const rule = GOVARDHANA;
-  const [at, setAt] = useState(was);
-  const go = (next: Partial<Was>) => setAt((a) => (was = { ...a, ...next }));
-  const path = useMemo(() => pointsOf(rule.path), [rule]);
+  const [name, what] = P.list[rule.key];
+  const [at, setAt] = useState<Was>(() => seen.get(rule.key) ?? { tab: "route", stop: 0, rows: ROWS, tops: {}, picked: {} });
+  const go = (next: Partial<Was>) => setAt((a) => ({ ...a, ...next }));
+  useEffect(() => void seen.set(rule.key, at), [rule, at]);
+  const paths = useMemo(() => pathsOf(rule), [rule]);
+  /** how long each day is, and all of it */
+  const kms = useMemo(() => paths.map(kmOf), [paths]);
+  const long = sum(kms);
+  // (a day chosen by its name: the map shows all its path)
+  const [fit, setFit] = useState<Fit | null>(null);
   const stops = useMemo(() => stopsOf(rule, places), [rule, places]);
   const catalog = useCatalog({ t, lang, docs, persons, places });
 
@@ -76,8 +130,14 @@ export function Parikrama(p: Props) {
       <PageHead
         t={t}
         icon={Footprints}
-        title={P.title}
-        sub={P.list[rule.key]}
+        title={
+          <span className="verse-crumbs">
+            <button onClick={() => p.onAt()}>{P.title}</button>
+            <ChevronRight size={15} />
+            <span>{name}</span>
+          </span>
+        }
+        sub={what}
         help={P.help}
         actions={
           <>
@@ -105,11 +165,11 @@ export function Parikrama(p: Props) {
       </div>
       {at.tab === "route" ? (
         <div className="route-body">
-          <StopList t={t} lang={lang} stops={stops} on={at.stop} onPick={(stop) => go({ stop })}>
-            {P.sum(rule.miles, kmOf(path).toLocaleString(lang, { maximumFractionDigits: 1 }))}
+          <StopList t={t} lang={lang} rule={rule} kms={kms} stops={stops} on={at.stop} onPick={(stop) => go({ stop })} onDay={(day, stop) => (go({ stop }), setFit({ day }))}>
+            {rule.source}. {rule.days ? P.sumDays(lengthOf(long, lang)) : P.sum(rule.miles, lengthOf(long, lang))}
           </StopList>
-          <RouteMap t={t} path={path} stops={stops} on={at.stop} onPick={(stop) => go({ stop })} credit={rule.credit} />
-          <StopPage key={at.stop} p={p} catalog={catalog} stops={stops} stop={stops[at.stop]} onStop={(stop) => go({ stop })} />
+          <RouteMap t={t} paths={paths} stops={stops} on={at.stop} fit={fit} onPick={(stop) => go({ stop })} credit={rule.credit} />
+          <StopPage key={at.stop} p={p} catalog={catalog} long={long} days={!!rule.days} stops={stops} stop={stops[at.stop]} onStop={(stop) => go({ stop })} />
         </div>
       ) : (
         <div className={`find-body ${beside ? "with-pane" : ""}`}>
@@ -136,46 +196,84 @@ export function Parikrama(p: Props) {
   );
 }
 
-/** what is said of a stop beside its name: how far it is, and what is not sure of it */
-const saysOf = (P: Props["t"]["parikrama"], lang: string, s: Stop) =>
-  [s.n === 0 ? P.start : s.off ? P.off : s.km !== undefined ? P.km(s.km.toLocaleString(lang, { maximumFractionDigits: 1, minimumFractionDigits: 1 })) : "", s.at && !s.point ? P.noPoint : s.about ? P.about : ""].filter(Boolean).join(" · ");
+const photoOf = (place: Place) => `${fileUrl("placephoto", place.id)}?v=${encodeURIComponent(place.modified)}`;
 
-function StopList({ t, lang, stops, on, onPick, children }: { t: Props["t"]; lang: string; stops: Stop[]; on: number; onPick: (n: number) => void; children: ReactNode }) {
+/** how far a stop is along a path that is so long */
+const farOf = (P: Props["t"]["parikrama"], lang: string, km: number, long: number) => (long < 2 ? P.metres(Math.round(km * 100) * 10) : P.km(km.toLocaleString(lang, { maximumFractionDigits: 1, minimumFractionDigits: 1 })));
+
+/** what is said of a stop beside its name: how far it is, and what is not sure of it (`days`: it is of several) */
+const saysOf = (P: Props["t"]["parikrama"], lang: string, s: Stop, long: number, days: boolean) =>
+  [s.n === 0 ? (days ? P.startDays : P.start) : s.off ? P.off : s.km !== undefined ? farOf(P, lang, s.km, long) : "", s.at && !s.point ? P.noPoint : s.about ? P.about : ""].filter(Boolean).join(" · ");
+
+interface ListProps {
+  t: Props["t"];
+  lang: string;
+  rule: ParikramaRule;
+  /** how long the path of each day is */
+  kms: number[];
+  stops: Stop[];
+  on: number;
+  onPick: (n: number) => void;
+  /** a day chosen by its name, and its first stop */
+  onDay: (day: number, n: number) => void;
+  children: ReactNode;
+}
+
+function StopList({ t, lang, rule, kms, stops, on, onPick, onDay, children }: ListProps) {
+  const P = t.parikrama;
+  const long = sum(kms);
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     box.current?.querySelector(".on")?.scrollIntoView({ block: "nearest" });
   }, [on]);
   return (
     <nav
-      className="route-list"
+      className={`route-list ${rule.days ? "of-days" : ""}`}
       ref={box}
       onKeyDown={(e) => {
         const to = e.key === "ArrowDown" ? on + 1 : e.key === "ArrowUp" ? on - 1 : -1;
         if (!stops[to]) return;
         e.preventDefault();
         onPick(to);
-        box.current?.querySelectorAll("button")[to]?.focus();
+        box.current?.querySelector<HTMLElement>(`[data-n="${to}"]`)?.focus();
       }}
     >
       <p>{children}</p>
       {stops.map((s) => (
-        <button key={s.n} className={s.n === on ? "on" : ""} aria-current={s.n === on} onClick={() => onPick(s.n)}>
-          <b className={s.off ? "off" : ""}>{s.n || "★"}</b>
-          <span>
-            {s.name}
-            <small>{saysOf(t.parikrama, lang, s)}</small>
-          </span>
-          {s.at?.hasPhoto && <img src={`${fileUrl("placephoto", s.at.id)}?v=${encodeURIComponent(s.at.modified)}`} alt="" loading="lazy" />}
-        </button>
+        <Fragment key={s.n}>
+          {rule.days && s.day && s.day !== stops[s.n - 1].day && (
+            <button
+              className="route-day"
+              title={P.dayHint}
+              onClick={() => {
+                onDay(s.day!, s.n);
+                box.current?.querySelector(`[data-n="${s.n}"]`)?.scrollIntoView();
+              }}
+            >
+              <strong>{P.day(s.day)}</strong> {rule.days[s.day - 1].name}
+              <small>
+                {lengthOf(kms[s.day - 1], lang)} · {rule.days[s.day - 1].says}
+              </small>
+            </button>
+          )}
+          <button data-n={s.n} className={s.n === on ? "on" : ""} aria-current={s.n === on} onClick={() => onPick(s.n)}>
+            <b className={s.off ? "off" : ""}>{s.n || "★"}</b>
+            <span>
+              {s.name}
+              <small>{saysOf(P, lang, s, long, !!rule.days)}</small>
+            </span>
+            {s.at?.hasPhoto && <img src={photoOf(s.at)} alt="" loading="lazy" />}
+          </button>
+        </Fragment>
       ))}
     </nav>
   );
 }
 
-function StopPage({ p, catalog, stops, stop, onStop }: { p: Props; catalog: Catalog; stops: Stop[]; stop: Stop; onStop: (n: number) => void }) {
+function StopPage({ p, catalog, long, days, stops, stop, onStop }: { p: Props; catalog: Catalog; long: number; days: boolean; stops: Stop[]; stop: Stop; onStop: (n: number) => void }) {
   const P = p.t.parikrama;
   const [before, after] = [stops[stop.n - 1], stops[stop.n + 1] ?? stops[0]];
-  const says = saysOf(P, p.lang, stop);
+  const says = [stop.day && P.day(stop.day), saysOf(P, p.lang, stop, long, days)].filter(Boolean).join(" · ");
   const finds = <StopFinds p={p} catalog={catalog} stop={stop} />;
   return (
     <div className="stop-page">
