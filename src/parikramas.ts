@@ -23,7 +23,7 @@ export interface DayRule {
   says: string;
 }
 export interface ParikramaRule {
-  key: "vrndavana" | "govardhana" | "radha-kunda" | "navadvipa";
+  key: "vrndavana" | "govardhana" | "radha-kunda" | "mathura" | "nandagrama" | "bhandiravana" | "navadvipa";
   /** walked in a day, or in several */
   group: "short" | "long";
   /** the tīrtha whose picture is on its card */
@@ -439,7 +439,177 @@ export const NAVADVIPA: ParikramaRule = {
   ],
 };
 
-export const PARIKRAMAS = [VRNDAVANA, RADHA_KUNDA, GOVARDHANA, NAVADVIPA];
+const MATHURA_WORDS = "mathura OR madhupuri";
+/** (a name that is also of someone or something else: only where Mathurā is said too) */
+const mathura = (place: string, find: string, off?: true): StopRule => at(place, `${MATHURA_WORDS} ${find}`, off);
+
+/** The round of Mathurā (30-12-2026), in the order of the book, which is that of its map: from Viśrāma-ghāṭa to the south along the Yamunā,
+ *  round the town by the west and back by the northern ghāṭas. The temples inside the town, those of the «inner» round of the book, go at the
+ *  end. */
+export const MATHURA: ParikramaRule = {
+  key: "mathura",
+  group: "short",
+  cover: "Viśrāma-ghāṭa",
+  miles: 10,
+  source: "Śrī Vraja-maṇḍala Parikramā, p. 36–88",
+  credit: "© OpenStreetMap contributors",
+  says: /mathura (?:parikram|mahim|mahat|dham|mandal|meets|class am parikram)|kr[is]+h?na ?in ?mathura|gokula and mathura|braj mathura|dh?ruva ?ti|d[ua]rvasa[\w ]*(?:as[hr]+am|tila|temple)|vish?ram\w* ?gh|janma ?(?:sthan|bhu)|bhut[ei]s[hvw]+ar/,
+  words: `${MATHURA_WORDS} parikrama OR visrama OR ghata OR bhutesvara OR mahatmya OR "janma sthana"`,
+  stops: [
+    at("Viśrāma-ghāṭa", '"visrama ghata" OR "vishram ghat" OR "visrama ghat" OR "visrama tirtha" OR "visranti tirtha" OR "visranti ghata"'),
+    at("Pīpaleśvara Mahādeva", "pipalesvara OR pippalesvara OR pipaleshwar"),
+    mathura("Prayāga-tīrtha (Mathurā)", '"prayaga tirtha" OR "prayaga ghata" OR "veni madhava"'),
+    mathura("Bengālī-ghāṭa: Tinduka-tīrtha", '"bengali ghata" OR "bengali ghat" OR "tinduka tirtha" OR "guhya tirtha" OR "dandi ghata"'),
+    mathura("Sūrya-tīrtha (Mathurā)", '"surya tirtha" OR "vata svami" OR "surya ghata"'),
+    at("Dhruva-ṭīlā", '"dhruva tila" OR "dhruva tirtha" OR "dhruva ghata"'),
+    mathura("Ṛṣi-tīrtha and Sapta-ṛṣi-ṭīlā", '"rsi tirtha" OR "sapta rsi tila" OR "saptarsi tila"'),
+    mathura("Bali Mahārāja’s ṭīlā (Mathurā)", '"bali tila" OR "bali maharaja" tila OR hill OR mound'),
+    mathura("Akrūra-bhavana (Mathurā)", '"akrura bhavana" OR "akrura bhavan" OR "akrura\'s house" OR "house of akrura"'),
+    mathura("Kubjā-kūpa", "kubja OR trivakra"),
+    mathura("Raṅgeśvara Mahādeva", 'rangesvara OR rangabhumi OR "wrestling arena" OR kuvalayapida'),
+    mathura("Śrī Keśavajī Gauḍīya Maṭha (Mathurā)", '"kesavaji gaudiya" OR "keshavaji gaudiya" OR "kesavji gaudiya" OR "kesavaji gaudiya matha"'),
+    mathura("Śiva-tāla (Mathurā)", '"siva tala" OR "shiv tal" OR sivatala'),
+    mathura("Kaṅkālī-devī", 'kankali OR "kamsa kali"'),
+    mathura("Balabhadra-kuṇḍa (Mathurā)", '"balabhadra kunda"'),
+    at("Bhūteśvara Mahādeva", 'bhutesvara OR bhuteshwar OR "patala devi"'),
+    at("Potrā-kuṇḍa", '"potra kunda" OR "potara kunda" OR "potara kund" OR "pavitra kunda"'),
+    mathura("Śrī Kṛṣṇa Janma-sthāna", '"krsna janma sthana" OR "krsna janmasthana" OR "krsna janma bhumi" OR "krsna janmabhumi" OR "birthplace of krsna" OR "krsna\'s birthplace" OR "kesava deva" OR kesavadeva OR "adi kesava" OR "kamsa\'s prison"'),
+    mathura("Jñāna-vāpī", '"jnana vapi" OR "jnana bavadi" OR "gyan vapi"'),
+    mathura("Mahāvidyā-devī", "mahavidya OR ambikavana"),
+    mathura("Sarasvatī-kuṇḍa (Mathurā)", '"sarasvati kunda" OR "camunda devi" OR camunda'),
+    mathura("Rajaka-badha-ṭīlā", "rajaka OR washerman"),
+    mathura("Gokarṇa Mahādeva (Mathurā)", "gokarna OR gokarnesvara"),
+    mathura("Ambarīṣa-ṭīlā", '"ambarisa tila" OR "ambarisa maharaja" OR "maharaja ambarisa" tila OR yamuna'),
+    mathura("Cakra-tīrtha (Mathurā)", '"cakra tirtha"'),
+    mathura("Kṛṣṇa-gaṅgā-ghāṭa: Sarasvatī-patana-tīrtha", '"krsna ganga" OR "sarasvati patana"'),
+    mathura("Gau-ghāṭa: Soma-tīrtha (Mathurā)", '"gau ghata" OR "soma tirtha" OR "go ghata"'),
+    mathura("Kaṁsa-kilā", '"kamsa kila" OR "kamsa\'s fort" OR "fort of kamsa" OR "kamsa\'s palace"'),
+    mathura("Svāmī-ghāṭa: Vasudeva-ghāṭa (Mathurā)", '"svami ghata" OR "vasudeva ghata" OR "samyamana tirtha" OR "swami ghat"'),
+    mathura("Asi-kuṇḍa and Nava-tīrtha", '"asi kunda" OR asikunda OR "nava tirtha" OR manikarnika'),
+    mathura("Gatāśrama-Nārāyaṇa", 'gatasrama OR "gata srama" OR carcika', true),
+    mathura("Sapta-sāmudrī-kūpa", '"sapta samudri" OR "sapta samudra" OR "sapta samudrika"', true),
+    mathura("Dīrgha-Viṣṇu (Mathurā)", '"dirgha visnu"', true),
+    mathura("Mathurā-devī", '"mathura devi"', true),
+    mathura("Padmanābha (Mathurā)", 'padmanabhaji OR "padmanabha temple" OR "temple of padmanabha" OR "temple of sri padmanabha"', true),
+    mathura("Ādi-varāha and Śveta-varāha (Mathurā)", '"adi varaha" OR "sveta varaha" OR "krsna varaha" temple OR mandira OR deity OR deities', true),
+    mathura("Dvārakādhīśa (Mathurā)", '"dvarakadhisa temple" OR "dvarakadhisa mandira" OR "temple of dvarakadhisa" OR "temple of sri dvarakadhisa" OR "dvarakadisa temple" OR "dvarakadisa mandira" OR "dwarkadhish temple"', true),
+  ],
+  // (the streets of OpenStreetMap that the map of the book follows; bends of less than four metres left out)
+  path:
+    "27.50571,77.68555 27.50460,77.68663 27.50044,77.69162 27.49959,77.69232 27.49839,77.69372 27.49911,77.69294 " +
+    "27.49917,77.69277 27.49978,77.69219 27.49896,77.69238 27.49883,77.69201 27.49903,77.69166 27.49853,77.69170 " +
+    "27.49729,77.69262 27.49736,77.69138 27.49755,77.69056 27.49739,77.69054 27.49663,77.68947 27.49661,77.68805 " +
+    "27.49615,77.68735 27.49643,77.68571 27.49605,77.68556 27.49621,77.68453 27.49646,77.68453 27.49643,77.68344 " +
+    "27.49660,77.68215 27.49672,77.68213 27.49678,77.68174 27.49722,77.68112 27.49740,77.68032 27.49712,77.68023 " +
+    "27.49730,77.67977 27.49613,77.67912 27.49656,77.67803 27.49626,77.67759 27.49637,77.67731 27.49537,77.67672 " +
+    "27.49473,77.67582 27.49400,77.67517 27.49478,77.67440 27.49491,77.67444 27.49562,77.67377 27.49458,77.67159 " +
+    "27.49628,77.67051 27.49662,77.66790 27.49682,77.66750 27.49743,77.66696 27.49767,77.66697 27.49777,77.66708 " +
+    "27.49815,77.66700 27.49942,77.66780 27.49932,77.66795 27.49972,77.66826 27.49973,77.66851 27.49998,77.66862 " +
+    "27.49994,77.66900 27.50022,77.66936 27.50113,77.66966 27.50136,77.66886 27.50240,77.66935 27.50323,77.66796 " +
+    "27.50407,77.66820 27.50396,77.66972 27.50407,77.66820 27.50442,77.66824 27.50476,77.66737 27.50520,77.66726 " +
+    "27.50676,77.66732 27.50723,77.66753 27.50801,77.66758 27.50869,77.66782 27.50917,77.66800 27.50923,77.66831 " +
+    "27.50936,77.66833 27.50984,77.66716 27.50999,77.66641 27.51197,77.66683 27.51228,77.66721 27.51283,77.66714 " +
+    "27.51341,77.66723 27.51328,77.66780 27.51322,77.67078 27.51328,77.67086 27.51320,77.67231 27.51221,77.67295 " +
+    "27.51463,77.67421 27.51591,77.67337 27.51591,77.67420 27.51538,77.67594 27.51457,77.67588 27.51425,77.67599 " +
+    "27.51366,77.67637 27.51315,77.67690 27.51267,77.67709 27.51191,77.67778 27.51181,77.67768 27.51155,77.67776 " +
+    "27.51030,77.67951 27.51063,77.67988 27.51058,77.68013 27.50949,77.68122 27.50907,77.68194 27.50889,77.68192 " +
+    "27.50718,77.68378 27.50689,77.68399 27.50571,77.68555",
+};
+
+const NANDAGRAMA_WORDS = "nandagrama OR nandagaon OR nandgaon OR nandagram OR nandisvara";
+/** (a name that is also of someone or something else: only where Nandagrāma is said too) */
+const nanda = (place: string, find: string, off?: true): StopRule => at(place, `${NANDAGRAMA_WORDS} ${find}`, off);
+
+/** The round of Nandagāon (30-12-2026), in the order of the book: down from the house of Nanda to the south, by the west to Caraṇa-pahāḍī, by the
+ *  north to Pāvana-sarovara and back by the east. The ponds and groves away from it go after the stop from which one goes to them. */
+export const NANDAGRAMA: ParikramaRule = {
+  key: "nandagrama",
+  group: "short",
+  cover: "Nandagrāma",
+  miles: 4,
+  source: "Śrī Vraja-maṇḍala Parikramā, p. 357–399",
+  credit: "© OpenStreetMap contributors",
+  // («Nandgram Dhām» is the name of a site)
+  says: /nanda? ?g(?:r?am|a[ou]n)(?! ?dh)|nandis[hvw]|pav[ae]na? ?sar|t[ei]r ?kadam|uddhava? ?ky/,
+  words: NANDAGRAMA_WORDS,
+  stops: [
+    at("Nandagrāma", NANDAGRAMA_WORDS),
+    nanda("Dadhi-manthana-sthala (Nandagrāma)", '"dadhi manthana" OR "yoghurt pot" OR "yogurt pot" OR "churning yogurt" OR "churning yoghurt" OR "churned yogurt"'),
+    at("Nanda-kuṇḍa and Nanda-baiṭhaka (Nandagrāma)", '"nanda kunda" OR "nanda baithaka" OR "nanda baithak"'),
+    at("Yaśodā-kuṇḍa (Nandagrāma)", '"yasoda kunda"'),
+    at("Hāū-bilāū", '"hau bilau" OR haubilau OR haua OR hobgoblin yasoda OR yasodamayi'),
+    at("Madhusūdana-kuṇḍa (Nandagrāma)", '"madhusudana kunda"'),
+    at("Pānīhārī-kuṇḍa", '"panihari kunda" OR panihari OR "panaghata kunda"'),
+    nanda("Caraṇa-pahāḍī (Nandagrāma)", '"carana pahadi" OR "carana pahari" OR "charan pahari"'),
+    nanda("Vṛndā-kuṇḍa and Vṛndā-devī’s kuñja", '"vrnda kunda" OR "vrinda kund" OR "vrnda devi" OR "vrndadevi"', true),
+    at("Pāvana-sarovara", '"pavana sarovara" OR "pavana sarovar" OR "pavan sarovar" OR "pavana kunda"'),
+    at("Sanātana Gosvāmī’s bhajana-kuṭī (Pāvana-sarovara)", '"pavana sarovara" OR "pavana sarovar" OR "pavan sarovar" OR "pavana kunda" "sanatana gosvami"'),
+    at("Taḍāga-tīrtha (Nandagrāma)", '"tadaga tirtha" OR khunnahara OR "dhovani kunda" OR "parjanya" sons OR son narada', true),
+    at("Motī-kuṇḍa", '"moti kunda" OR "moti kund" OR "mukta kunda" OR "field of pearls" OR "sowed pearls" OR "planted pearls"', true),
+    at("Phulvārī-kuṇḍa and Sāhasī-kuṇḍa", 'phulvari OR phulavari OR "sahasi kunda" OR "sarasi kunda" OR "vilasa vata"', true),
+    at("Ṭer-kadamba", '"ter kadamba" OR terkadamba OR "ter kadamb" OR "tera kadamba" OR "teri kadamba"', true),
+    at("Rūpa Gosvāmī’s bhajana-kuṭī (Ṭer-kadamba)", '"ter kadamba" OR terkadamba OR "ter kadamb" OR "tera kadamba" OR "teri kadamba" "rupa gosvami"', true),
+    at("Nanda-bāga", '"nanda baga" OR "nanda bagh" OR "nanda bagica"', true),
+    at("Āśeśvara Mahādeva", "asesvara OR asisesvara OR ashisheshwar OR asheshwar", true),
+    at("Jogiyā-sthala", '"jogiya sthala" OR "alakha niranjana" OR "alakh niranjan" OR "alakha niranjan"', true),
+    at("Chācha-kuṇḍa", '"chacha kunda" OR "chach kunda" OR "chachiya kunda" OR jhagadaki'),
+    nanda("Kṛṣṇa-kuṇḍa (Nandagrāma)", '"krsna kunda"'),
+    nanda("Sūrya-kuṇḍa (Nandagrāma)", '"surya kunda"'),
+    nanda("Lalitā-kuṇḍa (Nandagrāma)", '"lalita kunda"', true),
+    at("Uddhava-kyārī", '"uddhava kyari" OR "uddhava kiyari" OR "uddhava kiari" OR "kadamba kyari"', true),
+    nanda("Paurṇamāsī’s cave (Nandagrāma)", "paurnamasi OR purnamasi cave OR gupha OR hut OR cottage OR kutira OR kunda OR domanavana", true),
+  ],
+  // (the roads and paths of OpenStreetMap that the map of the book follows; bends of less than four metres left out)
+  path:
+    "27.71120,77.38565 27.71068,77.38551 27.71004,77.38552 27.70887,77.38590 27.70877,77.38554 27.70872,77.38480 " +
+    "27.70582,77.38506 27.70604,77.38396 27.70602,77.38349 27.70525,77.38191 27.70528,77.38155 27.70607,77.38052 " +
+    "27.70598,77.38026 27.70651,77.37947 27.70749,77.37846 27.70751,77.37823 27.70777,77.37755 27.70781,77.37738 " +
+    "27.70773,77.37710 27.70737,77.37647 27.70742,77.37594 27.70717,77.37513 27.70715,77.37487 27.71338,77.38087 " +
+    "27.71368,77.38137 27.71436,77.38340 27.71456,77.38377 27.71620,77.38560 27.71583,77.38583 27.71345,77.38784 " +
+    "27.71283,77.38827 27.71209,77.38857 27.71213,77.38898 27.71209,77.38857 27.70919,77.38941 27.70534,77.38856 " +
+    "27.70582,77.38506 27.70872,77.38480 27.70877,77.38554 27.70887,77.38590 27.71004,77.38552 27.71068,77.38551 " +
+    "27.71120,77.38565",
+};
+
+const BHANDIRA = 'bhandiravana OR bhandiravata OR bhandirvan OR bhandirvat OR "bhandira vana" OR "bhandira vata"';
+/** (a name that is also of a place somewhere else: only where Bhāṇḍīravana is said too) */
+const bhandira = (place: string, find: string, off?: true): StopRule => at(place, `${BHANDIRA} ${find}`, off);
+
+/** The round of Bhāṇḍīravana (30-12-2026): the banyan and the temples beside it, and the grove of the other Vaṁśīvaṭa, past the village. One
+ *  comes back by the same way. */
+export const BHANDIRAVANA: ParikramaRule = {
+  key: "bhandiravana",
+  group: "short",
+  cover: "Bhāṇḍīravana",
+  source: "Śrī Vraja-maṇḍala Parikramā, p. 478–485",
+  credit: "© OpenStreetMap contributors",
+  says: /bh?andir/,
+  words: BHANDIRA,
+  stops: [
+    at("Bhāṇḍīravana", BHANDIRA),
+    bhandira("Bhāṇḍīra-bihārī Temple (Bhāṇḍīravana)", 'marriage OR married OR wedding OR gandharva OR "bhandira bihari"'),
+    bhandira("Veṇu-kūpa (Bhāṇḍīravana)", '"venu kupa" OR venukupa OR vatsasura well OR kupa OR tirthas'),
+    bhandira("Baladeva Temple (Bhāṇḍīravana)", "baladeva OR dauji OR balarama temple OR mandira OR pralamba OR pralambasura"),
+    at("Chāherī", '"chaheri" OR "chaheri gaon" OR bijauli'),
+    bhandira("Vaṁśīvaṭa and the temple of Śrīdāma (Bhāṇḍīravana)", 'vamsivata OR "vamsi vata" OR sridama'),
+    bhandira("Śyāma-talaiyā (Bhāṇḍīravana)", '"syama talaiya"'),
+    at("Muñjāṭavī", 'munjatavi OR munjavana OR "munja forest" OR isikatavi OR agiyara', true),
+  ],
+  // (its road in OpenStreetMap; the lane from the village to the grove, which is not there, from the satellite)
+  path:
+    "27.65589,77.70690 27.65571,77.70706 27.65547,77.70725 27.65415,77.70881 27.65383,77.70901 27.65252,77.70960 " +
+    "27.65237,77.70979 27.65172,77.71078 27.65155,77.71090 27.65151,77.71085 27.65139,77.71074 27.65121,77.71067 " +
+    "27.65100,77.71062 27.65083,77.71051 27.65070,77.71043 27.65081,77.70993 27.65090,77.70956 27.65097,77.70924 " +
+    "27.65107,77.70900 27.65117,77.70873 27.65129,77.70841 27.65134,77.70811 27.65129,77.70755 27.65137,77.70743 " +
+    "27.65148,77.70721 27.65153,77.70694 27.65146,77.70673 27.65149,77.70638 27.65146,77.70673 27.65153,77.70694 " +
+    "27.65148,77.70721 27.65137,77.70743 27.65129,77.70755 27.65134,77.70811 27.65129,77.70841 27.65117,77.70873 " +
+    "27.65107,77.70900 27.65097,77.70924 27.65090,77.70956 27.65081,77.70993 27.65070,77.71043 27.65083,77.71051 " +
+    "27.65100,77.71062 27.65121,77.71067 27.65139,77.71074 27.65151,77.71085 27.65155,77.71090 27.65172,77.71078 " +
+    "27.65237,77.70979 27.65252,77.70960 27.65383,77.70901 27.65415,77.70881 27.65547,77.70725 27.65571,77.70706 " +
+    "27.65589,77.70690",
+};
+
+export const PARIKRAMAS = [VRNDAVANA, RADHA_KUNDA, GOVARDHANA, MATHURA, NANDAGRAMA, BHANDIRAVANA, NAVADVIPA];
 export type ParikramaKey = ParikramaRule["key"];
 
 // ------------------------------------------------------------------ the path

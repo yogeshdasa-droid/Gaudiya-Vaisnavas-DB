@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Place } from "./api";
 import { nameMatcher, type Item } from "./catalog";
-import { GOVARDHANA, isAbout, kmAlong, kmBetween, kmOf, marksIt, NAVADVIPA, PARIKRAMAS, pathsOf, Point, RADHA_KUNDA, stopsOf, VRNDAVANA } from "./parikramas";
+import { BHANDIRAVANA, GOVARDHANA, isAbout, kmAlong, kmBetween, kmOf, marksIt, MATHURA, NANDAGRAMA, NAVADVIPA, PARIKRAMAS, pathsOf, Point, RADHA_KUNDA, stopsOf, VRNDAVANA } from "./parikramas";
 
 const place = (name: string, more: Partial<Place> = {}): Place => ({ id: 1, name, aka: "", region: "Govardhana, Vraja", location: "", about: "", source: "", lat: null, lon: null, people: [], texts: [], modified: "", hasPhoto: false, images: [], ...more });
 
@@ -34,6 +34,30 @@ describe("the path of a parikramā", () => {
     expect(Math.max(...path.slice(1).map((p, i) => kmBetween(path[i], p)))).toBeLessThan(0.5);
     const [north, south] = [Math.max(...path.map((p) => p[0])), Math.min(...path.map((p) => p[0]))];
     expect(path.findIndex((p) => p[0] === north)).toBeLessThan(path.findIndex((p) => p[0] === south));
+  });
+  it("that of Mathurā is a round of some ten kilometres: south along the Yamunā, by the west, and back by the northern ghāṭas", () => {
+    const [path] = pathsOf(MATHURA);
+    expect(path[0]).toEqual(path[path.length - 1]);
+    expect(path.every((p) => p[0] > 27.49 && p[0] < 27.52 && p[1] > 77.66 && p[1] < 77.7)).toBe(true);
+    expect(kmOf(path)).toBeGreaterThan(10);
+    expect(kmOf(path)).toBeLessThan(11);
+    expect(Math.max(...path.slice(1).map((p, i) => kmBetween(path[i], p)))).toBeLessThan(0.7);
+    const first = (by: (p: Point) => number) => path.findIndex((p) => by(p) === Math.max(...path.map(by)));
+    // (east, south, west, north)
+    const [east, south, west, north] = [first((p) => p[1]), first((p) => -p[0]), first((p) => -p[1]), first((p) => p[0])];
+    expect([east, south, west, north]).toEqual([east, south, west, north].sort((a, b) => a - b));
+  });
+  it("that of Nandagāon is a round of some six kilometres, and that of Bhāṇḍīravana goes and comes back by the same way", () => {
+    const [nanda] = pathsOf(NANDAGRAMA);
+    expect(nanda[0]).toEqual(nanda[nanda.length - 1]);
+    expect(nanda.every((p) => p[0] > 27.7 && p[0] < 27.72 && p[1] > 77.37 && p[1] < 77.392)).toBe(true);
+    expect(kmOf(nanda)).toBeGreaterThan(5);
+    expect(kmOf(nanda)).toBeLessThan(6.5);
+    const [there] = pathsOf(BHANDIRAVANA);
+    expect(there).toEqual([...there].reverse());
+    expect(kmOf(there)).toBeGreaterThan(2);
+    expect(kmOf(there)).toBeLessThan(3);
+    for (const path of [nanda, there]) expect(Math.max(...path.slice(1).map((p, i) => kmBetween(path[i], p)))).toBeLessThan(1);
   });
   it("those of the five days of Navadvīpa: all of them in the dhāma, without jumps, and two of them come back", () => {
     const days = pathsOf(NAVADVIPA);
@@ -74,6 +98,7 @@ describe("the stops", () => {
     }
     expect(RADHA_KUNDA.stops.length).toBe(34);
     expect(VRNDAVANA.stops.length).toBe(58);
+    expect([MATHURA, NANDAGRAMA, BHANDIRAVANA].map((r) => r.stops.length)).toEqual([37, 25, 8]);
   });
   it("of several days: one day after another, each with its own, and the kilometres begin again with it", () => {
     expect(NAVADVIPA.stops[0].day).toBeUndefined();
@@ -163,6 +188,16 @@ describe("what is about it", () => {
   it("Vṛndāvana: its parikramā, its glories and its places; not every class given there, nor who is called so", () => {
     for (const s of ["20071028VRINDAVAN Imlitala P1 OF PARIKRAMA", "Vamsivat", "20021118VRINDAVAN MAHIMA", "Seva Kunj 1996", "Kesi ghat"]) expect(isAbout(VRNDAVANA, item(s)), s).toBe(true);
     for (const s of ["20081017_Vrindavan Class AM", "Śrīla Vṛndāvana dāsa Ṭhākura", "Govardhana"]) expect(isAbout(VRNDAVANA, item(s)), s).toBe(false);
+  });
+  it("Mathurā: its places and what Kṛṣṇa did there; not every class given there", () => {
+    for (const s of ["Mathurā parikramā", "19971024_Mathura Class AM Parikrama Madhu Bihari Madhuvan  Druva Tila P4 Tape 6", "KRSNAINMATHURA", "20000927MATHURA_KRSNA_IN_MATHURA", "Mathura Meets Vrndavana", "19981109MATHURA DARVASA TEMPLE INSTALATION", "Vishram ghat", "Viśrāma-ghāṭa", "Bhūteśvara Mahādeva", "Janmasthan"]) expect(isAbout(MATHURA, item(s)), s).toBe(true);
+    for (const s of ["20031001_MATHURA_PM_HINDIENG", "19940813_Mathura VK 29", "Janmāṣṭamī", "Mathurā Dāsa", "Durvāsā Muni"]) expect(isAbout(MATHURA, item(s)), s).toBe(false);
+  });
+  it("Nandagrāma and Bhāṇḍīravana, as they are written in the names of the recordings", () => {
+    for (const s of ["19971108NANDAGAON_710_B_PARIKRAMA", "Nandagrāma", "Varshana  Nandagram Caran Pahari", "prema sarovara,sanket,pavan sarovar", "TER_KADAMBA_MANA_SAROVARA", "Uddhava-kyārī", "Nandīśvara"]) expect(isAbout(NANDAGRAMA, item(s)), s).toBe(true);
+    for (const s of ["Nandgram Dhām — Śrīla Bhaktivinoda Ṭhākura", "Nandotsava", "Nanda Mahārāja", "Ānandavana"]) expect(isAbout(NANDAGRAMA, item(s)), s).toBe(false);
+    for (const s of ["VRAJATATTVA BANDIRVAT MARRIAGE", "Bhāṇḍīravana", "20001015_Vrindavan Bhandirvan Vamsi Vat"]) expect(isAbout(BHANDIRAVANA, item(s)), s).toBe(true);
+    for (const s of ["Rādhā-Govinda Mandir", "Vamsi Vat"]) expect(isAbout(BHANDIRAVANA, item(s)), s).toBe(false);
   });
   it("Navadvīpa: its parikramā, its glories and its islands; not every class given there", () => {
     for (const s of ["Navadvīpa-Dhāma", "Śrī Navadvīpa-dhāma-māhātmya", "Navadvip Parikrama day 2", "20040302_ANTARDVIPA", "Godrumadvīpa 1998", "Glories of Navadvip", "Mayapur 1997", "Champahati", "Rtudvipa"]) expect(isAbout(NAVADVIPA, item(s)), s).toBe(true);
