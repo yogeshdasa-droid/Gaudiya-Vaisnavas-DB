@@ -4,6 +4,7 @@
 import type { TocEntry } from "./api";
 import { breathe, calm, type Chapter, numberOf, type Part, tidyTitle, words } from "./chapters";
 import { goesOn } from "./pages";
+import { titleOf } from "./verseRefs";
 
 /** a title of the EPUB, and the first words that are read there */
 export interface EpubChapter {
@@ -21,20 +22,25 @@ const roman = (s: string) => {
   const v: Record<string, number> = { i: 1, v: 5, x: 10, l: 50, c: 100 };
   return [...s].reduce((n, c, i) => n + (v[c] < (v[s[i + 1]] ?? 0) ? -v[c] : v[c]), 0);
 };
+/** «one hundred and thirtynine» → 139, «XIV» → 14, «7» → 7 */
+function countOf(text: string): number {
+  const said = text.toLowerCase().trim();
+  if (/^\d/.test(said)) return parseInt(said, 10);
+  if (/^[ivxlc]+$/.test(said)) return roman(said);
+  let n = 0;
+  for (const w of said.match(new RegExp(UNIT, "g")) ?? []) {
+    if (w === "hundred") n = Math.max(1, n) * 100;
+    else n += { sixty: 60, seventy: 70, eighty: 80, ninety: 90 }[w] ?? numberOf(w);
+  }
+  return n;
+}
 /** «Chapter one hundred and thirtynine» → «Chapter 139» */
 function inFigures(title: string): string {
   const m = LABELLED.exec(title);
   if (!m) return title;
   const [unit, ...rest] = m[0].split(/\s+/);
-  const said = rest.join(" ").toLowerCase();
-  let n = 0;
-  if (/^\d/.test(said)) return title;
-  if (/^[ivxlc]+$/.test(said)) n = roman(said);
-  else
-    for (const w of said.match(new RegExp(UNIT, "g")) ?? []) {
-      if (w === "hundred") n = Math.max(1, n) * 100;
-      else n += { sixty: 60, seventy: 70, eighty: 80, ninety: 90 }[w] ?? numberOf(w);
-    }
+  if (/^\d/.test(rest[0])) return title;
+  const n = countOf(rest.join(" "));
   return n ? `${unit[0].toUpperCase()}${unit.slice(1).toLowerCase()} ${n}${title.slice(m[0].length)}` : title;
 }
 const DIVISION = /^(?:part|parte|book|libro|canto|division)\s+(?:\d{1,3}|[ivxl]{1,7}|\p{L}{3,9})(?!\p{L})/iu;
@@ -235,6 +241,75 @@ export function fromSongs(parts: Part[]): Chapter[] {
     put(p.text.length);
   }
   return songs >= 4 ? out : [];
+}
+
+// ---------------------------------------------------------------- the books kept in one piece
+
+/** as many letters as thirty pages, more or less: with fewer, a book needs no contents */
+export const LONG_BOOK = 60000;
+/** A book whose parts are only pieces of one long text («Krsna Book», «Krsna Book (2)»…): it says nothing of its chapters. */
+export const inOnePiece = (toc: Pick<TocEntry, "heading" | "ordinal">[]) => toc.length > 0 && ownContents(toc).length < 2;
+
+// («Chapter Thirteen Five Potent Forms…» is the thirteenth, and not the eighteenth)
+const ONES = "one|two|three|four|five|six|seven|eight|nine|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|primero|segundo|tercero";
+const WORDY = new RegExp(`^(?:(?:(?:one|two|three) )?hundred(?: and)?[ -]?)?(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -]?(?:${ONES}))?|ten(?:th)?|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|diez|once|doce|${ONES})(?!\\p{L})`, "iu");
+/** the name of a chapter, if a line is one (a whole paragraph is not) */
+const nameIn = (line: string) => {
+  // («Evening PastimesEvening Pastimes (6:00 p.m. - 8:24 p.m.)»: written twice, and with its hours)
+  const s = line.replace(/[*_#>]+/g, " ").trim().replace(/\s*\([^()]*\d[^()]*\)$/, "").replace(/^(.{6,}?)\s*\1$/, "$1");
+  return s.length <= 110 && !/[.,;:]$/.test(s) ? goodTitle(s) : null;
+};
+
+/** The chapters of a long text by the lines that name them: «Chapter Seventy-one», and under it «Krsna Liberates King Nrga». The
+ *  contents printed at the beginning are not the chapters, but they know their names (30-12-2026). */
+export function fromLabels(parts: Part[], book = ""): Chapter[] {
+  interface Label {
+    n: number;
+    unit: string;
+    name: string | null;
+    k: number;
+    i: number;
+    /** from the beginning of the book */
+    far: number;
+  }
+  const all: Label[] = [];
+  let before = 0;
+  for (const [k, p] of parts.entries()) {
+    for (const m of p.text.matchAll(/^[ \t>*_#]*(chapter|cap[ií]tulo)[ \t]+([^\n]+)$/gimu)) {
+      // (its number, in figures or in words, and the rest of the line)
+      const said = /^(?:\d{1,3}|[ivxlc]{1,9})(?![\p{L}\d])/iu.exec(m[2])?.[0] ?? WORDY.exec(m[2])?.[0];
+      const n = said ? countOf(said) : 0;
+      if (!n) continue;
+      const rest = m[2].slice(said!.length).replace(/^[*_]*[ \t]*[:.–—-]*[ \t]*/, "").replace(/[*_ \t]+$/, "");
+      const name = rest ? nameIn(rest) : nameIn(/^\s*([^\n]+)/.exec(p.text.slice(m.index + m[0].length))?.[1] ?? "");
+      // («Chapter Nine of the Gītā says that…»: a sentence, if it is not marked as a title)
+      if (rest && !name && !/^[ \t>]*[*#]/.test(m[0])) continue;
+      all.push({ n, unit: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), name, k, i: m.index, far: before + m.index });
+    }
+    before += p.text.length;
+  }
+  // the printed contents: three or more, one right after another
+  const runs: Label[][] = [];
+  for (const x of all) {
+    const run = runs[runs.length - 1];
+    const last = run?.[run.length - 1];
+    if (last && x.n > last.n && x.far - last.far < 600) run.push(x);
+    else runs.push([x]);
+  }
+  const names = new Map(runs.filter((r) => r.length > 2).flatMap((r) => r.map((x) => [x.n, x.name] as const)));
+  // (the Caitanya-caritāmṛta, by the names that the app knows)
+  const lila = /^c[ah]*aitanya c[ah]*arit\w* .*?(adi|madhya|antya)\b/.exec(fold(book).replace(/^(?:sri|shri) /, ""))?.[1];
+  const known = (n: number) => (lila ? titleOf("CC", { adi: "Ādi", madhya: "Madhya", antya: "Antya" }[lila]!, n) : "");
+  const out: Chapter[] = [];
+  let last = 0;
+  for (const x of runs.filter((r) => r.length < 3).flat()) {
+    // (a second volume begins again)
+    if (!(x.n > last && x.n <= last + 4) && !(x.n === 1 && last > 2)) continue;
+    last = x.n;
+    const name = x.name ?? names.get(x.n) ?? known(x.n);
+    out.push({ title: `${x.unit} ${x.n}${name ? ` — ${name}` : ""}`, ord: parts[x.k].ordinal, at: x.i / Math.max(1, parts[x.k].text.length), level: 0 });
+  }
+  return out.length > 2 ? out : [];
 }
 
 // ---------------------------------------------------------------- the titles marked in the text

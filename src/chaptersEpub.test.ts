@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calm, type Chapter, type Part } from "./chapters";
-import { best, fromEpub, fromHeads, fromSongs, goodTitle, ownContents, withHand } from "./chaptersEpub";
+import { best, fromEpub, fromHeads, fromLabels, fromSongs, goodTitle, inOnePiece, ownContents, withHand } from "./chaptersEpub";
 
 const part = (ordinal: number, text: string): Part => ({ ordinal, heading: `pp. ${ordinal * 6 + 1}–${ordinal * 6 + 6}`, text });
 /** a different text each time, as in a book */
@@ -74,6 +74,43 @@ describe("the books of songs", () => {
   });
   it("three songs named in a book do not make it a book of songs", () => {
     expect(fromSongs([part(0, `Song 1\n\n${fill(1)}\n\nSong 2\n\n${fill(2)}`)])).toEqual([]);
+  });
+});
+
+describe("the books kept in one piece", () => {
+  it("their parts say nothing of their chapters", () => {
+    const toc = (l: (string | null)[]) => l.map((heading, ordinal) => ({ heading, ordinal }));
+    expect(inOnePiece(toc(["Krsna Book", "Krsna Book (2)", "Krsna Book (3)"]))).toBe(true);
+    expect(inOnePiece(toc([null]))).toBe(true);
+    expect(inOnePiece(toc(["Chapter 1", "Chapter 2", "Chapter 3"]))).toBe(false);
+    // (it is not known yet)
+    expect(inOnePiece([])).toBe(false);
+  });
+  it("the number in words, with the name beside it or under it", () => {
+    const l = fromLabels([
+      part(0, `Chapter Three Potent Forms of Devotional Service\n\n${fill(0)}\n\n**Chapter 4**\n\n**Devotional Qualifications**\n\n${fill(1)}`),
+      part(1, `${fill(2)}\n\nChapter Five\n\nSpontaneous Devotional Service\n\n${fill(3)}\n\nChapter Seven\n\nThis chapter says that ${fill(4)}`),
+    ]);
+    expect(l.map((c) => [c.title, c.ord])).toEqual([["Chapter 3 — Potent Forms of Devotional Service", 0], ["Chapter 4 — Devotional Qualifications", 0], ["Chapter 5 — Spontaneous Devotional Service", 1], ["Chapter 7", 1]]);
+  });
+  it("«Chapter Thirteen Five Potent Forms» is the thirteenth, and «Eighty-nine» one number", () => {
+    const words = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen"];
+    const l = fromLabels(words.map((w, i) => part(i, `Chapter ${w} Five Potent Forms\n\n${fill(i)}`)));
+    expect(names(l).slice(-1)).toEqual(["Chapter 13 — Five Potent Forms"]);
+    const far = fromLabels(["Eighty-six", "Eighty-seven", "Eighty-eight"].map((w, i) => part(i, `Chapter ${w}\n\nThe End\n\n${fill(i)}`)));
+    expect(names(far)).toEqual([]);
+  });
+  it("the contents printed at the beginning are not the chapters, but they know their names", () => {
+    const contents = ["At Dawn (3:36 a.m.)", "In the Forest", "The End of the Day"].map((s, i) => `**Chapter ${i + 1}** ${s}`).join("\n\n");
+    const text = `${contents}\n\nChapter 1\n\n${fill(0)} ${fill(1)}\n\nChapter 2\n\n${fill(2)} ${fill(3)}`;
+    const l = fromLabels([part(0, text), part(1, `Chapter 3 The End of the DayThe End of the Day\n\n${fill(4)}`)]);
+    expect(l.map((c) => [c.title, c.ord])).toEqual([["Chapter 1 — At Dawn", 0], ["Chapter 2 — In the Forest", 0], ["Chapter 3 — The End of the Day", 1]]);
+    expect(l[0].at).toBeCloseTo(text.lastIndexOf("Chapter 1\n") / text.length, 5);
+  });
+  it("a sentence that begins with a chapter is not one; the Caitanya-caritāmṛta, by the names the app knows", () => {
+    const parts = ["Five", "Six", "Seven"].map((w, i) => part(i, `Chapter ${["One", "Two", "Three"][i]}\n\n${fill(i)}\n\nChapter ${w} of the Bhagavad-gita says that ${fill(i + 5)}`));
+    expect(names(fromLabels(parts))).toEqual(["Chapter 1", "Chapter 2", "Chapter 3"]);
+    expect(names(fromLabels(parts, "Caitanya-caritamrita Adi Lila"))[0]).toBe("Chapter 1 — The Spiritual Masters");
   });
 });
 

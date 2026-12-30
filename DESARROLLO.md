@@ -538,6 +538,8 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 - **Capítulos** de los libros por páginas: el índice del PDF → los cantos («Song 1», `fromSongs`) → los del EPUB (`epub_chapters` en `library.rs`; solo si tiene el mismo texto) o los de su texto
   (índice impreso, líneas «Chapter…», las que cierran capítulo: `fromEnds`), los que digan más → los títulos marcados con «##» (`fromHeads`). Los elige `best`; y encima, los **puestos a mano**: una línea que empieza por un solo «# » es un capítulo y sale siempre, como está escrita (`withHand`). Se guardan en `doc_chapters`
   con el número de `FINDER` (hoy 3): si se cambia la forma de buscarlos, subirlo y se buscan otra vez al abrir cada libro. 248 de 311 los tienen; en los demás se ven las páginas.
+  **Los libros de una pieza** (`inOnePiece`: «Krsna Book», «Krsna Book (2)»…; solo de la colección «Libros»): si pasan de `LONG_BOOK` letras, por sus líneas «Chapter Sixteen», con el nombre al lado o debajo
+  (`fromLabels`); el índice impreso del principio no cuenta como capítulos, pero da los nombres; los del Caitanya-caritāmṛta, de `verse-chapters.json`. También se les pueden poner a mano.
   El sitio guardado es aproximado: `settle` guarda también sus primeras palabras (`said`) y `saidNear` las busca en la página. Al índice de un PDF enorme se le esperan 15 s, no más.
 - El capítulo señalado es el pulsado mientras no se pase la página (`chosen` en `Reader.tsx`); después, el del sitio (`chapterAt`).
 - **Subrayar** guarda la frase y cuál de sus repeticiones es (`quote`, `nth`), no su posición. Nada se subraya dos veces (`underlineOver` en `quotes.ts`, y `add_bookmark`): las mismas palabras
@@ -629,9 +631,12 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 
 ## 7. Pendientes e ideas
 
+### 0.49.1 (30-12-2026): el índice de los libros de una pieza
+- 20 libros que eran un solo texto seguido (*Krsna Book*, CC Ādi y Madhya, *Nectar of Devotion*…) tienen su índice por sus líneas «Chapter One» (`fromLabels`, §5). El Rust no cambia. 363 pruebas de la interfaz.
+- Los otros 47 largos no nombran sus capítulos; los cortos no lo necesitan. En todos vale «# Título».
+
 ### 0.49.0 (30-12-2026): los libros, como en Readest
 - La columna de capítulos y el estilo «Libro» (§5). Archivos nuevos: `chaptersEpub.ts`, `ContentsPanel.tsx`, `30-book.css`; comando nuevo `epub_chapters`. El formato de los datos no cambia (12). 181 pruebas de Rust + 13 «ignored», 358 de la interfaz.
-- Idea: 291 libros tienen una sola parte y salen sin índice; se podría sacar de los títulos o cantos de dentro.
 
 ### 0.48.0 (30-12-2026): Parikramā, cuatro vueltas más, y los EPUB desde las listas
 - **Parikramā**: Mathurā, Nandagrāma, Bhāṇḍīravana y la grande de Vraja, por días (§5). **Los EPUB, desde las listas** (`EpubButton.tsx`).
