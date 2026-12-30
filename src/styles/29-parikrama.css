@@ -95,8 +95,9 @@
 .route-list.of-days > p {
   padding-top: 10px;
 }
+/* (a stop is never left under the name of its day, that may take two lines) */
 .route-list.of-days button {
-  scroll-margin-top: 54px;
+  scroll-margin-top: 68px;
 }
 .route-list .route-day {
   position: sticky;

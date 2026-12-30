@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Place } from "./api";
-import { nameMatcher, type Item } from "./catalog";
-import { BHANDIRAVANA, GOVARDHANA, isAbout, kmAlong, kmBetween, kmOf, marksIt, MATHURA, NANDAGRAMA, NAVADVIPA, PARIKRAMAS, pathsOf, Point, RADHA_KUNDA, stopsOf, VRAJA, VRNDAVANA } from "./parikramas";
+import { hayOf, nameMatcher, type Item } from "./catalog";
+import { BHANDIRAVANA, GOVARDHANA, isAbout, kmAlong, kmBetween, kmOf, marksIt, matchesOf, MATHURA, NANDAGRAMA, NAVADVIPA, PARIKRAMAS, pathsOf, Point, RADHA_KUNDA, stopsOf, VRAJA, VRNDAVANA } from "./parikramas";
 
 const place = (name: string, more: Partial<Place> = {}): Place => ({ id: 1, name, aka: "", region: "Govardhana, Vraja", location: "", about: "", source: "", lat: null, lon: null, people: [], texts: [], modified: "", hasPhoto: false, images: [], ...more });
 
@@ -230,12 +230,21 @@ describe("what is about it", () => {
     for (const s of ["Rādhā-Govinda Mandir", "Vamsi Vat"]) expect(isAbout(BHANDIRAVANA, item(s)), s).toBe(false);
   });
   it("Vraja: its parikramā, and its places that have no round of their own", () => {
-    for (const s of ["1993_Braja mandal parikrama", "Vraj Parikrama tape 25", "Sri Vraja-Mandala Parikrama - 1st e", "20021111BRAJ PARIKRAMA", "1999BRAJA_MANDALA_PARILRAMA_TER_KADAMBA", "Kartik_2007 Nov 16 parikrama - Kamyavana", "19971109_BARSANA_714_715", "Khadiravana", "Bahulavan"]) expect(isAbout(VRAJA, item(s)), s).toBe(true);
-    for (const s of ["Vraja-līlā", "20070225 Sri Gaura-mandala Parikrama p1", "Vrajanātha", "Mathurā", "Kartik class"]) expect(isAbout(VRAJA, item(s)), s).toBe(false);
+    for (const s of ["1993_Braja mandal parikrama", "Vraj Parikrama tape 25", "Sri Vraja-Mandala Parikrama - 1st e", "20021111BRAJ PARIKRAMA", "1999BRAJA_MANDALA_PARILRAMA_TER_KADAMBA", "Kartik_2007 Nov 16 parikrama - Kamyavana", "19971109_BARSANA_714_715", "Khadiravana", "Bahulavan", "prema sarovara,sanket,pavan sarovar", "Rama ghata P1", "Akrura ghata", "Viharavan"]) expect(isAbout(VRAJA, item(s)), s).toBe(true);
+    for (const s of ["Vraja-līlā", "20070225 Sri Gaura-mandala Parikrama p1", "Vrajanātha", "Mathurā", "Kartik class", "Vihara", "Akrūra", "Rāma-navamī"]) expect(isAbout(VRAJA, item(s)), s).toBe(false);
   });
   it("Navadvīpa: its parikramā, its glories and its islands; not every class given there", () => {
     for (const s of ["Navadvīpa-Dhāma", "Śrī Navadvīpa-dhāma-māhātmya", "Navadvip Parikrama day 2", "20040302_ANTARDVIPA", "Godrumadvīpa 1998", "Glories of Navadvip", "Mayapur 1997", "Champahati", "Rtudvipa"]) expect(isAbout(NAVADVIPA, item(s)), s).toBe(true);
     for (const s of ["20050316_NAVADVIP_PM_BANGLAENG", "Navadvīpacandra Gosvāmī", "Vṛndāvana parikramā", "Madhya-līlā"]) expect(isAbout(NAVADVIPA, item(s)), s).toBe(false);
+  });
+  it("a stop: what names it, and nothing that only sounds the same", () => {
+    const of = (place: string, ...titles: string[]) => matchesOf(VRAJA.stops.find((x) => x.place === place)!, titles.map((x) => item(x, { hay: hayOf(x), all: hayOf(x) })), null).map((m) => m.item.title);
+    expect(of("Rāval", "Vraja Parikrama Raval Gokula", "Why Guru Travels", "At Ravel", "Talk with traveling party", "Withdrawal of the Cosmic Creations")).toEqual(["Vraja Parikrama Raval Gokula", "At Ravel"]);
+    // (alone in a name it is the village; inside a text it would be the Sanskrit word)
+    expect(of("Jāvaṭa", "Javat, Kosi", "Yavat", "Varshana Yavat Baithan", "Yāvaṭa", "Yajña")).toEqual(["Javat, Kosi", "Yavat", "Varshana Yavat Baithan", "Yāvaṭa"]);
+    const texts = new Map([["Talk", { at: 0, times: 1, score: 1 }]]);
+    expect(matchesOf(VRAJA.stops.find((x) => x.place === "Jāvaṭa")!, [item("Talk", { hay: " talk", all: " talk" }), item("Yavat", { hay: " yavat", all: " yavat" })], texts).map((m) => [m.item.title, m.named])).toEqual([["Talk", false], ["Yavat", true]]);
+    expect(of("Māna-sarovara (Vraja)", "Braja Mandala Ter Kadamba Mana Sarovara", "Kailasa and Mana Sarovara")).toEqual(["Braja Mandala Ter Kadamba Mana Sarovara"]);
   });
   it("a minute marked in a recording is of the stop that its note names", () => {
     const [stop] = stopsOf(GOVARDHANA, [place("Kusuma-sarovara", { aka: "Kusum Sarovar" })]).filter((s) => s.at);

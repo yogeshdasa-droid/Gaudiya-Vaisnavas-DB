@@ -3,7 +3,7 @@
 // library. Nothing is made up: the order is that of the book, the path that of the map, and a stop whose place is not
 // known has no point.
 import type { Place } from "./api";
-import { bare, type Item } from "./catalog";
+import { bare, matching, type InText, type Item, type Match } from "./catalog";
 import { VRAJA_PATHS } from "./parikramaPaths";
 import { placeCalled, placeKeys, textKeys } from "./places";
 
@@ -14,6 +14,8 @@ export interface StopRule {
   place: string;
   /** how it is looked for in the library, as «Advanced search» reads it (its spellings) */
   find: string;
+  /** more words that are the place in the name of a thing, but something else inside a text («yāvat», in Sanskrit, is «as long as») */
+  names?: string;
   /** it is not on the path: one goes there from it */
   off?: true;
   /** in a round of several days, the one it is visited on (1 for the first) */
@@ -634,7 +636,7 @@ export const VRAJA: ParikramaRule = {
   cover: "Mānasī-gaṅgā",
   source: "Śrī Vraja-maṇḍala Parikramā, 2009 (Kārtika)",
   credit: "© OpenStreetMap contributors",
-  says: /(?:vraja?|braja?) ?(?:mandal|pari[kl]r)|kartik[^/]*parik|bah[ua]l[ua]?van|madhu ?van|tala? ?van|kumud|bh?adra ?van|loh[ae]?van|raval|brahman?da ?gh|b[ea]l[ae]?van|bilva ?van|mana? ?sarov|khadir|kokil|[jy]avat|khelan|kam[iy]+a? ?van|[vb]ar[sh]+ana|u[nc]+ha?ga|surya ?kun|candra ?sarov/,
+  says: /(?:vraja?|braja?) ?(?:mandal|pari[kl]r)|kartik[^/]*parik|bah[ua]l[ua]?van|madhu ?van|tala? ?van|kumud|bh?adra ?van|loh[ae]?van|raval|brahman?da ?gh|b[ea]l[ae]?van|bilva ?van|mana? ?sarov|khadir|kokil|[jy]avat|khelan|kam[iy]+a? ?van|[vb]ar[sh]+ana|u[nc]+ha?ga|surya ?kun|candra ?sarov|prema? ?sarov|sanket|akrura? ?gh|rama? ?ghat|vihara?van|khayaro/,
   words: '"vraja mandala" OR "braja mandala" OR "vraja parikrama" OR "vraj mandal"',
   moves: true,
   days: [
@@ -673,7 +675,8 @@ export const VRAJA: ParikramaRule = {
       at("Madhuvana", "madhuvana OR madhuvan OR madhuban"),
       at("Tālavana", "talavana OR talavan"),
       at("Kumudavana", "kumudavana OR kumudvana OR kumudavan OR kumudvan"),
-      at("Māna-sarovara (Vraja)", '"mana sarovara" OR "mana sarovar" OR "man sarovar" OR mansarovar'),
+      // (there is another one in the Himālaya, and it is named much more)
+      at("Māna-sarovara (Vraja)", '"mana sarovara" OR "mana sarovar" OR "man sarovar" vraja OR braja OR radhika OR belvana OR baelvana OR bilvavana'),
       at("Māṭavana (Māṭa)", 'matavana OR mathavana OR "mata gaon" OR "matha grama"'),
       at("Bhadravana", 'bhadravana OR bhadravan OR "bhadra vana"'),
       ...same("Bhāṇḍīravana"),
@@ -681,7 +684,7 @@ export const VRAJA: ParikramaRule = {
     ...onDay(8, same("Dhīra-samīra", "Vaṁśīvaṭa", "Gopīśvara Mahādeva", "Govindajī temple")),
     ...onDay(9, [
       at("Lohavana", 'lohavana OR lauhavana OR lohavan OR lauhavan OR "loha vana"'),
-      at("Rāval", "raval OR rawal OR ravel"),
+      at("Rāval", 'raval OR "rawal gram" OR "rawal gokul" OR "in ravel" OR "at ravel" OR "to ravel" OR "ravel india" -withdrawal'),
       at("Brahmāṇḍa-ghāṭa", '"brahmanda ghata" OR "brahmanda ghat"'),
       at("Mahāvana", "mahavana OR mahavan"),
       at("Gokula (Nanda-bhavana)", '"nanda bhavana" OR "nanda bhavan" gokula OR mahavana'),
@@ -690,7 +693,7 @@ export const VRAJA: ParikramaRule = {
     ...onDay(10, [
       at("Khelanvana (Śergaḍh)", "khelanvana OR khelanavana OR khelanvan OR sergadh OR sergarh OR shergarh"),
       at("Rāma-ghāṭa", '"rama ghata" OR "rama ghat" OR "ram ghat"'),
-      at("Vihāravana", 'viharavana OR viharvana OR viharvan OR biharavana OR "vihara vana"'),
+      at("Vihāravana", "viharavana OR viharvana OR viharvan OR biharavana"),
       at("Cīra-ghāṭa (Siyāro)", '"cira ghata" OR "cira ghat" OR "chira ghata" OR "chir ghat" katyayani OR siyaro OR gopis'),
       at("Vatsavana (Basaī)", 'vatsavana OR bacchavana OR "vatsa vana" OR "brahma vimohana"'),
       at("Garuḍa-Govinda", '"garuda govinda" OR "garud govind" OR "garuda govind"'),
@@ -711,7 +714,7 @@ export const VRAJA: ParikramaRule = {
     ...onDay(17, same("Killola-kuṇḍa", "Gvāla-pokharā", "Śyāma-kuṭī", "Ratna-siṁhāsana", "Nārada-kuṇḍa")),
     ...onDay(18, [
       at("Gāṅṭholī and Gulāla-kuṇḍa", 'gantholi OR ganthuli OR gathuli OR "gulala kunda" OR "gulal kunda" OR "gulal kund"'),
-      at("Ḍīg (Dīrghapura)", "dirghapura OR deeg"),
+      at("Ḍīg (Dīrghapura)", "dirghapura"),
       at("Bhojana-thālī", '"bhojana thali" OR "bhojan thali" OR "bhojana sthali"'),
       at("Phisalanī-śilā and Vyomāsura’s cave (Kāmyavana)", 'vyomasura OR "phisalani sila" OR "pichala pahadi" OR "medhavi muni"'),
       at("Vṛndā-devī and Govindadeva Temple (Kāmyavana)", `"vrnda devi" OR "vrinda devi" OR govindadeva ${KAMYAVANA}`),
@@ -728,7 +731,7 @@ export const VRAJA: ParikramaRule = {
     ...onDay(21, [
       at("Khadiravana (Khāyaro)", 'khadiravana OR khadiravan OR "khadira vana" OR khayaro'),
       at("Kokilāvana", 'kokilavana OR kokilavan OR "kokila vana"'),
-      at("Jāvaṭa", "javata OR yavata OR javat"),
+      { ...at("Jāvaṭa", `javata OR javat OR ${["in", "at", "to", "from"].flatMap((w) => [`"${w} yavata"`, `"${w} yavat"`]).join(" OR ")}`), names: "yavat OR yavata" },
       at("Baiṭhana (Baḍī and Choṭī)", "baithana OR baithan"),
       at("Caraṇa-pahāḍī (Choṭī-baiṭhana)", `${LUTA} baithana OR baithan OR kokilavana OR javata OR "carana ganga"`),
     ]),
@@ -828,6 +831,14 @@ export function stopsOf(rule: ParikramaRule, places: Place[]): Stop[] {
 
 /** the recordings whose folder or file says it, and what says it in its title */
 export const isAbout = (rule: ParikramaRule, x: Item) => x.type !== "song" && x.type !== "life" && x.kind !== "person" && x.kind !== "place" && rule.says.test(bare(`${x.title} ${"rel" in x.open ? x.open.rel : ""}`).replace(/[_-]/g, " "));
+
+/** the things that name a stop, or whose text does (`texts`: where) */
+export function matchesOf(stop: StopRule, items: Item[], texts: Map<string, InText> | null): Match[] {
+  const all = matching(items, stop.find, texts);
+  if (!stop.names) return all;
+  const has = new Set(all.map((m) => m.item));
+  return [...all, ...matching(items, stop.names, null).filter((m) => !has.has(m.item))];
+}
 
 /** a note written on a minute of a recording («Mark here») that names the stop */
 export const marksIt = (stop: Stop, note: string) => {

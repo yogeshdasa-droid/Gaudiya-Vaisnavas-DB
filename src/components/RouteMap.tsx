@@ -20,6 +20,9 @@ const TILE = 256;
 /** the size of a stop with its number, and of its name */
 const DOT = 21;
 const NAME = 15;
+/** what is over the map: its buttons (from the right, down to), and the line of its credit (each letter, and how high it is) */
+const BUTTONS = [56, 132];
+const CREDIT = [5.6, 26];
 
 type Rect = [left: number, top: number, right: number, bottom: number];
 const meets = (a: Rect, l: Rect[]) => l.some((b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]);
@@ -160,7 +163,10 @@ export function RouteMap({ t, paths, stops, on, fit, onPick, credit }: Props) {
   }, [still, w, h]);
 
   // ---- the stops: the chosen one first, and the ones that would be over another only as a dot until there is room
-  const dots: Rect[] = [], names: Rect[] = [];
+  const says = `Esri, Maxar · ${credit}`;
+  const dots: Rect[] = [];
+  // (no name goes under the buttons or the credit)
+  const names: Rect[] = [[w - BUTTONS[0], 0, w, BUTTONS[1]], [w - says.length * CREDIT[0] - 24, h - CREDIT[1], w, h]];
   // (of several days, that of the stop that is chosen before the others)
   const day = stops[on]?.day;
   const today = (s: Stop) => !day || !s.day || s.day === day;
@@ -227,7 +233,7 @@ export function RouteMap({ t, paths, stops, on, fit, onPick, credit }: Props) {
           <Maximize size={15} />
         </button>
       </div>
-      <div className="map-credit">Esri, Maxar · {credit}</div>
+      <div className="map-credit">{says}</div>
     </div>
   );
 }

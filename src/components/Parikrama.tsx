@@ -1,13 +1,13 @@
 // «Parikramā» (29-12-2026, Whisper: «go well under the section Dhama, under Tirthas and Deities»): the round of a holy place, as in the
 // Śrī Vraja-maṇḍala Parikramā. Its stops in order, on the left; the path on the map; and the page of the stop that is chosen, with
 // what the library says of it. The other tabs, as those of a theme: the talks, books and recordings about the whole place.
-import { Fragment, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Footprints, Play, Search } from "lucide-react";
 import { AUDIOS_LIB, DocListItem, fileUrl, libUrl, PersonListItem, Place } from "../api";
 import { audioKey, useAudioData } from "../audioData";
 import { player } from "../audioPlayer";
-import { inOrder, Match, matching } from "../catalog";
-import { DayRule, isAbout, kmOf, marksIt, PARIKRAMAS, ParikramaKey, ParikramaRule, pathsOf, Stop, stopsOf } from "../parikramas";
+import { inOrder, Match } from "../catalog";
+import { DayRule, isAbout, kmOf, marksIt, matchesOf, PARIKRAMAS, ParikramaKey, ParikramaRule, pathsOf, Stop, stopsOf } from "../parikramas";
 import { FOUND } from "../themes";
 import { ROOM, useBeside } from "./Beside";
 import { Openers, useFoundRow } from "./FoundRow";
@@ -228,8 +228,13 @@ interface ListProps {
 function StopList({ t, lang, rule, kms, stops, on, onPick, onDay, onRound, children }: ListProps) {
   const P = t.parikrama;
   const long = sum(kms);
-  /** the short round of a day, before its first stop */
-  const round = (s: Stop) => (s.day && s.day !== stops[s.n - 1].day ? rule.days?.[s.day - 1].round : undefined);
+  /** the stops of each day (each with its own name over them, that does not go past the last of them) */
+  const days = useMemo(() => {
+    const l: Stop[][] = [];
+    for (const s of stops) if (l.length && l[l.length - 1][0].day === s.day) l[l.length - 1].push(s);
+      else l.push([s]);
+    return l;
+  }, [stops]);
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     box.current?.querySelector(".on")?.scrollIntoView({ block: "nearest" });
@@ -247,36 +252,42 @@ function StopList({ t, lang, rule, kms, stops, on, onPick, onDay, onRound, child
       }}
     >
       <p>{children}</p>
-      {stops.map((s) => (
-        <Fragment key={s.n}>
-          {rule.days && s.day && s.day !== stops[s.n - 1].day && (
-            <button
-              className="route-day"
-              title={P.dayHint}
-              onClick={() => {
-                onDay(s.day!, s.n);
-                box.current?.querySelector(`[data-n="${s.n}"]`)?.scrollIntoView();
-              }}
-            >
-              <strong>{P.day(s.day)}</strong> {rule.days[s.day - 1].name}
-              <small>{daySays(P, lang, rule.days[s.day - 1], kms[s.day - 1])}</small>
-            </button>
-          )}
-          {round(s) && (
-            <button className="route-round" onClick={() => onRound(round(s)!)}>
-              <Footprints size={14} /> {P.seeRound(P.list[round(s)!][0])}
-            </button>
-          )}
-          <button data-n={s.n} className={s.n === on ? "on" : ""} aria-current={s.n === on} onClick={() => onPick(s.n)}>
-            <b className={s.off ? "off" : ""}>{s.n || "★"}</b>
-            <span>
-              {s.name}
-              <small>{saysOf(P, lang, s, long, rule)}</small>
-            </span>
-            {s.at?.hasPhoto && <img src={photoOf(s.at)} alt="" loading="lazy" />}
-          </button>
-        </Fragment>
-      ))}
+      {days.map((own) => {
+        const { n: first, day } = own[0];
+        const d = day ? rule.days?.[day - 1] : undefined;
+        return (
+          <div key={first}>
+            {d && day && (
+              <button
+                className="route-day"
+                title={P.dayHint}
+                onClick={(e) => {
+                  onDay(day, first);
+                  e.currentTarget.parentElement!.scrollIntoView();
+                }}
+              >
+                <strong>{P.day(day)}</strong> {d.name}
+                <small>{daySays(P, lang, d, kms[day - 1])}</small>
+              </button>
+            )}
+            {d?.round && (
+              <button className="route-round" onClick={() => onRound(d.round!)}>
+                <Footprints size={14} /> {P.seeRound(P.list[d.round][0])}
+              </button>
+            )}
+            {own.map((s) => (
+              <button key={s.n} data-n={s.n} className={s.n === on ? "on" : ""} aria-current={s.n === on} onClick={() => onPick(s.n)}>
+                <b className={s.off ? "off" : ""}>{s.n || "★"}</b>
+                <span>
+                  {s.name}
+                  <small>{saysOf(P, lang, s, long, rule)}</small>
+                </span>
+                {s.at?.hasPhoto && <img src={photoOf(s.at)} alt="" loading="lazy" />}
+              </button>
+            ))}
+          </div>
+        );
+      })}
     </nav>
   );
 }
@@ -321,7 +332,7 @@ function StopFinds({ p, catalog, stop }: { p: Props; catalog: Catalog; stop: Sto
   const prepared = usePrepared(catalog);
   const { found, busy } = useInTexts(stop.find, catalog, false, false, prepared?.again ?? 0);
   const kinds = useMemo(() => {
-    const all = inOrder(matching(catalog.items, stop.find, found?.texts ?? null), "best");
+    const all = inOrder(matchesOf(stop, catalog.items, found?.texts ?? null), "best");
     return FOUND.map((kind) => ({ kind, list: all.filter((m) => m.item.kind === kind && m.item.type !== "life") })).filter((x) => x.list.length);
   }, [catalog, stop, found]);
   const shown = useMemo(() => kinds.flatMap((x) => x.list.slice(0, SOME)), [kinds]);

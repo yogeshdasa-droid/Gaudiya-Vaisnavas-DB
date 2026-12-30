@@ -371,7 +371,11 @@ export default function App() {
               ? sameVamsa(a.focus, (b as typeof a).focus)
               : a.kind === "verses"
                 ? sameVerses(a.at, (b as typeof a).at)
-                : true);
+                : a.kind === "parikrama"
+                  ? a.at === (b as typeof a).at
+                  : a.kind === "themes"
+                    ? a.at?.theme === (b as typeof a).at?.theme
+                    : true);
   const withPosition = (m: Main): Main =>
     m.kind === "doc" ? { ...m, target: { ...m.target, ...readingAt.current.get(m.target.docId), line: undefined, resume: false } } : m;
   useEffect(() => {
