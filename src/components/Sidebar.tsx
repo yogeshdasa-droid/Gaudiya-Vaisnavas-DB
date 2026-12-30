@@ -5,6 +5,7 @@ import { BookMarked, ChevronRight, ChevronsDownUp, ChevronsUpDown, Flower2, MapP
 import { GAUDA_AREAS, placeZone, VRAJA_AREAS, ZONES } from "../places";
 import { api, Bookmark, DocListItem, fileUrl, hueOf, isBhagavatam, isDeity, isPoet, Marks, OverviewPerson, Person, PersonListItem, Place, sortDisciples, TreeKind, TreePlace } from "../api";
 import { NoPhoto } from "./Logo";
+import { EpubButton } from "./EpubButton";
 import { splitAbout, splitNotes } from "../notesLinks";
 import { foldName, foldWord } from "../fold";
 
@@ -83,6 +84,7 @@ function buildTree(docs: DocListItem[]): Node[] {
 }
 
 interface TreeProps {
+  t: T;
   nodes: Node[];
   docs?: DocListItem[];
   depth: number;
@@ -137,6 +139,7 @@ const Tree = memo(function Tree(p: TreeProps) {
         >
           <FileText size={14} />
           <span className="name">{d.title}</span>
+          <EpubButton t={p.t} id={d.id} />
         </div>
       ))}
     </>
@@ -1593,6 +1596,7 @@ export function Sidebar(p: Props) {
             </div>
             {found && found.nodes.length === 0 && <div className="side-empty">{t.noLibMatches}</div>}
             <Tree
+              t={t}
               nodes={found ? found.nodes : tree}
               depth={0}
               open={found ? found.keys : open}

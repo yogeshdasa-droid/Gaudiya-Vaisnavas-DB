@@ -5,7 +5,7 @@ leer fuera; los PDF no se tocan, los usa el Calibre de Whisper (decidido el 25-1
 
 | Archivo | Qué hace |
 |---|---|
-| `epubs.mjs` | Los libros con buen texto → `O:\Gaudiya Vaisnavas DB\EPUB\<autor>\<título>.epub`. Solo lee la biblioteca. Con `--solo=6623`, uno. |
+| `epubs.mjs` | Los libros con buen texto → `O:\Gaudiya Vaisnavas DB\EPUB\<autor>\<título>.epub`. Solo lee la biblioteca. Con `--solo=6623`, uno. **Después de corregir libros en la app: `--iguala`** (con `--ver`, solo dice cuáles; en cuatro partes a la vez, `--parte=0/4`…, 45 s): hace otra vez los EPUB cuyas palabras ya no son las de la app. A los que la app guarda «por páginas» les pone los capítulos que tenía su EPUB (`leeepub.mjs`); si no los encuentra, lo deja (35: les faltan pocas palabras). El 30-12-2026: 121. Tres largos (#6969, #6970, #6911) salen siempre en la lista, por sus títulos: están bien. |
 | `epub.mjs` | El EPUB en sí, y `lost()`: comprueba que no falte ni una letra ni un número. |
 | `taller.mjs` | El programa de fondo: lee los libros que son foto, uno por uno. Arranca con Windows (`arranca.vbs`, acceso directo en Inicio). |
 | `lee.mjs` | Dibuja cada página y la lee con Tesseract y el modelo IAST. Guarda página a página. |

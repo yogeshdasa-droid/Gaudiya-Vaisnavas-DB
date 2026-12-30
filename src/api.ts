@@ -639,6 +639,8 @@ export const api = {
   /** the EPUB made of a book, to be read outside the app (same: the text of the app is the one of the EPUB) */
   docEpub: (id: number) => invoke<{ path: string; same: boolean } | null>("doc_epub", { id }),
   openEpub: (id: number) => invoke<void>("open_epub", { id }),
+  /** the texts that have an EPUB */
+  listEpubs: () => invoke<{ id: number; same: boolean }[]>("list_epubs"),
   /** a file shown selected in the Windows Explorer */
   revealFile: (path: string) => invoke<void>("reveal_file", { path }),
   /** where the Whisper Library of Calibre is (the PDFs of the books loaded from it) */

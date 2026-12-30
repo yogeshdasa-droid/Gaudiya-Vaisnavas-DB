@@ -347,6 +347,22 @@ pub fn epub_of(folder: &Path, source: &str) -> Option<Epub> {
         .filter(|l| l.contains(&written))
         .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
         .find(|l| l["source"] == source)?;
+    epub_in(folder, &line)
+}
+
+/// The EPUBs of all the texts, by where each text came from: the list is read once.
+pub fn all_epubs(folder: &Path) -> std::collections::HashMap<String, Epub> {
+    let list = std::fs::read_to_string(folder.join("indice.jsonl")).unwrap_or_default();
+    let last: std::collections::HashMap<String, serde_json::Value> = list
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|l| Some((l["source"].as_str().filter(|s| !s.is_empty())?.to_string(), l)))
+        .collect();
+    last.into_iter().filter_map(|(source, l)| Some((source, epub_in(folder, &l)?))).collect()
+}
+
+/// The EPUB that a line of the list names, if it is there.
+fn epub_in(folder: &Path, line: &serde_json::Value) -> Option<Epub> {
     let rel = Path::new(line["file"].as_str()?);
     // (only what is inside that folder)
     if !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
@@ -941,6 +957,13 @@ mod tests {
             assert_eq!(epub_of(&dir, no), None, "{no}");
         }
         assert_eq!(epub_of(&dir.join("otra"), "calibre:2309"), None);
+        // all of them at once: the same ones
+        let all = all_epubs(&dir);
+        assert_eq!(all.len(), 2);
+        for s in ["calibre:2309", "C:\\libros\\Uno.pdf"] {
+            assert_eq!(all.get(s), epub_of(&dir, s).as_ref(), "{s}");
+        }
+        assert!(all_epubs(&dir.join("otra")).is_empty());
         // Calibre itself would take the book into its library
         for (program, takes) in [("calibre64bit.AssocFile.EPUB", true), ("", true), ("Thorium.epub", false), ("AppXvepbp3z66accmsd0x877zbbxjctkpr6t", false)] {
             assert_eq!(calibre_takes(program), takes, "{program}");

@@ -9,6 +9,7 @@ import { api, EMPTY_PERSON, fileUrl, LibEntry, LibHit, libUrl, LibraryView, Pers
 import { T } from "../i18n";
 import { joinNotes, linkKind, linkLabel, linkOpenTarget, NoteLink, splitNotes } from "../notesLinks";
 import { ask } from "./ui";
+import { EpubButton } from "./EpubButton";
 import type { ReaderStyle } from "./Reader";
 import { LibViewer } from "./LibViewer";
 import { PdfThumb } from "./PdfThumb";
@@ -481,6 +482,7 @@ export function PersonLibrary({
               >
                 <ImageIcon size={14} />
               </span>
+              <EpubButton t={t} id={b.id} />
             </span>
             <span className="lib-book-title">{b.title.replace(/\s·\s\d+$/, "")}</span>
           </button>
@@ -655,6 +657,7 @@ export function PersonLibrary({
                           <button key={e.rel} className="lib-book" onClick={(ev) => openEntry(e, undefined, ev.ctrlKey || ev.shiftKey)} title={`${tt.title}\n${e.name}${textOf.has(e.rel) ? "\n" + t.lib.openAsText : ""}`}>
                             <span className="lib-book-cover">
                               <img src={libUrl(id, e.cover)} alt="" loading="lazy" />
+                              <EpubButton t={t} id={textOf.get(e.rel)} />
                             </span>
                             <span className="lib-book-title">{tt.title}</span>
                             <span className="muted small">{size(e.size)}</span>
@@ -666,6 +669,7 @@ export function PersonLibrary({
                           <button key={e.rel} className="lib-book" onClick={(ev) => openEntry(e, undefined, ev.ctrlKey || ev.shiftKey)} title={`${tt.title}\n${e.name}${textOf.has(e.rel) ? "\n" + t.lib.openAsText : ""}`}>
                             <span className="lib-book-cover">
                               <PdfThumb url={libUrl(id, e.rel)} cacheKey={`${id}|${e.rel}|${e.size}`} />
+                              <EpubButton t={t} id={textOf.get(e.rel)} />
                             </span>
                             <span className="lib-book-title">{tt.title}</span>
                             <span className="muted small">{size(e.size)}</span>

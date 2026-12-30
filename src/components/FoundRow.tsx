@@ -10,6 +10,7 @@ import { Lang, T } from "../i18n";
 import type { SetAt } from "../verseSets";
 import { formatLecDate } from "./Anthology";
 import { monthOf } from "./Audios";
+import { EpubButton } from "./EpubButton";
 import { thumbKey } from "./audios/names";
 import { Catalog, InTexts, LibOpening, openInLib, QUEUE, whereIn } from "./useCatalog";
 import { VideoThumb } from "./VideoThumb";
@@ -143,6 +144,7 @@ function Row({ t, m, html, catalog, about, playing, picked, onOpen, onPick, onTe
       {/* (beside its page, that has it all, only what cannot be guessed) */}
       {!onPick && (
         <span className="find-end">
+          {x.kind === "book" && "doc" in x.open && <EpubButton t={t} id={x.open.doc} />}
           {x.kind === "video" && x.text && !onText && (
             <span className="find-has" title={F.subtitles}>
               <Captions size={15} />

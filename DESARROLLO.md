@@ -283,7 +283,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
   «Bhāgavata-maṇḍala» y «Favoritas» en las fichas, y `original` en los textos (uno que
   se abre siempre en su PDF).
 - **Lector**: un libro se abre en su **texto** si es bueno, y si no en su **PDF** (`bookView.ts`, §7 «0.29.0»); el ojo
-  cambia de uno a otro y se recuerda en cada libro; el botón EPUB lo abre fuera (los de Calibre están en el PC y no en la base de datos: `bio://…/src/<id>`); «¿Dónde está este libro?». Bloque de verso:
+  cambia de uno a otro y se recuerda en cada libro; el botón EPUB lo abre fuera, y también desde las listas (`EpubButton.tsx`; los que tienen, `list_epubs`, leídos al rato de abrir y en `EpubsContext`) (los de Calibre están en el PC y no en la base de datos: `bio://…/src/<id>`); «¿Dónde está este libro?». Bloque de verso:
   `::: verse REF … :::`.
 - **Mapa del Panorama, qué lugar es cada punto** (`places.ts`): primero el lugar guardado que se llama igual que el punto (`placeCalled`), después por
   sus otros nombres. La zona entre paréntesis, «Brahma-kuṇḍa (Vṛndāvana)», no es otro nombre (`WHERE`). Pruebas: `places.test.ts`.
@@ -765,8 +765,7 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 - **Libros leídos por el taller** (de la foto) ya puestos en la biblioteca, con su «sí»: Ujjvala-nīlamaṇi (#6499) y Bṛhad-bhāgavatāmṛta, canto 2 (#6998, #6999). La base, 78.859 versos.
 - **El taller espera** solo si lo que está delante ocupa la pantalla entera (`Front()` en `taller.mjs`): un programa detrás de otra ventana no cuenta.
 - **La ventana de pruebas** de `target\debug` pide la interfaz al puerto 1421: sin `npx vite preview --port 1421` (o `app:dev`) sale «can't reach this page».
-- Lo que sigue: (1) cuando el taller acabe un libro, su texto está en `textos/<ficha>.json`: con copia de seguridad y su «sí», `ocr/pdfjs/cargar-uno.mjs`; (2) que
-  «Biblioteca» abra los EPUB; (3) después, si Whisper quiere, en las carpetas de autores cambiar los PDF por EPUB: 426 de 428 son el mismo archivo que en Whisper Library (enlaces duros), no se gana espacio.
+- Lo que sigue: si Whisper quiere, después, si Whisper quiere, en las carpetas de autores cambiar los PDF por EPUB: 426 de 428 son el mismo archivo que en Whisper Library (enlaces duros), no se gana espacio.
 
 ### 0.28.0 (25-12-2026), las demás obras que numeran sus versos
 - Cómo va: §5 (Versos). Archivo nuevo: `verse_works.rs`. La base de versos se rehace sola al arrancar (`MADE` 5). 144 pruebas de Rust + 11 «ignored», 165 de la interfaz.

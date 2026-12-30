@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   ArrowLeft,
+  BookDown,
   ClipboardPaste,
   Copy,
   Download,
@@ -135,6 +136,7 @@ import { Rescue } from "./components/Rescue";
 import { StatusBar } from "./components/StatusBar";
 import { Topbar } from "./components/Topbar";
 import { Calendar } from "./components/Calendar";
+import { EpubsContext } from "./components/EpubButton";
 import { ask, AskText, askText, Splitter, ViewGuard, setCollectionLabels } from "./components/ui";
 
 const PAGE = 50;
@@ -458,6 +460,18 @@ export default function App() {
     window.setTimeout(() => setToast((m) => (m?.id === id ? null : m)), undo ? 12000 : 5200);
   }, []);
   const fail = useCallback((e: unknown) => showToast(String(e)), [showToast]);
+
+  // the books that have an EPUB, to open it from any list (read when the window is quiet: nothing waits for it)
+  const [epubsOf, setEpubsOf] = useState<ReadonlyMap<number, boolean>>(new Map());
+  useEffect(() => {
+    if (!docs.length) return;
+    const h = window.setTimeout(() => api.listEpubs().then((l) => setEpubsOf(new Map(l.map((e) => [e.id, e.same]))), () => {}), 1200);
+    return () => window.clearTimeout(h);
+  }, [docs]);
+  const epubs = useMemo(
+    () => ({ of: epubsOf, open: (id: number) => (showToast(t.epubOpening), void api.openEpub(id).catch(fail)) }),
+    [epubsOf, showToast, fail, t],
+  );
   useEffect(() => setPrefsError(fail), [fail]);
 
   // ---- theme
@@ -1036,6 +1050,7 @@ export default function App() {
     { label: t.openPerson, icon: UserRound, onClick: withDoc(docId, (d) => (d.personId ? openPerson(d.personId) : showToast(t.noPerson))) },
     { label: t.revealInTree, icon: LocateFixed, onClick: () => revealIn("doc", docId) },
     "sep",
+    ...(epubs.of.has(docId) ? [{ label: t.epubMenu, icon: BookDown, onClick: () => epubs.open(docId) }] : []),
     { label: t.saveOriginal, icon: Download, onClick: withDoc(docId, (d) => (d.original ? saveOriginal(d) : showToast("—"))) },
     { label: t.exportText, icon: FileDown, onClick: withDoc(docId, exportDoc) },
     { label: t.versions, icon: History, onClick: withDoc(docId, (d) => setDialog({ kind: "versions", what: "doc", target: d.id, label: d.title })) },
@@ -1509,6 +1524,7 @@ export default function App() {
   );
 
   return (
+    <EpubsContext.Provider value={epubs}>
     <div className="app">
       {skin === "fluent" && (
         <Rail
@@ -2202,5 +2218,6 @@ export default function App() {
       )}
       <AskText accept={t.accept} cancel={t.cancel} />
     </div>
+    </EpubsContext.Provider>
   );
 }

@@ -767,6 +767,25 @@ async fn doc_epub(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdRes
     epub_of(&app, &state, id)
 }
 
+#[derive(Serialize)]
+struct HasEpub {
+    id: i64,
+    /// (library::Epub)
+    same: bool,
+}
+
+/// The texts that have an EPUB, to open it from a list.
+#[tauri::command]
+async fn list_epubs(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Vec<HasEpub>> {
+    let all = library::all_epubs(&epubs_dir(&app)?);
+    let docs = state.read(|c| {
+        let mut q = c.prepare("SELECT id, source FROM docs WHERE deleted IS NULL AND source <> ''").map_err(err)?;
+        let rows = q.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).map_err(err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(err)
+    })?;
+    Ok(docs.into_iter().filter_map(|(id, source)| Some(HasEpub { id, same: all.get(&source)?.same })).collect())
+}
+
 /// Opens the EPUB of a book with its program.
 #[tauri::command]
 async fn open_epub(app: AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
@@ -2114,6 +2133,7 @@ fn main() {
             get_doc,
             doc_source_pdf,
             doc_epub,
+            list_epubs,
             open_epub,
             get_calibre_library,
             set_calibre_library,
