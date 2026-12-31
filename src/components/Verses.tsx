@@ -87,7 +87,7 @@ export function Verses({ t, lang, docs, at, fontSize, onAt, onOpenDoc, onFind, o
           <p className="muted">{t.versesNone}</p>
         </>
       ) : at && "one" in at ? (
-        <VersePage t={t} lang={lang} docs={docs} at={at.one} shelf={shelf} fontSize={fontSize} crumbs={wayTo} onAt={onAt} onVerse={onVerse} onOpenDoc={onOpenDoc} onCopy={onCopy} />
+        <VersePage t={t} lang={lang} docs={docs} at={at.one} word={at.word} shelf={shelf} fontSize={fontSize} crumbs={wayTo} onAt={onAt} onVerse={onVerse} onOpenDoc={onOpenDoc} onCopy={onCopy} />
       ) : at && "of" in at ? (
         <OtherWork key={page} t={t} lang={lang} at={at} fontSize={fontSize} onAt={onAt} onVerse={onVerse} />
       ) : at && "set" in at ? (

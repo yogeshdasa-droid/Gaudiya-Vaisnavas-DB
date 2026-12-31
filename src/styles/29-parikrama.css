@@ -148,6 +148,15 @@
 .route-map:active {
   cursor: grabbing;
 }
+.route-map.topo {
+  background: #fdf9e9;
+}
+.map-looks {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  cursor: default;
+}
 .route-map img {
   position: absolute;
   max-width: none;
@@ -162,17 +171,24 @@
   stroke-linecap: round;
   pointer-events: none;
 }
+/* (orange: a pale yellow is lost over roofs and sand; Whisper, 31-12-2026) */
 .route-path.under {
-  stroke: rgba(0, 0, 0, 0.55);
-  stroke-width: 6px;
+  stroke: rgba(20, 8, 0, 0.78);
+  stroke-width: 7px;
 }
 .route-path.over {
-  stroke: #ffe08a;
-  stroke-width: 3px;
+  stroke: #ff7a1a;
+  stroke-width: 4px;
 }
-/* (the paths of the other days) */
+/* (the paths of the other days: the same colour, thinner) */
 .route-path.other {
-  opacity: 0.45;
+  opacity: 0.75;
+}
+.route-path.under.other {
+  stroke-width: 4.5px;
+}
+.route-path.over.other {
+  stroke-width: 2.2px;
 }
 .route-stop {
   cursor: pointer;
@@ -218,6 +234,11 @@
   font-size: 12.5px;
   font-weight: 600;
 }
+/* (on the topographic map, which is clear, the names are dark) */
+.route-map.topo .route-stop .name {
+  fill: #17130f;
+  stroke: rgba(255, 255, 255, 0.92);
+}
 /* ---- the page of a stop */
 .stop-page {
   grid-area: page;
@@ -254,12 +275,12 @@
   padding: 20px 4px 90px 22px;
 }
 /* (its picture, as wide as the page) */
-.parikrama-page .stop-page .person-head {
+:is(.parikrama-page, .map-side) .stop-page .person-head {
   flex-direction: column;
   align-items: stretch;
   gap: 14px;
 }
-.parikrama-page .stop-page .place-view .place-cover {
+:is(.parikrama-page, .map-side) .stop-page .place-view .place-cover {
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 10;
@@ -267,14 +288,14 @@
   border-radius: 10px;
   background: none;
 }
-.parikrama-page .stop-page .place-view .place-cover > img {
+:is(.parikrama-page, .map-side) .stop-page .place-view .place-cover > img {
   width: 100%;
   height: 100%;
   border-radius: 0;
   object-position: 50% 40%;
   box-shadow: none;
 }
-.parikrama-page .stop-page .person-cover-wrap:not(:has(img)) {
+:is(.parikrama-page, .map-side) .stop-page .person-cover-wrap:not(:has(img)) {
   display: none;
 }
 .stop-page .facts {
@@ -353,5 +374,34 @@
   .stop-bar,
   .stop-page .person-inner {
     padding-left: 4px;
+  }
+}
+/* ---- on the page of a tīrtha, the rounds that pass by it */
+.place-rounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.place-rounds .btn {
+  font-weight: 400;
+}
+/* ---- beside the map of «Tīrthas», the page of the one that is chosen: it takes half of the room */
+.pano-onemap:has(.map-side .place-view) {
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 1fr);
+}
+.map-picked .map-open-place {
+  margin-left: 8px;
+}
+.map-side .stop-page .person-inner {
+  max-width: none;
+  padding: 14px 4px 40px;
+}
+.map-side .stop-page .reader-scroll {
+  overflow: visible;
+}
+@media (max-width: 1100px) {
+  .pano-onemap:has(.map-side .place-view) {
+    grid-template-columns: 1fr;
   }
 }

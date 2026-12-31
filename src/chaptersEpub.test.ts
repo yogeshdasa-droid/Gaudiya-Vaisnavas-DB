@@ -116,6 +116,9 @@ describe("the books kept in one piece", () => {
 
 describe("the titles marked in the text", () => {
   it("a book that numbers its texts says only them", () => {
+    // (a short book, with its titles in two lines)
+    expect(names(fromHeads([part(0, "## The 1st Verse.\n### (The objects of devotion)\n\ntext\n\n## The 2nd Verse (WHERE TO LIVE)\n\ntext")]))).toEqual(["The 1st Verse (The objects of devotion)", "The 2nd Verse (Where to Live)"]);
+    expect(fromHeads([part(0, "## Only one\n\ntext")])).toEqual([]);
     const l = fromHeads([part(0, "## Calcutta\n\n## Preface\n\n## TEXT 1\n\n## Text 2\n\n## Text 3\n\n## Text 4\n\n## Text 5")]);
     expect(names(l)).toEqual(["Preface", "Text 1", "Text 2", "Text 3", "Text 4", "Text 5"]);
   });

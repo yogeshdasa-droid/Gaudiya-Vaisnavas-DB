@@ -283,7 +283,7 @@ export function Reader(p: Props) {
       const c = chapters[Math.max(0, Math.min(i, chapters.length - 1))];
       if (!c) return;
       chosen.current = { i, at: null, of: chapters };
-      setSpot({ ordinal: c.ord, frac: c.at || undefined, said: c.said });
+      setSpot({ ordinal: c.ord, frac: c.at || undefined, said: c.said, title: c.title });
     },
     [chapters],
   );

@@ -17,7 +17,7 @@ const GLOSSES = 8;
 // back from a verse, the page is as it was
 let was: { typed: string; found: { q: string; a: WordAnswer } | null; top: number } = { typed: "", found: null, top: 0 };
 
-export function Dictionary({ t, lang, onVerse, onOpenDoc }: { t: T; lang: string; onVerse: (v: VerseKey) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void }) {
+export function Dictionary({ t, lang, onVerse, onOpenDoc }: { t: T; lang: string; onVerse: (v: VerseKey, word: string) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void }) {
   const [typed, setTyped] = useState(was.typed);
   const [found, setFound] = useState(was.found);
   const [failed, setFailed] = useState(false);
@@ -59,7 +59,7 @@ export function Dictionary({ t, lang, onVerse, onOpenDoc }: { t: T; lang: string
   const same = a?.words.filter((w) => w.rank === 0) ?? [], forms = a?.words.filter(isForm) ?? [], made = a?.words.filter((w) => w.rank === 2) ?? [];
   const glosses = a ? (allGlosses ? a.glossary : a.glossary.slice(0, GLOSSES)) : [];
   const nothing = !!a && !a.glossary.length && !a.words.length;
-  const go = (p: WordPlace) => onVerse(p.verse_id ? { id: p.verse_id } : { docId: p.doc_id, ordinal: p.ordinal });
+  const go = (p: WordPlace, word: string) => onVerse(p.verse_id ? { id: p.verse_id } : { docId: p.doc_id, ordinal: p.ordinal }, word);
   const rows = (title: string, list: WordEntry[], more = 0) =>
     list.length > 0 && (
       <section>
@@ -144,7 +144,7 @@ export function Dictionary({ t, lang, onVerse, onOpenDoc }: { t: T; lang: string
                     </p>
                     <div className="dict-places">
                       {s.places.map((p) => (
-                        <button key={`${p.verse_id}/${p.doc_id}/${p.ordinal}`} title={p.book} onClick={() => go(p)}>
+                        <button key={`${p.verse_id}/${p.doc_id}/${p.ordinal}`} title={p.book} onClick={() => go(p, w.word)}>
                           {p.label}
                         </button>
                       ))}

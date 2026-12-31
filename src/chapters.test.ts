@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byPages, chapterAt, findChapters, fromEnds, fromLines, fromOutline, fromPrinted, keepChapters, numberOf, pagesOf, Part, readChapters, saidNear, settle, tidyTitle } from "./chapters";
+import { byPages, chapterAt, findChapters, fromEnds, fromLines, fromOutline, fromPrinted, keepChapters, numberOf, pagesOf, Part, readChapters, saidNear, settle, tidyTitle, titleNear } from "./chapters";
 
 const part = (ordinal: number, a: number, b: number, text: string): Part => ({ ordinal, heading: `pp. ${a}–${b}`, text });
 const FILL = "words of the book that say one thing and another ".repeat(12);
@@ -10,7 +10,10 @@ describe("the chapters of a book kept by pages", () => {
     expect(pagesOf("p. 4")).toEqual([4, 4]);
     expect(pagesOf("Chapter 1")).toBeNull();
     expect(byPages(Array.from({ length: 12 }, (_, i) => ({ heading: `pp. ${i}–${i}` })))).toBe(true);
-    expect(byPages([{ heading: "pp. 1–2" }])).toBe(false);
+    // (a short one too: 31-12-2026)
+    expect(byPages([{ heading: "pp. 1–6" }, { heading: "pp. 7–7" }])).toBe(true);
+    expect(byPages([{ heading: "Preface" }, { heading: "pp. 7–7" }])).toBe(false);
+    expect(byPages([])).toBe(false);
   });
   it("numbers, in figures and in words", () => {
     expect(["7", "XIV", "twenty-one", "tercero", "nothing"].map(numberOf)).toEqual([7, 14, 21, 3, 0]);
@@ -106,5 +109,17 @@ describe("the chapters of a book kept by pages", () => {
     expect(saidNear(page, "Chapter 2", 60)).toBe(0);
     expect(saidNear(page, "Chapter 2", 5500)).toBe(-1);
     expect(saidNear(page, "Chapter 9", 10)).toBe(-1);
+  });
+  it("the title of a chapter, marked where it is on the page", () => {
+    const seen = (text: string, title: string, about: number) => ((m) => m && text.slice(...m))(titleNear(text, title, about));
+    // (in the middle of a paragraph, and the nearest of those that say it)
+    const page = "They easily attain residence in Vraja. Naimiṣāraṇya The supremely sacred Gomatī River flows south. Naimiṣāraṇya is far.";
+    expect(titleNear(page, "Naimiṣāraṇya", 40)).toEqual([39, 51]);
+    expect(titleNear(page, "Naimiṣāraṇya", 95)![0]).toBe(page.lastIndexOf("Naimiṣāraṇya"));
+    // (its numbers in words, its capitals, and a word that is not there)
+    expect(seen("…the end.\n\nCHAPTER THREE\nThe Glories of the Holy Name\nOne day", "Chapter 3 — The Glories of the Holy Name", 12)).toBe("CHAPTER THREE\nThe Glories of the Holy Name");
+    expect(seen("The 1st Verse. (The objects of devotion birth after birth)\ngurau", "The 1st Verse (The objects of devotion birth after birth)", 0)).toBe("The 1st Verse. (The objects of devotion birth after birth");
+    expect(titleNear("Nothing here says it", "The Beginning of All", 0)).toBeNull();
+    expect(titleNear("", "Preface", 0)).toBeNull();
   });
 });

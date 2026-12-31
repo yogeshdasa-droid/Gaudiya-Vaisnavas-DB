@@ -58,7 +58,7 @@ export function ItemPane({ t, p, m, catalog, quiet, about, playing, onPlay }: { 
 }
 
 /** A song, with its words and who sings it. The steps to the others of its book stay here; the rest opens on its page. */
-export function SongPane({ t, sets, at, fontSize, onVerses, onOpenDoc }: { t: T; sets: VerseSet[]; at: SetAt; fontSize: number; /** a place of «Versos» */ onVerses: (at?: VersesAt) => void; onOpenDoc: (docId: number, ordinal?: number) => void }) {
+export function SongPane({ t, sets, at, fontSize, onVerses, onOpenDoc, onAt }: { t: T; sets: VerseSet[]; at: SetAt; fontSize: number; /** a place of «Versos» */ onVerses: (at?: VersesAt) => void; onOpenDoc: (docId: number, ordinal?: number) => void; /** its book is seen here too, and it says where it goes */ onAt?: (at: SetAt) => void }) {
   const [now, setNow] = useState(at);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => setNow(at), [at]);
@@ -70,7 +70,7 @@ export function SongPane({ t, sets, at, fontSize, onVerses, onOpenDoc }: { t: T;
         sets={sets}
         at={now}
         fontSize={fontSize}
-        onAt={(to) => (to && "set" in to && to.section !== undefined ? setNow(to) : onVerses(to))}
+        onAt={(to) => (to && "set" in to && (onAt || to.section !== undefined) ? (setNow(to), onAt?.(to)) : onVerses(to))}
         onVerse={(one) => onVerses({ one })}
         onOpenDoc={onOpenDoc}
       />

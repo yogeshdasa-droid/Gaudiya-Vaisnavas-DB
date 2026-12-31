@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Place } from "./api";
 import { hayOf, nameMatcher, type Item } from "./catalog";
-import { BHANDIRAVANA, GOVARDHANA, isAbout, kmAlong, kmBetween, kmOf, marksIt, matchesOf, MATHURA, NANDAGRAMA, NAVADVIPA, PARIKRAMAS, pathsOf, Point, RADHA_KUNDA, stopsOf, VRAJA, VRNDAVANA } from "./parikramas";
+import { asStop, BHANDIRAVANA, GOVARDHANA, isAbout, KAMYAVANA, kmAlong, kmBetween, kmOf, marksIt, matchesOf, MATHURA, NANDAGRAMA, NAVADVIPA, PARIKRAMAS, pathsOf, Point, RADHA_KUNDA, roundsAt, stopsOf, VARSANA, VRAJA, VRNDAVANA } from "./parikramas";
 
 const place = (name: string, more: Partial<Place> = {}): Place => ({ id: 1, name, aka: "", region: "Govardhana, Vraja", location: "", about: "", source: "", lat: null, lon: null, people: [], texts: [], modified: "", hasPhoto: false, images: [], ...more });
 
@@ -58,6 +58,18 @@ describe("the path of a parikramā", () => {
     expect(kmOf(there)).toBeGreaterThan(2);
     expect(kmOf(there)).toBeLessThan(3);
     for (const path of [nanda, there]) expect(Math.max(...path.slice(1).map((p, i) => kmBetween(path[i], p)))).toBeLessThan(1);
+  });
+  it("those of Varṣāṇā and Kāmyavana, each in its place and round again to where it began", () => {
+    for (const [rule, km, box, most] of [[VARSANA, [6, 6.5], [27.64, 27.654, 77.365, 77.38], 0.2], [KAMYAVANA, [16, 17], [27.64, 27.679, 77.239, 77.276], 0.9]] as const) {
+      const [path] = pathsOf(rule);
+      expect(path[0], rule.key).toEqual(path[path.length - 1]);
+      expect(path.every((p) => p[0] > box[0] && p[0] < box[1] && p[1] > box[2] && p[1] < box[3]), rule.key).toBe(true);
+      expect(kmOf(path), rule.key).toBeGreaterThan(km[0]);
+      expect(kmOf(path), rule.key).toBeLessThan(km[1]);
+      expect(Math.max(...path.slice(1).map((p, i) => kmBetween(path[i], p))), rule.key).toBeLessThan(most);
+    }
+    // (the book does not say the order of the second)
+    expect([VARSANA.byRoad, KAMYAVANA.byRoad]).toEqual([undefined, true]);
   });
   it("those of the five days of Navadvīpa: all of them in the dhāma, without jumps, and two of them come back", () => {
     const days = pathsOf(NAVADVIPA);
@@ -118,7 +130,7 @@ describe("the stops", () => {
     }
     expect(RADHA_KUNDA.stops.length).toBe(34);
     expect(VRNDAVANA.stops.length).toBe(58);
-    expect([MATHURA, NANDAGRAMA, BHANDIRAVANA].map((r) => r.stops.length)).toEqual([37, 25, 8]);
+    expect([MATHURA, NANDAGRAMA, VARSANA, KAMYAVANA, BHANDIRAVANA].map((r) => r.stops.length)).toEqual([37, 25, 16, 17, 8]);
   });
   it("of several days: one day after another, each with its own, and the kilometres begin again with it", () => {
     expect(NAVADVIPA.stops[0].day).toBeUndefined();
@@ -152,7 +164,7 @@ describe("the stops", () => {
     expect(dates).toEqual([...dates].sort());
     expect(dates.every((d) => /^2009-10-\d\d$/.test(d))).toBe(true);
     expect([...new Set(VRAJA.stops.slice(1).map((s) => s.day))]).toEqual(VRAJA.days!.map((_, i) => i + 1));
-    expect(VRAJA.days!.flatMap((d) => d.round ?? [])).toEqual(["bhandiravana", "vrndavana", "govardhana", "radha-kunda", "nandagrama"]);
+    expect(VRAJA.days!.flatMap((d) => d.round ?? [])).toEqual(["bhandiravana", "vrndavana", "govardhana", "radha-kunda", "kamyavana", "nandagrama", "varsana"]);
     const find = (r: { stops: { place: string; find: string }[] }, name: string) => r.stops.find((s) => s.place === name)!.find;
     expect(find(VRAJA, "Harideva")).toBe(find(GOVARDHANA, "Harideva"));
     expect(find(VRAJA, "Seva-kuñja")).toBe(find(VRNDAVANA, "Seva-kuñja"));
@@ -203,6 +215,25 @@ describe("the stops", () => {
   });
 });
 
+describe("a tīrtha, from its own page", () => {
+  const kuliya = place("Kuliyā", { id: 31 }), mathura = place("Mathurā", { id: 63 }), harideva = place("Harideva", { id: 7 }), puri = place("Jagannātha Purī", { id: 51, aka: "Jagannatha Puri, Puri, Nīlācala" });
+  const all = [kuliya, mathura, harideva, puri];
+  it("the rounds that pass by it, and which of their stops it is", () => {
+    const [r, ...more] = roundsAt(kuliya, all);
+    expect(more).toEqual([]);
+    expect([r.rule.key, r.n, r.rule.stops[r.n!].day]).toEqual(["navadvipa", 38, 3]);
+    expect(roundsAt(harideva, all).map((x) => [x.rule.key, x.rule.stops[x.n!].day])).toEqual([["govardhana", undefined], ["vraja", 16]]);
+    // (the city itself: all its round)
+    expect(roundsAt(mathura, all)).toEqual([{ rule: MATHURA }]);
+    expect(roundsAt(puri, all)).toEqual([]);
+  });
+  it("it is looked for as in its round, or by its own names", () => {
+    expect(asStop(kuliya, roundsAt(kuliya, all))).toMatchObject({ n: 38, name: "Kuliyā", find: NAVADVIPA.stops[38].find, at: kuliya });
+    expect(asStop(mathura, roundsAt(mathura, all)).find).toBe(MATHURA.words);
+    expect(asStop(puri, []).find).toContain('"jagannatha puri"');
+  });
+});
+
 describe("what is about it", () => {
   const item = (title: string, more: Partial<Item> = {}) => ({ key: title, kind: "audio", title, type: "lecture", open: { rec: "audio", rel: `${title}.mp3`, playable: true }, ...more }) as Item;
   it("what says it in its name or in its folder, however it is written", () => {
@@ -245,6 +276,14 @@ describe("what is about it", () => {
     const texts = new Map([["Talk", { at: 0, times: 1, score: 1 }]]);
     expect(matchesOf(VRAJA.stops.find((x) => x.place === "Jāvaṭa")!, [item("Talk", { hay: " talk", all: " talk" }), item("Yavat", { hay: " yavat", all: " yavat" })], texts).map((m) => [m.item.title, m.named])).toEqual([["Talk", false], ["Yavat", true]]);
     expect(of("Māna-sarovara (Vraja)", "Braja Mandala Ter Kadamba Mana Sarovara", "Kailasa and Mana Sarovara")).toEqual(["Braja Mandala Ter Kadamba Mana Sarovara"]);
+  });
+  it("Varṣāṇā and Kāmyavana, and their places that are called as others", () => {
+    for (const s of ["19971109_BARSANA_714_715", "Varṣāṇā", "Gahvarvan", "Sankari Khor", "Mor kuti"]) expect(isAbout(VARSANA, item(s)), s).toBe(true);
+    for (const s of ["Kartik_2007 Nov 16 parikrama - Kamyavana", "Vimala Kunda", "Kameshwar Mahadev"]) expect(isAbout(KAMYAVANA, item(s)), s).toBe(true);
+    for (const s of ["Nandagrāma", "Kāma-gāyatrī", "Bhojana-kīrtana"]) for (const r of [VARSANA, KAMYAVANA]) expect(isAbout(r, item(s)), s).toBe(false);
+    const of = (r: typeof VARSANA, place: string, ...titles: string[]) => matchesOf(r.stops.find((x) => x.place === place)!, titles.map((x) => item(x, { hay: hayOf(x), all: hayOf(x) })), null).map((m) => m.item.title);
+    expect(of(KAMYAVANA, "Yaśodā-kuṇḍa (Kāmyavana)", "Nandagrama Yasoda Kunda", "Kamyavana Yasoda Kunda")).toEqual(["Kamyavana Yasoda Kunda"]);
+    expect(of(VARSANA, "Dohanī-kuṇḍa (Varṣāṇā)", "Dohani Kunda", "Varsana Dohani Kunda")).toEqual(["Varsana Dohani Kunda"]);
   });
   it("a minute marked in a recording is of the stop that its note names", () => {
     const [stop] = stopsOf(GOVARDHANA, [place("Kusuma-sarovara", { aka: "Kusum Sarovar" })]).filter((s) => s.at);

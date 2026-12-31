@@ -1,10 +1,13 @@
-// The map of a parikramā (29-12-2026): its path over the satellite pictures, with its stops numbered. The wheel comes closer to where
+// The map of a parikramā (29-12-2026): its path over the topographic map or the satellite, with its stops numbered. The wheel comes closer to where
 // the pointer is, and dragging moves it. Without internet, the path and the stops are still there, on a plain ground.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Maximize, Minus, Plus } from "lucide-react";
 import type { T } from "../i18n";
 import type { Point, Stop } from "../parikramas";
-import { tileUrl, worldX, worldY } from "../tiles";
+import { tileUrl, useMapLook, worldX, worldY } from "../tiles";
+import { type Piece, useMapNames, useTopoPicture } from "../topo";
+import { mapNamesThatFit } from "../topo/fit";
+import { LookButtons } from "./LookButtons";
 
 /** the middle of what is seen (parts of the world, 0 to 1) and how close it is, as the pictures count it */
 interface View {
@@ -12,8 +15,8 @@ interface View {
   y: number;
   z: number;
 }
-/** the pictures of these places go no further */
-const CLOSEST = 18;
+/** the satellite pictures of these places go no further; the topographic map is drawn at any zoom */
+const CLOSEST = { sat: 18, topo: 20 };
 /** how close it comes to a stop that is chosen in the list */
 const CLOSE = 16;
 const TILE = 256;
@@ -23,6 +26,8 @@ const NAME = 15;
 /** what is over the map: its buttons (from the right, down to), and the line of its credit (each letter, and how high it is) */
 const BUTTONS = [56, 132];
 const CREDIT = [5.6, 26];
+/** (and the two buttons of how it is seen, from the left) */
+const LOOKS = [170, 44];
 
 type Rect = [left: number, top: number, right: number, bottom: number];
 const meets = (a: Rect, l: Rect[]) => l.some((b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]);
@@ -43,7 +48,16 @@ interface Props {
   credit: string;
 }
 
+/** One square of the map. */
+function Picture({ topo, piece, style }: { topo: boolean; piece: Piece; style: React.CSSProperties }) {
+  const drawn = useTopoPicture(topo, piece);
+  const src = topo ? drawn : tileUrl(piece.z, piece.x, piece.y);
+  return src ? <img src={src} alt="" draggable={false} style={style} onError={(e) => (e.currentTarget.style.visibility = "hidden")} /> : null;
+}
+
 export function RouteMap({ t, paths, stops, on, fit, onPick, credit }: Props) {
+  const [chosen, setLook] = useMapLook();
+  const look = chosen === "sat" ? "sat" : "topo"; // (the plain drawing of the big map says nothing this close)
   const box = useRef<HTMLDivElement>(null);
   const [[w, h], setSize] = useState<[number, number]>([0, 0]);
   const [view, setView] = useState<View | null>(null);
@@ -70,14 +84,14 @@ export function RouteMap({ t, paths, stops, on, fit, onPick, credit }: Props) {
   // (until it is moved, all of it, whatever the size of the window)
   const moved = useRef(false);
   useEffect(() => {
-    if (!moved.current) setView(whole());
+    if (!moved.current || !view) setView(whole());
   }, [w, h]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scale = view ? TILE * 2 ** view.z : 1;
   const px = (x: number) => (x - (view?.x ?? 0)) * scale + w / 2;
   const py = (y: number) => (y - (view?.y ?? 0)) * scale + h / 2;
   // (a short path fills the map with the last pictures: it can still come closer, for its stops to have room)
-  const closest = Math.max(CLOSEST + 0.6, (whole()?.z ?? 0) + 2);
+  const closest = Math.max(CLOSEST[look] + 0.6, (whole()?.z ?? 0) + 2);
   const kept = (v: View): View => ({ ...v, z: Math.min(closest, Math.max(9, v.z)) });
   /** closer or farther, with that point of the screen staying where it is */
   const zoom = (by: number, cx = w / 2, cy = h / 2) => {
@@ -92,9 +106,10 @@ export function RouteMap({ t, paths, stops, on, fit, onPick, credit }: Props) {
 
   // ---- a stop chosen in the list: the map goes to it (one that is chosen on the map is already in sight)
   const mine = useRef(false);
-  const first = useRef(true);
+  const last = useRef(on);
   useEffect(() => {
-    if (first.current) return void (first.current = false);
+    if (last.current === on) return;
+    last.current = on;
     if (mine.current) return void (mine.current = false);
     const at = stops[on]?.point;
     if (!at) return;
@@ -158,15 +173,15 @@ export function RouteMap({ t, paths, stops, on, fit, onPick, credit }: Props) {
       for (let y = Math.floor((still.y - half[1]) * n); y <= Math.floor((still.y + half[1]) * n); y++) for (let x = Math.floor((still.x - half[0]) * n); x <= Math.floor((still.x + half[0]) * n); x++) out.push({ z, x, y });
       return out;
     };
-    const z = Math.min(CLOSEST, Math.max(4, Math.round(still.z)));
+    const z = Math.min(CLOSEST[look], Math.max(4, Math.round(still.z)));
     return [...layer(z - 3), ...layer(z)];
-  }, [still, w, h]);
+  }, [still, w, h, look]);
 
   // ---- the stops: the chosen one first, and the ones that would be over another only as a dot until there is room
-  const says = `Esri, Maxar · ${credit}`;
+  const says = look === "sat" ? `Esri, Maxar · ${credit}` : `${credit} · Copernicus`;
   const dots: Rect[] = [];
   // (no name goes under the buttons or the credit)
-  const names: Rect[] = [[w - BUTTONS[0], 0, w, BUTTONS[1]], [w - says.length * CREDIT[0] - 24, h - CREDIT[1], w, h]];
+  const names: Rect[] = [[0, 0, LOOKS[0], LOOKS[1]], [w - BUTTONS[0], 0, w, BUTTONS[1]], [w - says.length * CREDIT[0] - 24, h - CREDIT[1], w, h]];
   // (of several days, that of the stop that is chosen before the others)
   const day = stops[on]?.day;
   const today = (s: Stop) => !day || !s.day || s.day === day;
@@ -189,16 +204,34 @@ export function RouteMap({ t, paths, stops, on, fit, onPick, credit }: Props) {
     if (at) names.push(at);
     return { ...d, name: at && { x: at === right ? at[0] : at[2], end: at === left } };
   });
+  // (then, the names of the map itself, where there is room: villages, kuṇḍas, temples)
+  const close = tiles[tiles.length - 1]?.z;
+  const mapNames = useMapNames(useMemo(() => (look === "topo" ? tiles.filter((p) => p.z === close) : []), [tiles, look])); // eslint-disable-line react-hooks/exhaustive-deps
+  // (nor under the path: a dot of it every few steps)
+  const path: Rect[] = [];
+  for (const line of lines)
+    for (let i = 1; i < line.length; i++) {
+      const [x0, y0, x1, y1] = [px(line[i - 1][0]), py(line[i - 1][1]), px(line[i][0]), py(line[i][1])];
+      if (Math.max(x0, x1) < 0 || Math.max(y0, y1) < 0 || Math.min(x0, x1) > w || Math.min(y0, y1) > h) continue;
+      const steps = Math.min(60, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 14));
+      for (let k = 0; k <= steps; k++) path.push([x0 + ((x1 - x0) * k) / steps - 4, y0 + ((y1 - y0) * k) / steps - 4, x0 + ((x1 - x0) * k) / steps + 4, y0 + ((y1 - y0) * k) / steps + 4]);
+    }
+  const said = mapNamesThatFit(mapNames, (n) => [px(worldX(n.lon)), py(worldY(n.lat))], [w, h], [...names, ...dots, ...path], drawn.map((d) => ({ text: d.s.name, x: d.x, y: d.y })));
 
   return (
-    <div className="route-map" ref={box} onPointerDown={(e) => e.button === 0 && view && (drag.current = { x: e.clientX, y: e.clientY, from: view, moved: false })} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onDoubleClick={closer}>
+    <div className={`route-map ${look}`} ref={box} onPointerDown={(e) => e.button === 0 && view && (drag.current = { x: e.clientX, y: e.clientY, from: view, moved: false })} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onDoubleClick={closer}>
       {view &&
         tiles.map(({ z, x, y }) => {
           const side = scale / 2 ** z;
-          return <img key={`${z}/${x}/${y}`} src={tileUrl(z, x, y)} alt="" draggable={false} style={{ left: px(x / 2 ** z), top: py(y / 2 ** z), width: side + 0.6, height: side + 0.6 }} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />;
+          return <Picture key={`${look}/${z}/${x}/${y}`} topo={look === "topo"} piece={{ z, x, y }} style={{ left: px(x / 2 ** z), top: py(y / 2 ** z), width: side + 0.6, height: side + 0.6 }} />;
         })}
       {view && (
         <svg width={w} height={h}>
+          {said.map((m) => (
+            <text key={`${m.text}${m.x}${m.y}`} className={`map-name ${m.kind}`} x={m.x} y={m.y} textAnchor="middle" fontSize={m.size} strokeWidth={3}>
+              {m.text}
+            </text>
+          ))}
           {lines
             .map((line, i) => ({ i, other: !!day && day !== i + 1, points: line.map(([x, y]) => `${px(x).toFixed(1)},${py(y).toFixed(1)}`).join(" ") }))
             .sort((a, b) => Number(b.other) - Number(a.other))
@@ -222,6 +255,9 @@ export function RouteMap({ t, paths, stops, on, fit, onPick, credit }: Props) {
           ))}
         </svg>
       )}
+      <div className="map-looks" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+        <LookButtons t={t} look={look} onLook={setLook} />
+      </div>
       <div className="map-zoom" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         <button className="icon-btn" title={t.mapZoomIn} onClick={() => zoom(1)}>
           <Plus size={16} />

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePref } from "../prefs";
 import { usePersisted } from "../persisted";
 import { BookMarked, ChevronRight, ChevronsDownUp, ChevronsUpDown, Flower2, MapPin, Pin, PinOff, Plus, FileText, Folder, FolderOpen, History, Library as LibIcon, Search, Star, Trash2, Upload, UserPlus, Users, X } from "lucide-react";
@@ -36,6 +36,19 @@ interface Quick {
 }
 const NO_QUICK: Quick = { noPhoto: false, few: false, century: null };
 let quickKept = NO_QUICK;
+
+/** What the lists had when they closed (31-12-2026, Whisper: «cuando vuelvo atrás no me lleva al mismo sitio»). The panel gives way to a
+ *  book and comes back after it as it was: its folders open, its filter and its height. Until the app closes. */
+const kept = new Map<string, unknown>();
+function useKept<V>(key: string, first: V) {
+  const [v, set] = useState<V>(() => (kept.has(key) ? (kept.get(key) as V) : first));
+  useEffect(() => void kept.set(key, v), [key, v]);
+  return [v, set] as const;
+}
+
+/** The text that was opened last: marked in the lists when one comes back to them. */
+let lastOpened: number | null = null;
+export const noteOpened = (id: number) => void (lastOpened = id);
 
 /** Scrolls the sidebar to a row and makes it blink, once it is drawn. */
 function scrollToRow(selector: string) {
@@ -92,6 +105,8 @@ interface TreeProps {
   toggle: (k: string) => void;
   activeDir: string | null;
   activeDocId: number | null;
+  /** the text that was opened last, once it is closed */
+  lastDocId: number | null;
   onFolder: (dir: string) => void;
   onDoc: (id: number) => void;
   lang: Lang;
@@ -132,7 +147,7 @@ const Tree = memo(function Tree(p: TreeProps) {
           key={d.id}
           data-ctx="doc"
           data-id={d.id}
-          className={`tree-row doc ${activeDocId === d.id ? "active" : ""}`}
+          className={`tree-row doc ${activeDocId === d.id ? "active" : activeDocId === null && p.lastDocId === d.id ? "last" : ""}`}
           style={{ paddingLeft: 6 + depth * 14 + 14 }}
           onClick={() => onDoc(d.id)}
           title={d.title}
@@ -214,7 +229,7 @@ function PersonList({
   onTag: (tag: string | null) => void;
   reveal: Reveal | null;
 }) {
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useKept("filter.persons", "");
   const [quick, setQuickState] = useState(quickKept);
   const setQuick = (q: Quick) => setQuickState((quickKept = q));
   const [az, setAz] = usePersisted("sideAZ", false);
@@ -1221,7 +1236,7 @@ function PersonCard({
 
 /** The records that are a Deity, not a person (label «Deidades»), by name, with a filter. */
 function DeityList({ t, persons, activeId, onPerson }: { t: T; persons: PersonListItem[]; activeId: number | null; onPerson: (id: number) => void }) {
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useKept("filter.deities", "");
   const sorted = useMemo(() => persons.filter(isDeity).sort((a, b) => foldName(a.name).localeCompare(foldName(b.name))), [persons]);
   const shown = useMemo(() => {
     const words = foldName(filter).split(" ").filter(Boolean);
@@ -1272,7 +1287,7 @@ function DeityList({ t, persons, activeId, onPerson }: { t: T; persons: PersonLi
 /** The holy places, by name as in a dictionary (Āṭapura with the A's), with a filter
  *  that also looks in their spellings, district and text. */
 function PlaceList({ t, lang, places, activeId, onPlace }: { t: T; lang: Lang; places: Place[]; activeId: number | null; onPlace: (id: number) => void }) {
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useKept("filter.places", "");
   const sorted = useMemo(() => [...places].sort((a, b) => foldName(a.name).localeCompare(foldName(b.name))), [places]);
   const shown = useMemo(() => {
     const words = foldName(filter).split(" ").filter(Boolean);
@@ -1489,9 +1504,9 @@ function treeLines(guides: boolean[], last: boolean, kind: string, indent: numbe
 export function Sidebar(p: Props) {
   const { t } = p;
   const tree = useMemo(() => buildTree(p.docs), [p.docs]);
-  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useKept<Set<string>>("library.open", new Set());
   // find in the library tree: only the branches with matching folders or titles, all open
-  const [libFilter, setLibFilter] = useState("");
+  const [libFilter, setLibFilter] = useKept("filter.library", "");
   const found = useMemo(() => {
     const words = foldName(libFilter).split(" ").filter(Boolean);
     if (!words.length) return null;
@@ -1533,6 +1548,14 @@ export function Sidebar(p: Props) {
       scrollToRow(`[data-ctx="person"][data-id="${q!.id}"]`);
     }
   }, [p.reveal]); // eslint-disable-line react-hooks/exhaustive-deps
+  // each list at the height it had
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const key = `top.${p.tab}`;
+    const top = (kept.get(key) as number | undefined) ?? 0;
+    if (el && top) el.scrollTop = top;
+  }, [p.tab]);
   const [editing, setEditing] = useState<number | null>(null);
   const toggle = (k: string) =>
     setOpen((s) => {
@@ -1560,7 +1583,7 @@ export function Sidebar(p: Props) {
           </button>
         ))}      </nav>
 
-      <div className="side-scroll" key={p.tab}>
+      <div className="side-scroll" key={p.tab} ref={box} onScroll={(e) => kept.set(`top.${p.tab}`, e.currentTarget.scrollTop)}>
         {p.tab === "persons" && (
           <PersonList
             t={t}
@@ -1603,6 +1626,7 @@ export function Sidebar(p: Props) {
               toggle={found ? () => {} : toggle}
               activeDir={p.activeDir}
               activeDocId={p.activeDocId}
+              lastDocId={lastOpened}
               onFolder={p.onFolder}
               onDoc={(id) => p.onDoc(id)}
               lang={p.lang}

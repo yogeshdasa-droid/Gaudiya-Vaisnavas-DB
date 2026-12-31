@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asItIs, bySinger, bySound, callIt, choose, findSung, folderOf, hasWhole, fileName, Known, knownBy, pageOf, plainTitle, SongChoices, songKey, songsOf, whoIn, whoSings, withLink, withoutLink } from "./songAudio";
+import { asItIs, bySinger, bySound, callIt, choose, findSung, folderOf, hasWhole, fileName, isAudio, Known, knownBy, ofSongs, pageOf, plainTitle, SongChoices, songKey, songsOf, titleAfter, whoIn, whoSings, withLink, withoutLink } from "./songAudio";
 
 const song = (name: string, first = ""): Known => ({ key: songKey(name), sounds: knownBy(name, first) });
 const songs = [
@@ -133,5 +133,31 @@ describe("what the user calls a recording", () => {
     const two = callIt(one, other, "Kabe Ha’be Bôlô", "Otra", "Śrīla Prabhupāda", singers);
     expect(asItIs(two, rel).called).toEqual({ [other]: { title: "Otra" } });
     expect(asItIs(none, rel)).toEqual({ ...none, called: {} });
+  });
+});
+
+describe("which song it is, said by the user", () => {
+  const rel = "Rasika dasi/Kabe habe bolo.Mp3", loose = "Otros/Raro 7.Mp3";
+  const auto = new Map<string, string[]>([[rel, ["kabe habe bolo"]], [loose, []]]);
+  const names = new Map([["kabe habe bolo", "Kabe Ha’be Bôlô"], ["gurvastakam", "Śrī Gurvāṣṭakam"]]);
+  const none: SongChoices = { groups: { [loose]: "*kirtan" } };
+  const at = (c: SongChoices, r: string) => [...whoSings(auto, c)].filter(([, l]) => l.some((x) => x.rel === r)).map(([k]) => k);
+  it("changes from one song to another, and is in no group once it has one", () => {
+    expect(at(ofSongs(none, auto, rel, ["gurvastakam"]), rel)).toEqual(["gurvastakam"]);
+    const put = ofSongs(none, auto, loose, ["gurvastakam", "kabe habe bolo"]);
+    expect([at(put, loose).sort(), put.groups]).toEqual([["gurvastakam", "kabe habe bolo"], {}]);
+  });
+  it("can be left in none, and given back what its name says", () => {
+    const out = ofSongs(none, auto, rel, []);
+    expect([at(out, rel), out.groups]).toEqual([[], none.groups]);
+    expect(at(ofSongs(out, auto, rel, ["kabe habe bolo"]), rel)).toEqual(["kabe habe bolo"]);
+  });
+  it("takes its title with it, but not one the user made up", () => {
+    const after = (title: string) => titleAfter(title, rel, ["kabe habe bolo"], ["gurvastakam"], names);
+    expect([after("Kabe Ha’be Bôlô"), after("kabe habe bolo"), after(" "), after("Navadvīpa 2006")]).toEqual(["Śrī Gurvāṣṭakam", "Śrī Gurvāṣṭakam", "Śrī Gurvāṣṭakam", "Navadvīpa 2006"]);
+    expect(titleAfter("Kabe Ha’be Bôlô", rel, ["kabe habe bolo"], [], names)).toBe("Kabe habe bolo");
+  });
+  it("is an audio by the end of its name", () => {
+    expect(["C:\\a\\b.MP3", "x.opus", "cover.jpg", "mp3"].map(isAudio)).toEqual([true, true, false, false]);
   });
 });

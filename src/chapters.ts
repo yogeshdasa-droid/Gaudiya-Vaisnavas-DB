@@ -25,8 +25,9 @@ export function pagesOf(heading: string | null | undefined): [number, number] | 
   const m = PAGES.exec(heading ?? "");
   return m ? [Number(m[1]), Number(m[2] ?? m[1])] : null;
 }
-/** Is this book kept by pages, with no chapters of its own? */
-export const byPages = (toc: Pick<TocEntry, "heading">[]) => toc.length > 10 && toc.filter((e) => /^pp?\.\s*\d/.test(e.heading ?? "")).length > toc.length * 0.8;
+/** Is this book kept by pages, with no chapters of its own? (Until 31-12-2026, only those of more than ten parts: in the 200 short ones, the
+ *  titles that Whisper wrote with the pencil were not seen.) */
+export const byPages = (toc: Pick<TocEntry, "heading">[]) => toc.length > 0 && toc.filter((e) => /^pp?\.\s*\d/.test(e.heading ?? "")).length > toc.length * 0.8;
 
 const WORD = /[\p{L}\p{N}\p{M}]+/gu;
 /** the words of a text, plain and in small letters, and where each one is */
@@ -366,6 +367,33 @@ export function saidNear(text: string, said: string, about: number): number {
   let best = -1;
   for (let i = text.indexOf(said); i >= 0; i = text.indexOf(said, i + 1)) if (best < 0 || Math.abs(i - about) < Math.abs(best - about)) best = i;
   return best >= 0 && Math.abs(best - about) <= Math.max(400, text.length * 0.08) ? best : -1;
+}
+
+/** The letters of the page that are the title of a chapter, the nearest to where it begins, to mark them there (31-12-2026, Whisper: «no deja claro
+ *  dónde»): in many books it is in the middle of a paragraph. Its words may be written otherwise («CHAPTER THREE», «Chapter 3»), and one or two
+ *  may be missing. Null: they are not there. */
+export function titleNear(text: string, title: string, about: number): [number, number] | null {
+  const from = Math.max(0, about - 300);
+  const there = words(text.slice(from, about + 900));
+  const own = words(title);
+  const same = (a: string, b: string) => a === b || (numberOf(a) > 0 && numberOf(a) === numberOf(b));
+  let best: { score: number; a: number; b: number } | null = null;
+  for (let k = 0; k < there.length; k++) {
+    let got = 0, last = -1, t = k;
+    for (let j = 0; j < own.length; j++) {
+      // (a word more in the text is passed over)
+      const n = [t, t + 1].find((x) => there[x] && same(there[x].w, own[j].w));
+      if (n === undefined || (!got && n !== k)) continue;
+      got++;
+      last = n;
+      t = n + 1;
+    }
+    if (last < 0 || got < Math.max(1, own.length * 0.6)) continue;
+    const a = from + there[k].i, end = from + there[last].i;
+    const score = got / own.length - Math.abs(a - about) / 3000;
+    if (!best || score > best.score) best = { score, a, b: end + (/^[\p{L}\p{N}\p{M}]+/u.exec(text.slice(end))?.[0].length ?? 0) };
+  }
+  return best && [best.a, best.b];
 }
 
 /** Goes up when they are looked for in a better way: what was kept before is looked for again. */

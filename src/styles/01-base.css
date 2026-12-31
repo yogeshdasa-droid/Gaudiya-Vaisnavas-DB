@@ -744,6 +744,12 @@ select {
   color: var(--accent-text);
   box-shadow: inset 2px 0 0 var(--accent);
 }
+/* the text one comes back from (31-12-2026) */
+.tree-row.last {
+  color: var(--text);
+  background: color-mix(in srgb, #ff7a1a 13%, transparent);
+  box-shadow: inset 3px 0 0 #ff7a1a;
+}
 .tree-row svg {
   flex-shrink: 0;
   color: var(--muted);

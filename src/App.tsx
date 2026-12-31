@@ -91,7 +91,8 @@ import { stored, usePersisted } from "./persisted";
 import { showsResults, useSidePanel } from "./sidePanel";
 import { enterGoes } from "./enter";
 import { EditDialog, GuruDialog, LinkNameDialog, MoveTextDialog, NameSpot, LinesDialog, RelateDialog, ImportDialog, MergeDialog, PersonDialog, PlaceDialog, TrashDialog, VersionsDialog } from "./components/Dialogs";
-import { Parikrama } from "./components/Parikrama";
+import { goToStop, Parikrama } from "./components/Parikrama";
+import { PlaceFinds, PlaceRounds } from "./components/PlaceFinds";
 import type { ParikramaKey } from "./parikramas";
 import { PlaceView } from "./components/PlaceView";
 import { Home, RecentDoc } from "./components/Home";
@@ -107,7 +108,7 @@ import { Panorama } from "./components/Panorama";
 import { TreeView } from "./components/TreeView";
 import { Settings, SettingsTab, Theme } from "./components/Settings";
 import { convertorState } from "./components/Convertor";
-import { Reveal, SideTab, Sidebar } from "./components/Sidebar";
+import { noteOpened, Reveal, SideTab, Sidebar } from "./components/Sidebar";
 import { Lineage, LineagePlace } from "./components/Lineage";
 import { AudioBar, LibFile, PersonLibrary } from "./components/PersonLibrary";
 import { Find } from "./components/Find";
@@ -125,7 +126,8 @@ import { Vamsa, vamsaChart, VamsaPlace } from "./components/Vamsa";
 import { Anthology } from "./components/Anthology";
 import { Audios } from "./components/Audios";
 import { setSongPage } from "./components/SongAudio";
-import { Songs } from "./components/Songs";
+import { Songs, SongsAsk } from "./components/Songs";
+import { isAudio } from "./songAudio";
 import { Dictionary } from "./components/Dictionary";
 import type { Openers } from "./components/FoundRow";
 import { ThemeAt, Themes } from "./components/Themes";
@@ -158,7 +160,7 @@ const sameVamsa = (a?: VamsaPlace, b?: VamsaPlace) => !a || !b || vamsaChart(a) 
 /** the tab where the results begin, by the screen where the words are typed */
 const firstTab = (page: Main["kind"]): ResultTab => (page === "verses" ? "verses" : page === "katha" || page === "lectures" || page === "anthology" || page === "audios" || page === "videos" ? "talks" : "all");
 const sameLineage = (a?: LineagePlace, b?: LineagePlace) => !a || !b || (a.pp ?? a.id) === (b.pp ?? b.id);
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "dictionary" } | { kind: "parikrama"; at?: ParikramaKey } | { kind: "themes"; at?: ThemeAt } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: { singer: string; n: number } } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number; file?: LibFile } | { kind: "find"; words?: { q: string; n: number } } | { kind: "web"; url: string; title: string };
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "dictionary" } | { kind: "parikrama"; at?: ParikramaKey } | { kind: "themes"; at?: ThemeAt } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: SongsAsk } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number; file?: LibFile } | { kind: "find"; words?: { q: string; n: number } } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
@@ -346,6 +348,10 @@ export default function App() {
 
   const target = main.kind === "doc" ? main.target : null;
   const personId = main.kind === "person" ? main.id : null;
+  const readingId = target?.docId;
+  useEffect(() => {
+    if (readingId !== undefined) noteOpened(readingId);
+  }, [readingId]);
   // names of the records, linked wherever a text mentions them
   const nameIndex = useMemo(() => buildNameIndex(persons), [persons]);
 
@@ -622,6 +628,8 @@ export default function App() {
               (n) => (showToast(dicts[stored<Lang>("language", "es")].calendarDone(n)), refreshAll()),
               (err) => showToast(String(err)),
             );
+          // recordings dropped on «Canciones» are new songs
+          else if (prevMain.current.kind === "songs" && p.paths.some(isAudio)) setMain({ kind: "songs", by: { files: p.paths.filter(isAudio), n: Date.now() } });
           else if (p.paths.length) setDialog({ kind: "import", paths: p.paths });
         }
       }),
@@ -756,6 +764,9 @@ export default function App() {
     sideByHand("panorama");
     setMain({ kind: "panorama", map: Date.now() });
   }, [openSide, sideByHand]);
+  // one of their list: the map with its point, and all that is known of it beside (31-12-2026, Whisper: before, its page and then «See on the map»)
+  const tirthaOnMap = useCallback((id: number) => setMain({ kind: "panorama", map: Date.now(), place: { id, n: Date.now() } }), []);
+  const [mapTirtha, setMapTirtha] = useState<number | null>(null);
   // «Advanced search», with the words typed on top (without them, as it was left)
   const openFind = useCallback(
     (q: string) => {
@@ -1425,8 +1436,26 @@ export default function App() {
   // what is on the page, for the guards: a view that failed is tried again when it changes
   const at = `${main.kind}:${"id" in main ? main.id : main.kind === "doc" ? main.target.docId : ""}`;
 
-  /** the page of a tīrtha. `more`: what another page puts at its end */
-  const placePage = (place: Place | undefined, more?: ReactNode) =>
+  const tirtha = main.kind === "place" ? places.find((x) => x.id === main.id) : undefined;
+  /** …with all that is known of it: the rounds that pass by it, and what the library says of it */
+  const wholePlace = (place: Place, inMap = false) =>
+    placePage(
+      place,
+      <PlaceFinds key={place.id} {...openers} place={place} docs={docs} persons={persons} places={places} onFind={findWords} />,
+      <PlaceRounds
+        t={t}
+        place={place}
+        places={places}
+        onRound={(at, stop) => {
+          if (stop !== undefined) goToStop(at, stop);
+          setMain({ kind: "parikrama", at });
+        }}
+      />,
+      inMap,
+    );
+  const findWords = (q: string) => setMain({ kind: "find", words: { q, n: Date.now() } });
+  /** the page of a tīrtha. `more`: what another page puts at its end; `under`: under its name */
+  const placePage = (place: Place | undefined, more?: ReactNode, under?: ReactNode, inMap = false) =>
     place && (
       <PlaceView
         t={t}
@@ -1438,9 +1467,10 @@ export default function App() {
         onEdit={(place) => setDialog({ kind: "place", place })}
         onDelete={deletePlace}
         onVersions={(place) => setDialog({ kind: "versions", what: "place", target: place.id, label: place.name })}
-        onMap={(place) => setMain({ kind: "panorama", place: { id: place.id, n: Date.now() } })}
+        onMap={inMap ? undefined : (place) => tirthaOnMap(place.id)}
         onToast={showToast}
         onChanged={() => api.listPlaces().then(setPlaces).catch(fail)}
+        under={under}
       >
         {more}
       </PlaceView>
@@ -1600,8 +1630,8 @@ export default function App() {
               onNewPerson={() => setDialog({ kind: "person", person: null })}
               onMovePerson={movePerson}
               places={places}
-              activePlaceId={main.kind === "place" ? main.id : null}
-              onPlace={openPlace}
+              activePlaceId={main.kind === "place" ? main.id : main.kind === "panorama" ? mapTirtha : null}
+              onPlace={tirthaOnMap}
               onNewPlace={() => setDialog({ kind: "place", place: null })}
               pinned={sidePinned}
               onPin={() => setSidePinned((v) => !v)}
@@ -1764,7 +1794,7 @@ export default function App() {
             onOpenWeb={openWeb}
           />
         )}
-        {main.kind === "place" && placePage(places.find((x) => x.id === main.id))}
+        {tirtha && wholePlace(tirtha)}
         {main.kind === "home" && (
           <Home
             t={t}
@@ -1861,7 +1891,7 @@ export default function App() {
               placePage={placePage}
               at={main.at}
               onAt={(at) => setMain({ kind: "parikrama", at })}
-              onFind={(q) => setMain({ kind: "find", words: { q, n: Date.now() } })}
+              onFind={findWords}
             />
           )}
           {main.kind === "web" && (
@@ -1879,7 +1909,7 @@ export default function App() {
             <Lineage tabs={lineTabs("lineage")} t={t} lang={lang} persons={persons} onPerson={openPerson} focus={main.focus} onPlace={(at) => setMain({ kind: "lineage", focus: { ...at, n: Date.now() } })} onTreePp={(id) => setMain({ kind: "tree", pp: { id, n: Date.now() } })} onLines={(id, guru) => setDialog({ kind: "lines", id, guru })} />
           )}
           {main.kind === "panorama" && (
-            <Panorama t={t} lang={lang} reload={dataTick} persons={persons} onPerson={openPerson} places={places} onPlace={openPlace} map={main.map} focus={main.place} journey={main.journey} status={status} onPlacesChanged={() => api.listPlaces().then(setPlaces).catch(fail)} onToast={showToast} />
+            <Panorama t={t} lang={lang} reload={dataTick} persons={persons} onPerson={openPerson} places={places} onPlace={openPlace} placePage={(place) => wholePlace(place, true)} onTirtha={setMapTirtha} map={main.map} focus={main.place} journey={main.journey} status={status} onPlacesChanged={() => api.listPlaces().then(setPlaces).catch(fail)} onToast={showToast} />
           )}
           {main.kind === "vamsa" && <Vamsa tabs={lineTabs("vamsa")} t={t} lang={lang} persons={persons} onPerson={openPerson} onOpenDoc={openDoc} focus={main.focus} onPlace={(at) => setMain({ kind: "vamsa", focus: at })} />}
           {(main.kind === "katha" || main.kind === "anthology" || main.kind === "audios" || main.kind === "videos" || main.kind === "songs") && (
@@ -1890,19 +1920,19 @@ export default function App() {
                   <HariKatha t={t} lang={lang} docs={docs} onTab={openKatha} onFind={() => findIn("talks")} />
                 )}
                 {main.kind === "anthology" && <Anthology t={t} lang={lang} docs={docs} onOpenDoc={openDoc} />}
-                {main.kind === "songs" && <Songs t={t} docs={docs} by={main.by} onWords={(at) => setMain({ kind: "verses", at })} onOpenDoc={openDoc} />}
+                {main.kind === "songs" && <Songs t={t} docs={docs} by={main.by} room={paneW} fontSize={fontSize} onVerses={(at) => setMain({ kind: "verses", at })} onOpenDoc={openDoc} />}
                 {(main.kind === "audios" || main.kind === "videos") && recordings(main.kind, main.focus)}
                     </div>
             </div>
           )}
           {main.kind === "verses" && <Verses t={t} lang={lang} docs={docs} at={main.at} fontSize={fontSize} onAt={(at) => setMain({ kind: "verses", at })} onOpenDoc={openDoc} onFind={() => findIn("verses")} onCopy={copyText} />}
-          {main.kind === "dictionary" && <Dictionary t={t} lang={lang} onVerse={(one) => setMain({ kind: "verses", at: { one } })} onOpenDoc={openDoc} />}
+          {main.kind === "dictionary" && <Dictionary t={t} lang={lang} onVerse={(one, word) => setMain({ kind: "verses", at: { one, word } })} onOpenDoc={openDoc} />}
           {main.kind === "calendar" && <Calendar t={t} lang={lang} reload={dataTick} onPerson={openPerson} page />}
           {main.kind === "tree" && <TreeView tabs={lineTabs("tree")} t={t} lang={lang} persons={persons} onPerson={openPerson} marks={marks} onMark={cycleMark} focus={main.focus} ppFocus={main.pp} />}
         </ViewGuard>
       </main>
 
-      <AudiosBar t={t} onOpen={(tr) => setMain(tr.song?.at ? { kind: "verses", at: tr.song.at } : tr.song ? { kind: "songs", by: { singer: tr.song.by ?? "", n: Date.now() } } : { kind: tr.video ? "videos" : "audios", focus: { rel: tr.rel, n: Date.now() } })} />
+      <AudiosBar t={t} onOpen={(tr) => setMain(tr.song ? { kind: "songs", by: { ...(tr.song.at ? { at: tr.song.at } : { singer: tr.song.by ?? "" }), n: Date.now() } } : { kind: tr.video ? "videos" : "audios", focus: { rel: tr.rel, n: Date.now() } })} />
       {player && (
         <AudioBar
           t={t}

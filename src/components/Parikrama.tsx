@@ -2,25 +2,23 @@
 // Śrī Vraja-maṇḍala Parikramā. Its stops in order, on the left; the path on the map; and the page of the stop that is chosen, with
 // what the library says of it. The other tabs, as those of a theme: the talks, books and recordings about the whole place.
 import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, Footprints, Play, Search } from "lucide-react";
-import { AUDIOS_LIB, DocListItem, fileUrl, libUrl, PersonListItem, Place } from "../api";
-import { audioKey, useAudioData } from "../audioData";
-import { player } from "../audioPlayer";
+import { ChevronLeft, ChevronRight, ExternalLink, Footprints, Search } from "lucide-react";
+import { DocListItem, fileUrl, PersonListItem, Place } from "../api";
 import { inOrder, Match } from "../catalog";
-import { DayRule, isAbout, kmOf, marksIt, matchesOf, PARIKRAMAS, ParikramaKey, ParikramaRule, pathsOf, Stop, stopsOf } from "../parikramas";
+import { DayRule, isAbout, kmOf, PARIKRAMAS, ParikramaKey, ParikramaRule, pathsOf, Stop, stopsOf } from "../parikramas";
 import { FOUND } from "../themes";
 import { ROOM, useBeside } from "./Beside";
-import { Openers, useFoundRow } from "./FoundRow";
+import type { Openers } from "./FoundRow";
 import type { Shower } from "./ItemPane";
 import { PageHead } from "./PageHead";
+import { StopFinds } from "./PlaceFinds";
 import { Fit, RouteMap } from "./RouteMap";
-import { Catalog, useCatalog, useExtracts, useInTexts, usePrepared } from "./useCatalog";
+import { Catalog, useCatalog } from "./useCatalog";
 
 const TABS = ["route", ...FOUND] as const;
 type Tab = (typeof TABS)[number];
-/** how many rows of a list at a time, and of each kind under a stop */
+/** how many rows of a list at a time */
 const ROWS = 60;
-const SOME = 6;
 const NONE: Match[] = [];
 
 interface Props extends Openers, Shower {
@@ -47,6 +45,8 @@ interface Was {
   picked: Partial<Record<Tab, string>>;
 }
 const seen = new Map<ParikramaKey, Was>();
+/** the round, when it is opened next, is at this stop */
+export const goToStop = (key: ParikramaKey, stop: number) => void seen.set(key, { ...(seen.get(key) ?? { rows: ROWS, tops: {}, picked: {} }), tab: "route", stop });
 
 export function Parikrama(p: Props) {
   const rule = PARIKRAMAS.find((r) => r.key === p.at);
@@ -166,7 +166,8 @@ function Round({ p, rule }: { p: Props; rule: ParikramaRule }) {
       {at.tab === "route" ? (
         <div className="route-body">
           <StopList t={t} lang={lang} rule={rule} kms={kms} stops={stops} on={at.stop} onPick={(stop) => go({ stop })} onDay={(day, stop) => (go({ stop }), setFit({ day }))} onRound={p.onAt}>
-            {rule.source}. {rule.days ? P.sumDays(lengthOf(long, lang)) : P.sum(rule.miles, lengthOf(long, lang))}
+            {rule.source}. {rule.byRoad && `${P.byRoad} `}
+            {rule.days ? P.sumDays(lengthOf(long, lang)) : P.sum(rule.miles, lengthOf(long, lang))}
           </StopList>
           <RouteMap t={t} paths={paths} stops={stops} on={at.stop} fit={fit} onPick={(stop) => go({ stop })} credit={rule.credit} />
           <StopPage key={at.stop} p={p} catalog={catalog} long={long} rule={rule} stops={stops} stop={stops[at.stop]} onStop={(stop) => go({ stop })} />
@@ -320,57 +321,5 @@ function StopPage({ p, catalog, long, rule, stops, stop, onStop }: { p: Props; c
         </div>
       )}
     </div>
-  );
-}
-
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-
-/** What the library says of a stop: the minutes marked in the recordings, and a few of each kind of thing that names it. */
-function StopFinds({ p, catalog, stop }: { p: Props; catalog: Catalog; stop: Stop }) {
-  const { t, lang } = p;
-  const P = t.parikrama;
-  const prepared = usePrepared(catalog);
-  const { found, busy } = useInTexts(stop.find, catalog, false, false, prepared?.again ?? 0);
-  const kinds = useMemo(() => {
-    const all = inOrder(matchesOf(stop, catalog.items, found?.texts ?? null), "best");
-    return FOUND.map((kind) => ({ kind, list: all.filter((m) => m.item.kind === kind && m.item.type !== "life") })).filter((x) => x.list.length);
-  }, [catalog, stop, found]);
-  const shown = useMemo(() => kinds.flatMap((x) => x.list.slice(0, SOME)), [kinds]);
-  const html = useExtracts(shown, found);
-  const { row } = useFoundRow(p, catalog, shown, found, html);
-  const own = useAudioData();
-  const marks = useMemo(
-    () =>
-      catalog.items.flatMap((x) => {
-        const o = x.open;
-        if (!("rec" in o) || o.rec !== "audio" || !o.playable) return [];
-        return (own[audioKey(o.rel)]?.marks ?? []).filter((m) => m.note && marksIt(stop, m.note)).map((m) => ({ ...m, rel: o.rel, title: x.title }));
-      }),
-    [catalog, own, stop],
-  );
-  if (!catalog.ready || (busy && !kinds.length)) return <p className="muted stop-finds">{t.find.reading}</p>;
-  if (!kinds.length && !marks.length) return <p className="muted stop-finds">{P.nothing}</p>;
-  return (
-    <section className="stop-finds">
-      <h2>{P.finds}</h2>
-      {marks.map((m) => (
-        <button key={`${m.rel}|${m.t}`} className="stop-mark" onClick={() => player.playAt([{ rel: m.rel, url: libUrl(AUDIOS_LIB, m.rel), title: m.title, sub: "" }], 0, m.t)}>
-          <Play size={14} /> <b>{clock(m.t)}</b> {m.note} <small>{m.title}</small>
-        </button>
-      ))}
-      {kinds.map(({ kind, list }) => (
-        <div key={kind}>
-          <h3>
-            {t.themes.tabs[kind]} <small>{list.length.toLocaleString(lang)}</small>
-          </h3>
-          {list.slice(0, SOME).map((m) => row(m))}
-        </div>
-      ))}
-      {kinds.some((x) => x.list.length > SOME) && (
-        <button className="btn small" title={P.moreHint} onClick={() => p.onFind(stop.find)}>
-          <Search size={14} /> {P.more}
-        </button>
-      )}
-    </section>
   );
 }

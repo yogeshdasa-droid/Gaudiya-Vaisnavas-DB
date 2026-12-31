@@ -6,8 +6,10 @@ import { Pencil, RotateCcw } from "lucide-react";
 import { player } from "../audioPlayer";
 import { foldName } from "../fold";
 import type { T } from "../i18n";
-import { asItIs, callIt, plainTitle, singerOf, whoIn } from "../songAudio";
+import { heardAs, nearSongs } from "../looseSongs";
+import { asItIs, callIt, ofSongs, plainTitle, singerOf, titleAfter, whoIn } from "../songAudio";
 import { singer, SongAudio } from "./SongAudio";
+import { SongFinder } from "./SongFinder";
 import { Modal } from "./ui";
 
 /** The dialog, for a page with recordings: `open` is given the one to change. */
@@ -26,7 +28,10 @@ export const NamePencil = ({ t, onClick }: { t: T; onClick: () => void }) => (
 function NameDialog({ t, audio, rel, onClose }: { t: T; audio: SongAudio; rel: string; onClose: () => void }) {
   const { auto, choices, names } = audio;
   const own = choices.called?.[rel];
-  const plain = plainTitle(rel, choices.of?.[rel] ?? auto.get(rel) ?? [], names);
+  const had = choices.of?.[rel] ?? auto.get(rel) ?? [];
+  const [keys, setKeys] = useState(had);
+  const plain = plainTitle(rel, keys, names);
+  const near = useMemo(() => nearSongs(heardAs(choices, rel), audio.all.known), [choices, rel, audio.all.known]);
   const was = whoIn(rel, choices);
   const [title, setTitle] = useState(own?.title ?? plain);
   const [who, setWho] = useState(was);
@@ -48,14 +53,27 @@ function NameDialog({ t, audio, rel, onClose }: { t: T; audio: SongAudio; rel: s
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          keep(callIt(choices, rel, plain, title, who, singers));
+          keep(callIt(ofSongs(choices, auto, rel, keys), rel, plain, title, who, singers));
         }}
         // (only this one is closed, not the dialog there may be behind it)
         onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), onClose())}
       >
+        <div className="song-name-of">
+          <span>{t.song.nameSong}</span>
+          <SongFinder
+            t={t}
+            songs={audio.all.songs}
+            keys={keys}
+            near={near}
+            onKeys={(next) => {
+              setTitle(titleAfter(title, rel, keys, next, names));
+              setKeys(next);
+            }}
+          />
+        </div>
         <label>
           <span>{t.song.nameTitle}</span>
-          <input autoFocus value={title} placeholder={plain} spellCheck={false} onFocus={(e) => e.target.select()} onChange={(e) => setTitle(e.target.value)} />
+          <input value={title} placeholder={plain} spellCheck={false} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label>
           <span>{t.song.nameSinger}</span>

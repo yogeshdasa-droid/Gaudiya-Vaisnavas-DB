@@ -4,13 +4,13 @@
 import { forwardRef, Fragment, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, SectionText } from "../../api";
 import { foldWord, type Term } from "../../fold";
-import { saidNear } from "../../chapters";
+import { saidNear, titleNear } from "../../chapters";
 import { beginsPage, goesOn, pageOf, sideOf } from "../../pages";
 import type { NameIndex } from "../../personLinks";
 import { densest } from "../../phrase";
 import { findQuote } from "../../quotes";
 import { letterSize, MARGIN, useReading } from "../../reading";
-import { firstAt, letterRect, offsetIn } from "../../textpos";
+import { firstAt, letterRect, offsetIn, rangeOf } from "../../textpos";
 import { Line, SectionView } from "./SectionView";
 
 /** where to go */
@@ -22,6 +22,8 @@ export interface Spot {
   frac?: number;
   /** (with `frac`, the words that are read there: it goes right to them) */
   said?: string;
+  /** the title of the chapter one goes to: it is marked on the page */
+  title?: string;
   line?: { quote: string; nth: number };
   /** to the words looked for in that part: to the phrase, or to where most of them are together */
   hit?: boolean;
@@ -83,6 +85,8 @@ const LOAD_STEP = 3;
 /** a page of a book: more than this, and there are two side by side */
 const TWO_FROM = 1040;
 const TURN_MS = 190;
+/** the title of the chapter one went to, marked on the page (CSS Custom Highlight) */
+const TITLE = "chapter-title";
 
 /** the parts around one, to start reading there */
 export const around = (docId: number, ordinal: number) => api.getSections(docId, Math.max(0, ordinal - 1), ordinal + 2);
@@ -125,6 +129,7 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
   const visit = useRef(0);
   const keepTop = useRef<number | null>(null);
   const drawnAs = useRef("");
+  const titled = useRef<{ ord: number; a: number; b: number } | null>(null);
   const told = useRef("");
   const latest = useRef(p);
   latest.current = p;
@@ -307,6 +312,7 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
     if (s) {
       const el = partIn(b, s.ordinal) ?? partsIn(b)[0];
       const mark = s.hit ? bestHit(el) : null;
+      titled.current = null;
       if (mark) {
         const all = hitsIn(b);
         setMark(all, all.indexOf(mark));
@@ -316,8 +322,14 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
         const inside = el.textContent ?? "";
         const about = Math.floor(Math.min(0.9999, s.frac ?? 0) * inside.length);
         const said = s.said ? saidNear(inside, s.said, about) : -1;
-        const c = s.line ? (findQuote(inside, s.line.quote, s.line.nth)?.[0] ?? 0) : said >= 0 ? said : s.frac ? about : (s.c ?? 0);
-        anchor.current = { ord: Number(el.dataset.ord), c };
+        let c = s.line ? (findQuote(inside, s.line.quote, s.line.nth)?.[0] ?? 0) : said >= 0 ? said : s.frac ? about : (s.c ?? 0);
+        const ord = Number(el.dataset.ord);
+        const title = s.title ? titleNear(inside, s.title, c) : null;
+        // (its place in the list is only more or less: the title is where it is)
+        if (title && said < 0 && s.frac) c = title[0];
+        // (written otherwise there: its first words, that are known)
+        titled.current = title ? { ord, a: title[0], b: title[1] } : said >= 0 && s.title ? { ord, a: said, b: said + s.said!.length } : null;
+        anchor.current = { ord, c };
         place(anchor.current);
       }
       // (it says where it is even if it was there already)
@@ -341,6 +353,16 @@ export const ReaderText = forwardRef<TextHandle, Props>(function ReaderText(p, h
       turnNow.current(d);
     } else feedNow.current();
   }, [text, size, paged, reading, fonts, p.fontSize, p.look, p.terms, p.source]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the title of the chapter one went to, marked until one goes to another place (when a part is written again, it is marked again)
+  useLayoutEffect(() => {
+    const m = titled.current;
+    const s = m && partIn(body.current, m.ord);
+    const r = s && rangeOf(s, m.a, m.b);
+    if (r) CSS.highlights?.set(TITLE, new Highlight(r));
+    else CSS.highlights?.delete(TITLE);
+  }, [text, p.lines, p.terms, p.names, p.source, p.look]);
+  useEffect(() => () => void CSS.highlights?.delete(TITLE), []);
 
   // ---------------------------------------------------------------- turning the page
 

@@ -5,7 +5,7 @@
 import type { Place } from "./api";
 import { bare, matching, type InText, type Item, type Match } from "./catalog";
 import { VRAJA_PATHS } from "./parikramaPaths";
-import { placeCalled, placeKeys, textKeys } from "./places";
+import { placeCalled, placeFind, placeKeys, textKeys } from "./places";
 
 export type Point = [lat: number, lon: number];
 
@@ -30,17 +30,21 @@ export interface DayRule {
   /** a short round that is done that day: its stops are there */
   round?: ParikramaKey;
 }
-export type ParikramaKey = "vrndavana" | "govardhana" | "radha-kunda" | "mathura" | "nandagrama" | "bhandiravana" | "vraja" | "navadvipa";
+export type ParikramaKey = "vrndavana" | "govardhana" | "radha-kunda" | "mathura" | "nandagrama" | "varsana" | "kamyavana" | "bhandiravana" | "vraja" | "navadvipa";
 export interface ParikramaRule {
   key: ParikramaKey;
   /** walked in a day, or in several */
   group: "short" | "long";
   /** the tīrtha whose picture is on its card */
   cover: string;
+  /** the tīrtha that all of it goes round, when it is not where it begins */
+  of?: string;
   /** what the book says it measures, if it does */
   miles?: number;
   /** where the order is told, and the path taken from */
   source: string;
+  /** the book does not tell the order: it is that of the roads from one stop to the next */
+  byRoad?: true;
   credit: string;
   /** the names of the things that are about it, and how the rest is looked for */
   says: RegExp;
@@ -62,6 +66,7 @@ const HERE = ' govardhana OR giriraja OR "manasi ganga"';
 export const GOVARDHANA: ParikramaRule = {
   key: "govardhana",
   group: "short",
+  of: "Govardhana",
   cover: "Govardhana",
   miles: 14,
   source: "Śrī Vraja-maṇḍala Parikramā, p. 193–244",
@@ -208,6 +213,7 @@ const vrnda = (place: string, find: string, off?: true): StopRule => at(place, `
 export const VRNDAVANA: ParikramaRule = {
   key: "vrndavana",
   group: "short",
+  of: "Vṛndāvana",
   cover: "Keśī-ghāṭa",
   miles: 10,
   source: "Śrī Vraja-maṇḍala Parikramā, p. 570–666",
@@ -307,6 +313,7 @@ const onDay = (day: number, stops: StopRule[]) => stops.map((s) => ({ ...s, day 
 export const NAVADVIPA: ParikramaRule = {
   key: "navadvipa",
   group: "long",
+  of: "Navadvīpa-dhāma",
   cover: "Yogapīṭha (Māyāpura)",
   source: "Śrī Navadvīpa-dhāma, p. 13–197, and its Pocket Guide, p. 3, 55–59",
   credit: "© OpenStreetMap contributors",
@@ -460,6 +467,7 @@ const mathura = (place: string, find: string, off?: true): StopRule => at(place,
 export const MATHURA: ParikramaRule = {
   key: "mathura",
   group: "short",
+  of: "Mathurā",
   cover: "Viśrāma-ghāṭa",
   miles: 10,
   source: "Śrī Vraja-maṇḍala Parikramā, p. 36–88",
@@ -620,9 +628,130 @@ export const BHANDIRAVANA: ParikramaRule = {
     "27.65589,77.70690",
 };
 
-const KAMYAVANA = "kamyavana OR kamyavan OR kaman";
 const LUTA = '"carana pahadi" OR "carana pahari" OR "charan pahari" OR "charan pahadi"';
-const VRAJA_ROUNDS = [VRNDAVANA, GOVARDHANA, NANDAGRAMA, BHANDIRAVANA];
+
+const VARSANA_WORDS = "varsana OR barsana OR varshana OR vrsabhanupura";
+/** (a name that is also of a place somewhere else: only where Varṣāṇā is said too) */
+const varsana = (place: string, find: string, off?: true): StopRule => at(place, `${VARSANA_WORDS} ${find}`, off);
+
+/** The round of Varṣāṇā (31-12-2026), as in the map of the book: from the village to the kuṇḍas of the east, south to Sāṅkarī-khor and Cikasaulī, by
+ *  Gahvaravana up to the hill, along it from peak to peak to Śrījī, and down to Pīlī-pokharā. */
+export const VARSANA: ParikramaRule = {
+  key: "varsana",
+  group: "short",
+  cover: "Varṣāṇā",
+  miles: 4,
+  source: "Śrī Vraja-maṇḍala Parikramā, p. 315–340",
+  credit: "© OpenStreetMap contributors",
+  says: /[vb]ar[sh]+ana|gah?[vb]ar? ?[vb]an|s[ae][nk]+[ai]ri ?kh|mayura? ?kuti|mor ?kuti|dana? ?gad?r?h|mana? ?gad?r?h/,
+  words: VARSANA_WORDS,
+  stops: [
+    at("Varṣāṇā", VARSANA_WORDS),
+    at("Vṛṣabhānu-kuṇḍa", '"vrsabhanu kunda" OR "vrishabhanu kund" OR "vrsabhanu kund" OR "bhanokhara" OR "bhanu kunda"'),
+    varsana("Kīrtidā-kuṇḍa (Varṣāṇā)", '"kirtida kunda" OR "kirtida kund" OR "kirti sarovara" OR "kirti kunda"'),
+    varsana("Vrajeśvara Mahādeva (Varṣāṇā)", '"vrajesvara mahadeva" OR "vrajesvara siva" OR "brajeshwar mahadev"'),
+    at("Sāṅkarī-khor", '"sankari khor" OR "sankari khora" OR "sankari khol" OR "sakari khor" OR "sankiri khora"'),
+    at("Vilāsa-garh (Varṣāṇā)", '"vilasa garh" OR "vilasa gadh" OR "vilas garh" OR "vilasa mandira"', true),
+    at("Cikasaulī (Varṣāṇā)", "cikasauli OR ciksauli OR chiksauli"),
+    varsana("Dohanī-kuṇḍa (Varṣāṇā)", '"dohani kunda" OR "dohni kunda" OR "dohani kund" OR "dohni kund"'),
+    at("Gahvaravana (Varṣāṇā)", 'gahvaravana OR gahvarvana OR gahvaravan OR gahavaravana OR gahvarvan OR "gahvara vana"'),
+    at("Mayūra-kuṭī", '"mayura kuti" OR "mayura kutir" OR "mor kuti" OR "mor kutir" OR "mora kuti"'),
+    at("Māna-garh", '"mana garh" OR "mana gadh" OR "man garh" OR "mana mandira" OR "man mandir"'),
+    at("Dāna-garh", '"dana garh" OR "dana gadh" OR "dan garh" OR "dana mandira"'),
+    varsana("Kuśala-bihārī, the Jaipur Temple (Varṣāṇā)", '"jaipur temple" OR "jaipura temple" OR "jaipur mandir" OR "kusala bihari" OR "kushal bihari"'),
+    at("Śrījī Temple (Varṣāṇā)", '"sriji temple" OR "sriji mandira" OR "sriji mandir" OR ladliji OR ladiliji OR "narayana bhatta" varsana OR barsana OR varshana'),
+    at("Pīlī-pokharā", '"pili pokhara" OR "pila pokhara" OR "piri pokhara" OR "priya kunda"'),
+    varsana("Muktā-kuṇḍa (Varṣāṇā)", '"mukta kunda" OR "ratna kunda"', true),
+  ],
+  // (the streets and paths of OpenStreetMap that the map of the book follows)
+  path:
+    "27.64902,77.37534 27.64887,77.37559 27.64901,77.37668 27.64897,77.37857 27.64881,77.37937 27.64883,77.37966 " +
+    "27.64881,77.37937 27.64897,77.37857 27.64901,77.37668 27.64887,77.37559 27.64773,77.37486 27.64708,77.37452 " +
+    "27.64681,77.37404 27.64633,77.37338 27.64622,77.37300 27.64576,77.37201 27.64544,77.37165 27.64531,77.37086 " +
+    "27.64507,77.37019 27.64491,77.37009 27.64447,77.37006 27.64403,77.36984 27.64388,77.36983 27.64354,77.36965 " +
+    "27.64331,77.36940 27.64290,77.36916 27.64147,77.36902 27.64118,77.36885 27.64105,77.36865 27.64118,77.36885 " +
+    "27.64147,77.36902 27.64274,77.36913 27.64268,77.36843 27.64257,77.36810 27.64259,77.36765 27.64269,77.36759 " +
+    "27.64343,77.36801 27.64371,77.36795 27.64378,77.36780 27.64403,77.36787 27.64378,77.36780 27.64371,77.36795 " +
+    "27.64343,77.36801 27.64269,77.36759 27.64302,77.36748 27.64306,77.36731 27.64319,77.36731 27.64325,77.36702 " +
+    "27.64355,77.36637 27.64340,77.36583 27.64403,77.36639 27.64495,77.36749 27.64581,77.36826 27.64603,77.36860 " +
+    "27.64612,77.36900 27.64621,77.36914 27.64671,77.36970 27.64655,77.37001 27.64681,77.37021 27.64680,77.37059 " +
+    "27.64728,77.37074 27.64748,77.37102 27.64791,77.37122 27.64860,77.37182 27.64905,77.37203 27.64951,77.37245 " +
+    "27.64998,77.37273 27.64993,77.37291 27.64998,77.37273 27.64951,77.37245 27.64905,77.37203 27.64860,77.37182 " +
+    "27.64791,77.37122 27.64748,77.37102 27.64751,77.37127 27.64746,77.37134 27.64703,77.37117 27.64697,77.37122 " +
+    "27.64742,77.37182 27.64809,77.37245 27.64813,77.37256 27.64787,77.37303 27.64789,77.37337 27.64797,77.37360 " +
+    "27.64782,77.37380 27.64879,77.37478 27.64894,77.37500 27.64902,77.37534 27.64934,77.37543 27.65038,77.37551 " +
+    "27.65082,77.37502 27.65106,77.37495 27.65119,77.37474 27.65193,77.37517 27.65242,77.37551 27.65241,77.37560 " +
+    "27.65276,77.37572 27.65310,77.37616 27.65329,77.37608 27.65310,77.37616 27.65276,77.37572 27.65241,77.37560 " +
+    "27.65242,77.37551 27.65193,77.37517 27.65119,77.37474 27.65106,77.37495 27.65082,77.37502 27.65038,77.37551 " +
+    "27.64934,77.37543 27.64902,77.37534",
+};
+
+const KAMYAVANA_WORDS = "kamyavana OR kamyavan OR kaman";
+/** (a name that is also of a place somewhere else: only where Kāmyavana is said too) */
+const kamya = (place: string, find: string, off?: true): StopRule => at(place, `${KAMYAVANA_WORDS} ${find}`, off);
+
+/** The round of Kāmyavana (31-12-2026). The book says that it begins at Vimala-kuṇḍa and tells of each place, but not the way nor their order: here
+ *  they are as the roads join them, by the south to Caraṇa-pahāḍī, by the west to Bhojana-thālī, and back through the town. */
+export const KAMYAVANA: ParikramaRule = {
+  key: "kamyavana",
+  group: "short",
+  of: "Kāmyavana",
+  cover: "Vimala-kuṇḍa",
+  miles: 14,
+  source: "Śrī Vraja-maṇḍala Parikramā, p. 273–290",
+  byRoad: true,
+  credit: "© OpenStreetMap contributors",
+  says: /kam[iy]+a? ?van|vimala? ?kun|bhojan[^/]{0,3}(?:thal|sthal)|kamesh?[vw]ar/,
+  words: KAMYAVANA_WORDS,
+  stops: [
+    at("Vimala-kuṇḍa", '"vimala kunda" OR "vimala kund" OR "vimal kund"'),
+    at("Manokāmanā-kuṇḍa and Kāma-sarovara (Kāmyavana)", '"manokamana kunda" OR "manokamna kund" OR "kama sarovara" OR "gopika ramana"'),
+    kamya("Yaśodā-kuṇḍa (Kāmyavana)", '"yasoda kunda" OR "yashoda kund"'),
+    kamya("Setubandha-sarovara (Kāmyavana)", '"setubandha" OR "setubandh" OR "lanka kunda" OR "lanka kund" OR "ramesvara"'),
+    kamya("Gayā-kuṇḍa (Kāmyavana)", '"gaya kunda" OR "gaya kund" OR "agasta ghata" OR "agasta kunda"'),
+    kamya("Caraṇa-pahāḍī (Kāmyavana)", LUTA),
+    at("Luk-lukī-kuṇḍa (Kāmyavana)", '"luk luki" OR "lukluki" OR "luka luki" OR "luk luk" OR "lukaluki"'),
+    kamya("Vihvala-kuṇḍa and the ponds of the five sakhās (Kāmyavana)", '"vihvala kunda" OR "vihval kund" OR "rangila kunda" OR "chabila kunda"'),
+    kamya("Yaśodharā-kuṇḍa (Kāmyavana)", '"yasodhara kunda" OR "ghosarani kunda" OR ghosarani'),
+    kamya("Prabodhānanda Sarasvatī’s bhajana-sthalī (Kāmyavana)", '"prabodhananda sarasvati" OR prabodhananda'),
+    at("Phisalanī-śilā and Vyomāsura’s cave (Kāmyavana)", 'vyomasura OR "phisalani sila" OR "pichala pahadi" OR "medhavi muni"'),
+    at("Bhojana-thālī", '"bhojana thali" OR "bhojan thali" OR "bhojana sthali"'),
+    kamya("Caurāsī-khambā (Kāmyavana)", '"caurasi khamba" OR "chaurasi khamba" OR "eighty four pillars" OR "84 pillars"'),
+    kamya("Vṛndā-devī and Govindadeva Temple (Kāmyavana)", '"vrnda devi" OR "vrinda devi" OR govindadeva'),
+    at("Kāmeśvara Mahādeva", "kamesvara OR kameshvara OR kameshwar"),
+    kamya("Dharma-kuṇḍa", '"dharma kunda" OR "dharma kund" OR "dharma kupa" OR yudhisthira'),
+    kamya("Prayāga-kuṇḍa, Dvārakā-kuṇḍa and Nārada-kuṇḍa (Kāmyavana)", '"prayaga kunda" OR "puskara kunda" OR "dvaraka kunda" OR "narada kunda"', true),
+  ],
+  // (the roads and paths of OpenStreetMap; that from the hill to Kalāvatā and that of Bhojana-thālī, which are not there, from the satellite)
+  path:
+    "27.64256,77.27399 27.64249,77.27374 27.64160,77.27296 27.64092,77.27206 27.64097,77.27187 27.64161,77.27141 " +
+    "27.64166,77.27128 27.64158,77.27021 27.64184,77.26936 27.64281,77.27004 27.64335,77.27008 27.64392,77.26974 " +
+    "27.64616,77.26884 27.64647,77.26861 27.64712,77.26848 27.64711,77.26779 27.64776,77.26243 27.64808,77.26170 " +
+    "27.64760,77.26142 27.64808,77.26170 27.64910,77.25934 27.64942,77.25901 27.65018,77.25850 27.65030,77.25831 " +
+    "27.65036,77.25795 27.65039,77.25720 27.65023,77.25274 27.65030,77.25045 27.65037,77.24980 27.65106,77.24787 " +
+    "27.65180,77.24413 27.65166,77.24383 27.65079,77.24316 27.64896,77.24149 27.64748,77.23942 27.64686,77.23925 " +
+    "27.64658,77.23934 27.64634,77.23923 27.64608,77.23952 27.64580,77.23953 27.64551,77.23970 27.64449,77.23994 " +
+    "27.64415,77.24022 27.64335,77.24069 27.64328,77.24081 27.64284,77.24110 27.64282,77.24137 27.64287,77.24141 " +
+    "27.64268,77.24166 27.64581,77.24371 27.64696,77.24436 27.64843,77.24454 27.65169,77.24480 27.65173,77.24459 " +
+    "27.65165,77.24435 27.65364,77.24503 27.65674,77.24588 27.65877,77.24706 27.66105,77.24814 27.66305,77.24917 " +
+    "27.66723,77.24953 27.66856,77.25007 27.67018,77.25125 27.67094,77.25232 27.67151,77.25372 27.67316,77.26037 " +
+    "27.67378,77.26205 27.67513,77.26184 27.67558,77.26164 27.67490,77.26190 27.67545,77.26234 27.67659,77.26261 " +
+    "27.67797,77.26330 27.67778,77.26357 27.67697,77.26411 27.67583,77.26465 27.67512,77.26488 27.67526,77.26513 " +
+    "27.67581,77.26534 27.67591,77.26599 27.67550,77.26647 27.67521,77.26825 27.67508,77.26843 27.66755,77.26975 " +
+    "27.66452,77.26994 27.66353,77.26962 27.66278,77.26951 27.66139,77.26944 27.66109,77.26913 27.66098,77.26912 " +
+    "27.66053,77.26953 27.66028,77.26964 27.65948,77.26942 27.65870,77.26934 27.65784,77.26969 27.65761,77.27013 " +
+    "27.65725,77.26977 27.65528,77.26881 27.65536,77.26852 27.65439,77.26819 27.65413,77.26822 27.65333,77.26868 " +
+    "27.65276,77.26874 27.65279,77.26887 27.65268,77.26854 27.65276,77.26793 27.65269,77.26788 27.65271,77.26776 " +
+    "27.65228,77.26762 27.65214,77.26750 27.65204,77.26728 27.65191,77.26718 27.65202,77.26706 27.65188,77.26703 " +
+    "27.65163,77.26711 27.65112,77.26687 27.65132,77.26616 27.65112,77.26687 27.65071,77.26787 27.65060,77.26804 " +
+    "27.65009,77.26826 27.65018,77.27343 27.64961,77.27340 27.64956,77.27400 27.64921,77.27559 27.64956,77.27400 " +
+    "27.64961,77.27340 27.64940,77.27345 27.64878,77.27332 27.64869,77.27293 27.64864,77.27289 27.64852,77.27323 " +
+    "27.64840,77.27329 27.64821,77.27382 27.64769,77.27436 27.64693,77.27494 27.64655,77.27486 27.64585,77.27525 " +
+    "27.64551,77.27520 27.64486,77.27485 27.64444,77.27499 27.64387,77.27445 27.64360,77.27448 27.64347,77.27420 " +
+    "27.64307,77.27391 27.64274,77.27376 27.64251,77.27387 27.64256,77.27399",
+};
+
+const VRAJA_ROUNDS = [VRNDAVANA, GOVARDHANA, NANDAGRAMA, VARSANA, KAMYAVANA, BHANDIRAVANA];
 /** (a stop of one of the short rounds, looked for as there) */
 const same = (...places: string[]) => places.map((place) => at(place, VRAJA_ROUNDS.flatMap((r) => r.stops).find((s) => s.place === place)!.find));
 
@@ -657,11 +786,11 @@ export const VRAJA: ParikramaRule = {
     { name: "Rādhā-kuṇḍa", date: "2009-10-19", says: "parikramā · Govardhana-pūjā", round: "radha-kunda" },
     { name: "Mānasī-gaṅgā", date: "2009-10-20" },
     { name: "Gvāla-pokharā · Nārada-kuṇḍa", date: "2009-10-23" },
-    { name: "Kāmyavana", date: "2009-10-24", bus: true },
+    { name: "Kāmyavana", date: "2009-10-24", bus: true, round: "kamyavana" },
     { name: "Śyāma-ḍhāka", date: "2009-10-25" },
     { name: "Nandagrāma", date: "2009-10-26", bus: true, says: "Gopāṣṭamī", round: "nandagrama" },
     { name: "Khadiravana · Jāvaṭa", date: "2009-10-28", bus: true },
-    { name: "Varṣāṇā", date: "2009-10-31", bus: true },
+    { name: "Varṣāṇā", date: "2009-10-31", bus: true, round: "varsana" },
   ],
   stops: [
     ...same("Gopīnātha Bhavana (Vṛndāvana)"),
@@ -715,12 +844,7 @@ export const VRAJA: ParikramaRule = {
     ...onDay(18, [
       at("Gāṅṭholī and Gulāla-kuṇḍa", 'gantholi OR ganthuli OR gathuli OR "gulala kunda" OR "gulal kunda" OR "gulal kund"'),
       at("Ḍīg (Dīrghapura)", "dirghapura"),
-      at("Bhojana-thālī", '"bhojana thali" OR "bhojan thali" OR "bhojana sthali"'),
-      at("Phisalanī-śilā and Vyomāsura’s cave (Kāmyavana)", 'vyomasura OR "phisalani sila" OR "pichala pahadi" OR "medhavi muni"'),
-      at("Vṛndā-devī and Govindadeva Temple (Kāmyavana)", `"vrnda devi" OR "vrinda devi" OR govindadeva ${KAMYAVANA}`),
-      at("Kāmeśvara Mahādeva", "kamesvara OR kameshvara OR kameshwar"),
-      at("Vimala-kuṇḍa", '"vimala kunda" OR "vimala kund" OR "vimal kund"'),
-      at("Caraṇa-pahāḍī (Kāmyavana)", `${LUTA} ${KAMYAVANA}`),
+      ...same("Bhojana-thālī", "Phisalanī-śilā and Vyomāsura’s cave (Kāmyavana)", "Vṛndā-devī and Govindadeva Temple (Kāmyavana)", "Kāmeśvara Mahādeva", "Vimala-kuṇḍa", "Caraṇa-pahāḍī (Kāmyavana)"),
     ]),
     ...onDay(19, same("Śyāma-ḍhāka")),
     ...onDay(20, [
@@ -736,16 +860,7 @@ export const VRAJA: ParikramaRule = {
       at("Caraṇa-pahāḍī (Choṭī-baiṭhana)", `${LUTA} baithana OR baithan OR kokilavana OR javata OR "carana ganga"`),
     ]),
     ...onDay(22, [
-      at("Sāṅkarī-khor", '"sankari khor" OR "sankari khora" OR "sankari khol" OR "sakari khor" OR "sankiri khora"'),
-      at("Cikasaulī (Varṣāṇā)", "cikasauli OR ciksauli OR chiksauli"),
-      at("Gahvaravana (Varṣāṇā)", 'gahvaravana OR gahvarvana OR gahvaravan OR gahavaravana OR gahvarvan OR "gahvara vana"'),
-      at("Vilāsa-garh (Varṣāṇā)", '"vilasa garh" OR "vilasa gadh" OR "vilas garh" OR "vilasa mandira"'),
-      at("Māna-garh", '"mana garh" OR "mana gadh" OR "man garh" OR "mana mandira" OR "man mandir"'),
-      at("Dāna-garh", '"dana garh" OR "dana gadh" OR "dan garh" OR "dana mandira"'),
-      at("Mayūra-kuṭī", '"mayura kuti" OR "mayura kutir" OR "mor kuti" OR "mor kutir" OR "mora kuti"'),
-      at("Śrījī Temple (Varṣāṇā)", '"sriji temple" OR "sriji mandira" OR "sriji mandir" OR ladliji OR ladiliji OR "narayana bhatta" varsana OR barsana OR varshana'),
-      at("Varṣāṇā", "varsana OR barsana OR varshana OR vrsabhanupura"),
-      at("Pīlī-pokharā", '"pili pokhara" OR "pila pokhara" OR "piri pokhara" OR "priya kunda"'),
+      ...same("Sāṅkarī-khor", "Cikasaulī (Varṣāṇā)", "Gahvaravana (Varṣāṇā)", "Vilāsa-garh (Varṣāṇā)", "Māna-garh", "Dāna-garh", "Mayūra-kuṭī", "Śrījī Temple (Varṣāṇā)", "Varṣāṇā", "Pīlī-pokharā"),
       at("Ūñcagāṁv", 'uncagaon OR "unca gaon" OR unchagaon OR uncagrama OR uncagava OR uchagaon'),
       at("Sakhīgiri-parvata (Ūñcagāṁv)", 'sakhigiri OR "sakhi giri" OR "lalita vivaha"'),
       at("Sūrya-kuṇḍa (Choṭā Bharanā)", '"surya kunda" OR "surya kund" OR "suraj kund"'),
@@ -755,7 +870,7 @@ export const VRAJA: ParikramaRule = {
   path: Object.values({ ...VRAJA_PATHS, 11: VRNDAVANA.path as string, 14: GOVARDHANA.path as string }),
 };
 
-export const PARIKRAMAS = [VRNDAVANA, RADHA_KUNDA, GOVARDHANA, MATHURA, NANDAGRAMA, BHANDIRAVANA, VRAJA, NAVADVIPA];
+export const PARIKRAMAS = [VRNDAVANA, RADHA_KUNDA, GOVARDHANA, MATHURA, NANDAGRAMA, VARSANA, KAMYAVANA, BHANDIRAVANA, VRAJA, NAVADVIPA];
 
 // ------------------------------------------------------------------ the path
 
@@ -813,11 +928,37 @@ export interface Stop extends StopRule {
 /** a name without what is said in brackets to tell it from others («Brahma-kuṇḍa (Govardhana)») */
 const short = (name: string) => name.replace(/\s*\([^)]*\)/g, "").trim();
 
-export function stopsOf(rule: ParikramaRule, places: Place[]): Stop[] {
+/** the tīrtha of a stop (a name with brackets is one of several that are called the same: that one or none) */
+function tirthas(places: Place[]): (s: StopRule) => Place | undefined {
   const byName = new Map(places.map((p) => [p.name, p]));
+  return (s) => byName.get(s.place) ?? (s.place.includes("(") ? undefined : placeCalled(s.place, places));
+}
+
+export interface RoundAt {
+  rule: ParikramaRule;
+  /** which of its stops it is (none: all of it goes round this one) */
+  n?: number;
+}
+/** The rounds that pass by a tīrtha (31-12-2026: in «Tīrthas» one sees of it what is seen there). Its own is the first. */
+export function roundsAt(place: Place, places: Place[]): RoundAt[] {
+  const of = tirthas(places);
+  const rounds = PARIKRAMAS.flatMap((rule): RoundAt[] => {
+    if (rule.of === place.name) return [{ rule }];
+    const n = rule.stops.findIndex((s) => of(s)?.id === place.id);
+    return n < 0 ? [] : [{ rule, n }];
+  });
+  return rounds.sort((a, b) => Number(b.n === undefined) - Number(a.n === undefined));
+}
+/** a tīrtha as a stop, for what the library says of it: looked for as in its round, or by its names if it is in none */
+export function asStop(place: Place, [r]: RoundAt[]): Stop {
+  const rule: StopRule = !r ? { place: place.name, find: placeFind(place) } : r.n === undefined ? { place: place.name, find: r.rule.words } : r.rule.stops[r.n];
+  return { ...rule, n: r?.n ?? 0, name: short(place.name), at: place, about: false };
+}
+
+export function stopsOf(rule: ParikramaRule, places: Place[]): Stop[] {
+  const of = tirthas(places);
   const stops = rule.stops.map((s, n): Stop => {
-    // (a name with brackets is one of several that are called the same: that one or none)
-    const at = byName.get(s.place) ?? (s.place.includes("(") ? undefined : placeCalled(s.place, places));
+    const at = of(s);
     return { ...s, n, at, name: short(at?.name ?? s.place), about: !!at && /approximate/i.test(at.location), point: at?.lat != null && at.lon != null ? [at.lat, at.lon] : undefined };
   });
   pathsOf(rule).forEach((path, i) => {

@@ -664,8 +664,8 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.song-pick > .icon-btn:last-child,
-.song-pick.on > .icon-btn:last-child {
+.song-pick > .icon-btn,
+.song-pick.on > .icon-btn {
   color: var(--muted);
 }
 /* who sings it, in its sheet */
@@ -697,18 +697,40 @@
 .song-pick.on .icon-btn {
   color: var(--accent-text);
 }
-.song-pick label {
+.song-hear {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 4px 0;
+  padding: 5px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
-.song-pick label > span {
+.song-hear > svg {
+  flex: none;
+  color: var(--muted);
+}
+.song-pick.on .song-hear,
+.song-pick.on .song-hear > svg {
+  color: var(--accent-text);
+}
+.song-hear > span {
   flex: 1;
   min-width: 0;
+}
+.song-in {
+  flex: none;
+  min-width: 112px;
+  justify-content: center;
+}
+/* (one that has just been taken out: still there, to put it back) */
+.song-pick.out .song-hear {
+  opacity: 0.55;
 }
 .song-pick small {
   display: block;
@@ -858,4 +880,201 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* the word that was looked up in the dictionary (31-12-2026, Whisper: «línea de puntos debajo, naranja») */
+::highlight(looked-up) {
+  text-decoration: underline dotted 3px #f07a14;
+  text-underline-offset: 4px;
+}
+
+/* ---- «Canciones» with the words of a song beside the list (31-12-2026); with little room, over it */
+.songs-split {
+  position: relative;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.songs-split > .songs-page {
+  flex: 1;
+  min-width: 0;
+}
+.song-side {
+  position: relative;
+  flex: 0 0 52%;
+  min-width: 0;
+  max-width: 980px;
+  border-left: 1px solid var(--border);
+}
+.songs-split.over > .song-side {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  max-width: none;
+  border: 0;
+  background: var(--bg);
+}
+.song-side .verses-page {
+  height: 100%;
+}
+.song-side-x {
+  position: absolute;
+  top: 12px;
+  right: 18px;
+  z-index: 6;
+}
+.over .song-side-x {
+  right: auto;
+  left: 14px;
+}
+.song-side .verses-page > :first-child {
+  padding-right: 46px;
+}
+.over .song-side .verses-page > :first-child {
+  padding: 34px 0 0;
+}
+.beside > .songs-page .page-head {
+  row-gap: 10px;
+}
+.vs-song.seen {
+  background: var(--accent-soft);
+}
+/* ---- which song a recording is */
+.song-finder {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.song-finder > input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.song-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 11px;
+  border-radius: 15px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 14px;
+}
+.song-chip button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.song-chip button:hover {
+  background: var(--hover);
+}
+.song-found {
+  flex: 1 0 100%;
+  max-height: 250px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.song-found > small {
+  display: block;
+  padding: 7px 10px 2px;
+  color: var(--muted);
+}
+.song-found button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.song-found button:hover,
+.song-found button:focus-visible {
+  background: var(--hover);
+}
+.song-found button small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.song-name-of {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+/* ---- new recordings */
+.song-add-from,
+.song-add-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.song-add-link {
+  flex: 1 1 320px;
+}
+.song-add-link input {
+  flex: 1;
+  min-width: 0;
+}
+.song-add-who {
+  display: grid;
+  gap: 5px;
+  max-width: 420px;
+  margin: 14px 0 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.song-add-one {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.song-add-one:first-of-type {
+  margin-top: 12px;
+}
+.song-add-one header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.song-add-one header svg {
+  flex: none;
+  color: var(--muted);
+}
+.song-add-one header b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.song-add .grow {
+  flex: 1;
+  text-align: left;
+}
+/* (here it is the words of a song, and not a page of «Versos») */
+.song-side .verse-crumbs {
+  font-size: 15px;
+}
+.song-side .verse-crumbs > button:first-child,
+.song-side .verse-crumbs > button:first-child + svg,
+.song-side .page-head h1 > svg:first-child {
+  display: none;
 }

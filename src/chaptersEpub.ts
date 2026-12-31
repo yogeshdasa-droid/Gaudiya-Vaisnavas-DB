@@ -319,9 +319,10 @@ const MOST = 150;
 export function fromHeads(parts: Part[], book = ""): Chapter[] {
   const all: Chapter[] = [];
   for (const p of parts)
-    for (const m of p.text.matchAll(/^#{1,4} +([^\n]+)$/gm)) {
+    // («## The 1st Verse» and, right under it, «### (The objects of devotion)»: one title, in two lines)
+    for (const m of p.text.matchAll(/^#{1,4} +([^\n]+)(?:\n#{2,4} +(\([^\n]+))?$/gm)) {
       const text = /^(?:texts?|verse|śloka|mantra)\s+\d+(?:\s*[-–]\s*\d+)?[\s.:]*$/i.exec(m[1].trim()) ? calm(m[1].trim().replace(/[\s.:]+$/, "")) : null;
-      const title = text ?? goodTitle(m[1]);
+      const title = text ?? ((m[2] && goodTitle(`${m[1].trim().replace(/[.:]$/, "")} ${m[2]}`)) || goodTitle(m[1]));
       if (title) all.push({ title: inFigures(title), ord: p.ordinal, at: m.index / Math.max(1, p.text.length), level: 0 });
     }
   const times = new Map<string, number>();
@@ -332,7 +333,8 @@ export function fromHeads(parts: Part[], book = ""): Chapter[] {
   // a book that numbers its texts: the rest are the lines of its cover, or verses in bold
   const numbered = list.filter((c) => /^\p{L}+ \d+(?:\s*[-–]\s*\d+)?(?: —|$)/u.test(c.title));
   if (numbered.length > Math.max(4, list.length * 0.4)) list = list.filter((c) => numbered.includes(c) || OUTER.test(c.title));
-  if (list.length < 4) return [];
+  // (in a short book two are enough: a line in bold here and there is a title by chance)
+  if (list.length < (parts.length > 10 ? 4 : 2)) return [];
   // a thousand texts: one in so many
   const step = Math.ceil(list.length / MOST);
   return list.filter((_, i) => i % step === 0);

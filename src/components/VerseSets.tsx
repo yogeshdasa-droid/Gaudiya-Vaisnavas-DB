@@ -237,7 +237,7 @@ export function VerseSets({ t, sets, at, fontSize, onAt, onVerse, onOpenDoc }: {
 }
 
 /** a chapter, a topic or a song; and who sings the song `at`, or (`onAdd`) a button to put a recording of it */
-export function Row({ t, name, first, author, count, onClick, audio, at, onAdd }: { t: T; name: string; /** how the song begins */ first?: string; author?: string; count?: string; onClick: () => void; audio?: SongAudio | null; at?: SetAt; onAdd?: (name: string, at: SetAt) => void }) {
+export function Row({ t, name, first, author, count, onClick, audio, at, onAdd, seen }: { t: T; name: string; /** how the song begins */ first?: string; author?: string; count?: string; onClick: () => void; audio?: SongAudio | null; at?: SetAt; onAdd?: (name: string, at: SetAt) => void; /** its words are beside the list */ seen?: boolean }) {
   const now = useNow();
   const { n, name: called } = numbered(name);
   const sung = at && audio ? (audio.of.get(audio.all.keyAt(at)) ?? []) : null;
@@ -254,7 +254,7 @@ export function Row({ t, name, first, author, count, onClick, audio, at, onAdd }
   );
   if (!sung) return row;
   return (
-    <div className="vs-song">
+    <div className={`vs-song${seen ? " seen" : ""}`}>
       {row}
       <SongPlay t={t} audio={audio!} list={sung} name={called} at={at!} now={now} onAdd={onAdd && (() => onAdd(name, at!))} />
     </div>

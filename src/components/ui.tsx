@@ -1,4 +1,5 @@
 import { Component, ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { hueOf } from "../api";
 
@@ -115,7 +116,9 @@ export function Modal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return (
+  // (at the end of the page, and not where it was opened: over a sepia page in the dark theme it took the letters of the one and
+  // the buttons of the other, and nothing could be read. Whisper, 31-12-2026)
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className={`modal ${wide ? "wide" : ""} ${className ?? ""}`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="modal-head">
@@ -128,7 +131,8 @@ export function Modal({
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

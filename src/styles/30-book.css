@@ -315,3 +315,8 @@
 .reader-body.epub ol > li > p:first-child {
   display: inline;
 }
+/* the title of the chapter that was chosen in the column, where it is in the text (31-12-2026, Whisper: «no deja claro dónde») */
+::highlight(chapter-title) {
+  background-color: rgba(255, 184, 60, 0.42);
+  text-decoration: underline 2px #f07a14;
+}

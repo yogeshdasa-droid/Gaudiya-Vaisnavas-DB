@@ -21,6 +21,34 @@ const WHERE = new Set([...AREAS, ...["Nadīyā", "Bardhamān", "Vardhamāna", "H
 export function placeKeys(p: { name: string; aka: string }): string[] {
   return keysOf.get(p) ?? keysOf.set(p, readKeys(p)).get(p)!;
 }
+/** Names of a tīrtha that are said much more of something else (31-12-2026, counted in the library): a part of a book, a goddess, a
+ *  bracelet, the Lord Himself, a word of the verses. It is looked for by its others. */
+const ELSE = new Set(["khaṇḍa", "Ambikā", "Kaṭaka", "Bandī", "Ānandī", "Purusottam", "Madura"].map(placeKey));
+/** …and those that have no other: only where something of that place is said too. */
+const FINDS: Record<string, string> = {
+  Maheśa: "pippalai OR serampore OR srirampur OR hugli mahesa OR mahesh",
+  Cātarā: "serampore OR srirampur OR kasisvara OR hugli catara OR catra OR chatra",
+  Mekhalā: "catigrama OR chittagong OR vidyanidhi mekhala",
+  Gambhīrā: 'puri OR nilacala OR "kasi misra" gambhira OR "radhakanta matha"',
+  Kṛṣṇapura: 'saptagrama OR "raghunatha dasa" krsnapura OR krishnapur',
+};
+/** How a tīrtha is looked for inside the books and the talks, as «Advanced search» reads it: by its names, each as a phrase. The short ones
+ *  («Purī», «Gayā») are also the beginning of other words. (The stops of «Parikramā» say their own.) */
+export function placeFind(p: { name: string; aka: string }): string {
+  if (FINDS[p.name]) return FINDS[p.name];
+  const all = `${p.name},${p.aka}`;
+  const inside = Array.from(all.matchAll(/\(([^)]*)\)/g), (m) => m[1].split(/[,/]/)).flat();
+  const forms = new Map<string, string>();
+  for (const s of [...all.replace(/\([^)]*\)/g, " ").split(/[,/]/), ...inside.filter((s) => !WHERE.has(placeKey(s)))]) {
+    const f = foldName(s).trim();
+    if (f && !ELSE.has(placeKey(f)) && !forms.has(f)) forms.set(f, f);
+  }
+  const long = [...forms.keys()].filter((f) => f.replace(/ /g, "").length > 4);
+  const say = (l: string[]) => l.map((f) => `"${f}"`).join(" OR ");
+  const area = Array.from(p.name.matchAll(/\(([^)]*)\)/g), (m) => m[1]).filter((s) => AREAS.includes(placeKey(s)));
+  return [say(long.length ? long : [...forms.keys()]), say(area.map((s) => foldName(s)))].filter(Boolean).join(" ") || foldName(p.name);
+}
+
 /** (once for each place: every record is compared with all of them) */
 const keysOf = new WeakMap<object, string[]>();
 function readKeys(p: { name: string; aka: string }): string[] {

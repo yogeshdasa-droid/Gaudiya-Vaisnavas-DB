@@ -7,6 +7,10 @@ import { foldName } from "./fold";
 import { linkLabel } from "./notesLinks";
 import { written } from "./verseSets";
 
+/** what the player can play */
+export const AUDIO = ["mp3", "m4a", "ogg", "opus", "flac", "wav", "aac"];
+export const isAudio = (path: string) => AUDIO.some((x) => path.toLowerCase().endsWith(`.${x}`));
+
 /** a song to look for: its key and the sounds of what it is known by */
 export interface Known {
   key: string;
@@ -158,6 +162,19 @@ export function singerOf(rel: string, singers: SongChoices["singers"] = {}): str
 export const whoIn = (rel: string, choices: SongChoices): string => choices.called?.[rel]?.singer ?? singerOf(rel, choices.singers);
 /** what it is called if the user says nothing: by its songs, or by its file, without the number of the disc */
 export const plainTitle = (rel: string, keys: string[], names: Map<string, string>): string => keys.map((k) => names.get(k)).filter(Boolean).join(" · ") || fileName(rel).replace(/^\d{1,3}(\s*[-.]\s*|\s+)(?=\p{L})/u, "");
+/** The choices with a recording in these songs, whatever it was in before. */
+export function ofSongs(choices: SongChoices, auto: Map<string, string[]>, rel: string, keys: string[]): SongChoices {
+  let next = choices;
+  for (const k of choices.of?.[rel] ?? auto.get(rel) ?? []) if (!keys.includes(k)) next = choose(next, auto, rel, k, false);
+  for (const k of keys) next = choose(next, auto, rel, k, true);
+  if (!keys.length || next.groups?.[rel] === undefined) return next;
+  // (one that is in a song is in no group)
+  const { [rel]: _was, ...groups } = next.groups;
+  return { ...next, groups };
+}
+/** The title once its songs change: the one that said what it was (its song's, or its file's) goes with them; one the user made up, not. */
+export const titleAfter = (title: string, rel: string, was: string[], keys: string[], names: Map<string, string>): string =>
+  [plainTitle(rel, was, names), plainTitle(rel, [], names)].some((x) => foldName(x) === foldName(title.trim())) || !title.trim() ? plainTitle(rel, keys, names) : title;
 /** The choices with the title and the singer that the user typed. What it would be called anyway is not written down (nor a title
  *  that is left empty); a singer there is already is that one, however he types it. */
 export function callIt(choices: SongChoices, rel: string, plain: string, title: string, singer: string, singers: string[]): SongChoices {

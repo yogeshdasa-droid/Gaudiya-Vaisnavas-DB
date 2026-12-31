@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, ChevronRight, FilePlus2, FileText, MapPin, Maximize, Minus, Pencil, Plus } from "lucide-react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { BarChart3, ChevronRight, MapPin, Maximize, Minus, Plus } from "lucide-react";
 import { PageHead } from "./PageHead";
-import { api, EMPTY_PLACE, OverviewPerson, PersonListItem, Place, PlaceText, sortDisciples, Status as LibraryStatus } from "../api";
-import { AboutText, PlaceTextDialog } from "./PlaceView";
-import { buildNameIndex } from "../personLinks";
+import { api, EMPTY_PLACE, OverviewPerson, PersonListItem, Place, sortDisciples, Status as LibraryStatus } from "../api";
 import { ask } from "./ui";
-import { saveOver } from "../edit";
+import { LookButtons } from "./LookButtons";
 import { StatTiles } from "./Home";
 import { placeCalled, saysPlace, textKeys } from "../places";
 import { Lang, T } from "../i18n";
 import { foldName } from "./Sidebar";
-import { latAt, lonAt, tileUrl, worldX, worldY } from "../tiles";
+import { latAt, lonAt, type MapLook, tileUrl, useMapLook, worldX, worldY } from "../tiles";
+import { type Piece, useMapNames, useTopoPicture } from "../topo";
+import { mapNamesThatFit } from "../topo/fit";
 import { BORDERS, LAKES, LAND, RIVERS, STATES } from "./mapData";
 import { JOURNEYS } from "./journeys";
 
@@ -101,6 +101,8 @@ export function Panorama({
   onPerson,
   places,
   onPlace,
+  placePage,
+  onTirtha,
   map,
   focus,
   journey,
@@ -115,7 +117,11 @@ export function Panorama({
   onPerson: (id: number) => void;
   places: Place[];
   onPlace: (id: number) => void;
-  /** a place's texts were changed from the map's side panel */
+  /** the whole page of a tīrtha, beside the map */
+  placePage: (place: Place) => ReactNode;
+  /** the one that is beside the map (or none), for the list */
+  onTirtha: (id: number | null) => void;
+  /** a place was made from a point of the map */
   onPlacesChanged: () => void;
   onToast: (m: string) => void;
   /** opened from «Tīrthas»: the map, with every record (a number for each request) */
@@ -191,7 +197,7 @@ export function Panorama({
               <Status t={t} lang={lang} list={list} of={t.panoramaScope[scope]} onPerson={onPerson} />
             </>
           ) : tab === "map" ? (
-            <PlacesMap t={t} lang={lang} list={list} persons={persons} onPerson={onPerson} places={places} onPlace={onPlace} focus={focus} journeyFocus={journey} onPlacesChanged={onPlacesChanged} onToast={onToast} />
+            <PlacesMap t={t} lang={lang} list={list} persons={persons} onPerson={onPerson} places={places} onPlace={onPlace} placePage={placePage} onTirtha={onTirtha} focus={focus} journeyFocus={journey} onPlacesChanged={onPlacesChanged} onToast={onToast} />
           ) : tab === "branches" ? (
             <Branches t={t} lang={lang} persons={persons} onPerson={onPerson} />
           ) : tab === "year" ? (
@@ -492,23 +498,33 @@ function points(line: string): [number, number][] {
 
 /** Close enough to tell apart villages a few km from each other (Kāṭwā, Jājigrāma, Śrīkhaṇḍa). */
 const MAX_ZOOM = 400;
-/** With the satellite pictures: down to a village and its temple (about 1 km across). */
+/** With the topographic map or the satellite: down to a village and its temple (about 1 km across). */
 const SAT_MAX_ZOOM = 400;
 
-// ---- satellite pictures: Esri World Imagery tiles (Web Mercator), each one put
+// ---- the pictures of the map: Web Mercator tiles, each one put
 // by its four corners on this map (linear in latitude): inside a tile the
 // difference is less than a dot at any zoom
 type Tile = ReturnType<typeof tilesFor>[number];
 /** The tiles that cover [south, north, west, east] at a zoom level. */
-function tilesFor(s: number, n: number, w: number, e: number, z: number) {
-  const out: { key: string; url: string; s: number; n: number; w: number; e: number }[] = [];
+function tilesFor(look: MapLook, s: number, n: number, w: number, e: number, z: number) {
+  const out: { key: string; look: MapLook; piece: Piece; s: number; n: number; w: number; e: number }[] = [];
   const N = 2 ** z;
   const [x0, x1, y0, y1] = [worldX(w), worldX(e), worldY(n), worldY(s)].map((v) => Math.floor(v * N));
   for (let ty = y0; ty <= y1; ty++)
     for (let tx = x0; tx <= x1; tx++)
-      out.push({ key: `${z}/${tx}/${ty}`, url: tileUrl(z, tx, ty), w: lonAt(tx / N), e: lonAt((tx + 1) / N), n: latAt(ty / N), s: latAt((ty + 1) / N) });
+      out.push({ key: `${look}/${z}/${tx}/${ty}`, look, piece: { z, x: tx, y: ty }, w: lonAt(tx / N), e: lonAt((tx + 1) / N), n: latAt(ty / N), s: latAt((ty + 1) / N) });
   return out;
 }
+
+/** One of them on the map. */
+function TilePicture({ tl, x, y, onTile }: { tl: Tile; x: (lon: number) => number; y: (lat: number) => number; onTile?: (ok: boolean) => void }) {
+  const drawn = useTopoPicture(tl.look === "topo", tl.piece);
+  const href = tl.look === "topo" ? drawn : tileUrl(tl.piece.z, tl.piece.x, tl.piece.y);
+  return href ? <image href={href} x={x(tl.w)} y={y(tl.n)} width={(x(tl.e) - x(tl.w)) * 1.003} height={(y(tl.s) - y(tl.n)) * 1.003} preserveAspectRatio="none" onLoad={() => onTile?.(true)} onError={() => onTile?.(false)} /> : null;
+}
+
+/** the names on the map, in pixels of the screen whatever its size */
+const NAME_PX = 12;
 
 function MapSvg({
   t,
@@ -522,7 +538,7 @@ function MapSvg({
   labels,
   regions,
   frames = [],
-  satellite = false,
+  look,
   onTile,
   zoomReq,
   onShow,
@@ -546,11 +562,11 @@ function MapSvg({
   cluster?: boolean;
   /** a place picked (on the map or with «See on the map»): if others are pressed against it,
    *  the map comes close enough to show them apart (`n` tells two requests apart) */
-  zoomReq?: { i: number; n: number };
+  zoomReq?: { i: number; n: number; near?: boolean };
   /** a double click on a place: show its people below */
   onShow?: (i: number) => void;
-  /** satellite pictures under the dots instead of the drawing */
-  satellite?: boolean;
+  /** what is under the dots */
+  look: MapLook;
   /** a picture came (true) or failed (false): without internet the drawing comes back */
   onTile?: (ok: boolean) => void;
   box: Box;
@@ -566,6 +582,7 @@ function MapSvg({
   frames?: Box[];
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  const pictured = look !== "draw";
   const [s, n, w, e] = box;
   const k = Math.cos((((s + n) / 2) * Math.PI) / 180);
   const H = Math.round((width * (n - s)) / ((e - w) * k));
@@ -575,13 +592,13 @@ function MapSvg({
   // zoom: the piece of the map in view, [left, top, width] in map units
   const [view, setView] = useState<[number, number, number]>([0, 0, width]);
   const z = width / view[2];
-  // the deepest zoom: about a kilometre across (temples a few hundred metres apart), whatever the map
-  const maxZoom = Math.max(satellite ? SAT_MAX_ZOOM : MAX_ZOOM, (e - w) / 0.01);
+  // the deepest zoom: some 300 metres across (the ghāṭas of Rādhā-kuṇḍa, one beside another), whatever the map
+  const maxZoom = Math.max(pictured ? SAT_MAX_ZOOM : MAX_ZOOM, (e - w) / 0.003);
   const svgRef = useRef<SVGSVGElement>(null);
   // back to the drawing: no deeper than its own zoom
   useEffect(() => {
-    if (!satellite && z > MAX_ZOOM) setView(([vx, vy, vw]) => clampView([vx + vw / 2 - width / MAX_ZOOM / 2, vy + (vw * H) / width / 2 - (width / MAX_ZOOM) * (H / width) / 2, width / MAX_ZOOM]));
-  }, [satellite]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!pictured && z > MAX_ZOOM) setView(([vx, vy, vw]) => clampView([vx + vw / 2 - width / MAX_ZOOM / 2, vy + (vw * H) / width / 2 - (width / MAX_ZOOM) * (H / width) / 2, width / MAX_ZOOM]));
+  }, [pictured]); // eslint-disable-line react-hooks/exhaustive-deps
   // its width on the screen, to ask for pictures as sharp as it is shown
   const [screenW, setScreenW] = useState(width);
   useEffect(() => {
@@ -676,7 +693,6 @@ function MapSvg({
     .filter(([i]) => inBox(box, mp[i].lat, mp[i].lon) || z > 1)
     .sort((a, b) => Number(a[0] === picked) - Number(b[0] === picked) || b[1].length - a[1].length);
   const vh = (view[2] * H) / width;
-  const right = (lo: number) => x(lo) > view[0] + view[2] * 0.78;
   // places pressed together on the screen: one dot with the people of all of them, named after the
   // biggest («Navadvīpa-dhāma +12»); a click comes close enough to show them apart
   const unitPx = view[2] / (screenW || width); // map units in a pixel of the screen
@@ -693,6 +709,61 @@ function MapSvg({
     }
     return out;
   }, [shown, cluster, unitPx, picked]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the names that fit: the chosen one, then the biggest places, each beside its dot where it covers no other name
+  // (31-12-2026: in Rādhā-kuṇḍa there were twenty, one over another). The rest are said when the pointer is on them.
+  const named = useMemo(() => {
+    const out = new Map<number, { x: number; y: number; anchor: "start" | "end" | "middle"; text: string }>();
+    const boxes: [number, number, number, number][] = [];
+    const px = (v: number, from: number) => (v - from) / unitPx;
+    const all = groups.map((g) => {
+      const { lat, lon, name } = mp[g.lead];
+      const count = g.people.size;
+      const more = g.members.length > 1 ? ` +${g.members.length - 1}` : "";
+      return { i: g.lead, count, text: `${name.replace(/\s*\([^)]*\)\s*$/, "")}${more}${count ? ` · ${count}` : ""}`, cx: px(x(lon), view[0]), cy: px(y(lat), view[1]), rr: r(count) / unitPx };
+    });
+    const wide = view[2] / unitPx;
+    const high = vh / unitPx;
+    const dots = all.map((a) => [a.cx - a.rr, a.cy - a.rr, a.cx + a.rr, a.cy + a.rr] as [number, number, number, number]);
+    const hits = (a: number[], b: number[]) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+    const size = NAME_PX;
+    const first = (i: number) => (i === picked ? 2 : i === hover ? 1 : 0);
+    for (const a of [...all].sort((p, q) => first(q.i) - first(p.i) || q.count - p.count)) {
+      const must = first(a.i) > 0;
+      if (!must && !(labels(a.i, a.count) || z >= 2.5)) continue;
+      if (a.cx < 0 || a.cy < 0 || a.cx > wide || a.cy > high) continue;
+      const long = a.text.length * size * 0.54;
+      const gap = a.rr + 4;
+      const ways: [number, number, "start" | "end" | "middle"][] = [
+        [a.cx + gap, a.cy + size * 0.32, "start"],
+        [a.cx - gap, a.cy + size * 0.32, "end"],
+        [a.cx, a.cy + a.rr + size, "middle"],
+        [a.cx, a.cy - a.rr - 5, "middle"],
+      ];
+      const boxOf = ([lx, ly, an]: (typeof ways)[number]): [number, number, number, number] => {
+        const left = an === "start" ? lx : an === "end" ? lx - long : lx - long / 2;
+        return [left - 2, ly - size * 0.85, left + long + 2, ly + size * 0.25];
+      };
+      const inside = (b: number[]) => b[0] >= 0 && b[2] <= wide && b[1] >= 0 && b[3] <= high;
+      const free = (b: number[]) => !boxes.some((o) => hits(o, b));
+      const own = all.indexOf(a);
+      const clear = (b: number[]) => !dots.some((d, k) => k !== own && hits(d, b));
+      const way = ways.find((v) => ((b) => inside(b) && free(b) && clear(b))(boxOf(v))) ?? ways.find((v) => ((b) => inside(b) && free(b))(boxOf(v))) ?? (must ? (ways.find((v) => inside(boxOf(v))) ?? ways[0]) : undefined);
+      if (!way) continue;
+      boxes.push(boxOf(way));
+      out.set(a.i, { x: view[0] + way[0] * unitPx, y: view[1] + way[1] * unitPx, anchor: way[2], text: a.text });
+    }
+    return { out, taken: [...boxes, ...dots], said: all.map((a) => ({ text: a.text.replace(/ (·|\+).*$/, ""), x: a.cx, y: a.cy })) };
+  }, [groups, view, unitPx, picked, hover]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nameOf = (i: number) => {
+    const l = named.out.get(i);
+    return (
+      l && (
+        <text x={l.x} y={l.y} textAnchor={l.anchor} className="map-label" fontSize={NAME_PX * unitPx} strokeWidth={3.5 * unitPx}>
+          {l.text}
+        </text>
+      )
+    );
+  };
   const comeClose = (js: number[]) => {
     const xs = js.map((j) => x(mp[j].lon));
     const ys = js.map((j) => y(mp[j].lat));
@@ -713,6 +784,14 @@ function MapSvg({
     const py = y(p.lat);
     const unit = view[2] / (screenW || width); // map units in a pixel of the screen
     const others = [...at.keys()].filter((j) => j !== zoomReq.i);
+    if (zoomReq.near) {
+      // one of the list of the tīrthas: in the middle, with the eight or so that are nearest to it
+      const far = others.map((j) => Math.hypot((mp[j].lat - p.lat) * 111, (mp[j].lon - p.lon) * 111 * Math.cos((p.lat * Math.PI) / 180))).sort((a, b) => a - b);
+      const half = Math.min(8, Math.max(0.25, (far[7] ?? 8) * 1.15)); // km
+      const vw = Math.min(width, Math.max(width / maxZoom, 2 * Math.abs(x(p.lon + half / (111 * Math.cos((p.lat * Math.PI) / 180))) - px)));
+      setView(clampView([px - vw / 2, py - (vw * H) / width / 2, vw]));
+      return;
+    }
     const fit = (js: number[]) => {
       const xs = [px, ...js.map((j) => x(mp[j].lon))];
       const ys = [py, ...js.map((j) => y(mp[j].lat))];
@@ -760,19 +839,21 @@ function MapSvg({
     setView(clampView([cx - vw / 2, cy - (vw * H) / width / 2, vw]));
   }, [goto?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const tiles = useMemo(() => {
-    if (!satellite) return [];
+    if (!pictured) return [];
     const tv = tileView;
     const tvh = (tv[2] * H) / width;
     const lonL = w + (tv[0] / width) * (e - w);
     const lonR = w + ((tv[0] + tv[2]) / width) * (e - w);
     const latT = Math.min(84, n - (tv[1] / H) * (n - s));
     const latB = Math.max(-84, n - ((tv[1] + tvh) / H) * (n - s));
-    const perDeg = (screenW * (window.devicePixelRatio || 1)) / (lonR - lonL);
-    let level = Math.min(18, Math.max(3, Math.ceil(Math.log2((perDeg * 360) / 256))));
-    while (level > 3 && tilesFor(latB, latT, lonL, lonR, level).length > 60) level--;
-    const coarse = level - 2 >= 3 ? tilesFor(latB, latT, lonL, lonR, level - 2) : [];
-    return [...coarse, ...tilesFor(latB, latT, lonL, lonR, level)];
-  }, [satellite, tileView, screenW, box, width]); // eslint-disable-line react-hooks/exhaustive-deps
+    // (the topographic map is drawn here, twice as sharp as the screen: its letters and lines have their size at its own zoom)
+    const topo = look === "topo";
+    const steps = Math.log2(((screenW * (topo ? 1 : window.devicePixelRatio || 1)) / (lonR - lonL)) * (360 / 256));
+    let level = Math.min(topo ? 20 : 18, Math.max(3, topo ? Math.round(steps) : Math.ceil(steps)));
+    while (level > 3 && tilesFor(look, latB, latT, lonL, lonR, level).length > 60) level--;
+    const coarse = level - 2 >= 3 ? tilesFor(look, latB, latT, lonL, lonR, level - 2) : [];
+    return [...coarse, ...tilesFor(look, latB, latT, lonL, lonR, level)];
+  }, [look, tileView, screenW, box, width]); // eslint-disable-line react-hooks/exhaustive-deps
   // the pictures seen before stay under the new ones until these come: no holes
   // (and no flashing) while zooming
   const [layers, setLayers] = useState<{ under: Tile[]; over: Tile[] }>({ under: [], over: [] });
@@ -784,6 +865,13 @@ function MapSvg({
       return { under: under.slice(-150), over: tiles };
     });
   }, [tiles]);
+  // the names of the map itself, where those of the library leave room
+  const level = tiles[tiles.length - 1]?.piece.z;
+  const names = useMapNames(useMemo(() => (look === "topo" ? tiles.filter((tl) => tl.piece.z === level).map((tl) => tl.piece) : []), [tiles, look])); // eslint-disable-line react-hooks/exhaustive-deps
+  const mapNames = useMemo(
+    () => mapNamesThatFit(names, (n) => [(x(n.lon) - view[0]) / unitPx, (y(n.lat) - view[1]) / unitPx], [view[2] / unitPx, vh / unitPx], named.taken, named.said),
+    [names, named, view, unitPx], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   return (
     <div className="map-frame-wrap">
       <svg
@@ -791,7 +879,7 @@ function MapSvg({
         viewBox={`${view[0]} ${view[1]} ${view[2]} ${vh}`}
         role="img"
         aria-label={t.panoramaTab.map}
-        className={[z > 1 ? "zoomed" : "", satellite ? "satellite" : ""].join(" ").trim() || undefined}
+        className={[z > 1 ? "zoomed" : "", look === "sat" ? "satellite" : look === "topo" ? "topo" : ""].join(" ").trim() || undefined}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -802,20 +890,8 @@ function MapSvg({
         }}
       >
         <rect className="map-sea" x={minX} y={minY} width={maxX - minX} height={maxY - minY} />
-        {satellite ? (
-          [...layers.under, ...layers.over].map((tl) => (
-            <image
-              key={tl.key}
-              href={tl.url}
-              x={x(tl.w)}
-              y={y(tl.n)}
-              width={x(tl.e) - x(tl.w)}
-              height={y(tl.s) - y(tl.n)}
-              preserveAspectRatio="none"
-              onLoad={() => onTile?.(true)}
-              onError={() => onTile?.(false)}
-            />
-          ))
+        {pictured ? (
+          [...layers.under, ...layers.over].map((tl) => <TilePicture key={tl.key} tl={tl} x={x} y={y} onTile={onTile} />)
         ) : (
           <>
             <path className="map-land" d={background.land} />
@@ -824,11 +900,11 @@ function MapSvg({
         )}
         <path className="map-state" d={background.states} />
         <path className="map-border" d={background.borders} />
-        {!satellite &&
+        {!pictured &&
           background.rivers.map((d, c) => (
           <path key={c} className={`map-river w${c}`} d={d} />
         ))}
-        {!satellite && RIVER_NAMES.filter(([, la, lo]) => inBox(box, la, lo) || z > 1).map(([name, la, lo, a]) => (
+        {!pictured && RIVER_NAMES.filter(([, la, lo]) => inBox(box, la, lo) || z > 1).map(([name, la, lo, a]) => (
           <text
             key={`${name}${la}`}
             className="map-river-name"
@@ -839,6 +915,11 @@ function MapSvg({
             transform={`rotate(${a} ${x(lo)} ${y(la)})`}
           >
             {name}
+          </text>
+        ))}
+        {mapNames.map((m) => (
+          <text key={`${m.text}${m.x}${m.y}`} className={`map-name ${m.kind}`} x={view[0] + m.x * unitPx} y={view[1] + m.y * unitPx} textAnchor="middle" fontSize={m.size * unitPx} strokeWidth={3 * unitPx}>
+            {m.text}
           </text>
         ))}
         {regions.map(([name, la, lo]) => (
@@ -939,18 +1020,7 @@ function MapSvg({
                 <text x={x(lo)} y={y(la) + 4 / z} textAnchor="middle" className="map-count" fontSize={11 / z}>
                   {members.length}
                 </text>
-                {(labels(i, people.size) || z >= 2.5 || hover === i) && (
-                  <text
-                    x={right(lo) ? x(lo) - rr - 4 / z : x(lo) + rr + 4 / z}
-                    y={y(la) + 4 / z}
-                    textAnchor={right(lo) ? "end" : "start"}
-                    className="map-label"
-                    fontSize={13 / z}
-                    strokeWidth={4 / z}
-                  >
-                    {name} +{members.length - 1} · {people.size}
-                  </text>
-                )}
+                {nameOf(i)}
                 <title>{t.mapClusterHint(members.length)}</title>
               </g>
             );
@@ -971,19 +1041,8 @@ function MapSvg({
             >
               <circle cx={x(lo)} cy={y(la)} r={rr + 6 / z} className="map-hit" />
               <circle cx={x(lo)} cy={y(la)} r={rr} className="map-dot" />
-              {(labels(i, ps.length) || z >= 2.5 || hover === i || picked === i) && (
-                <text
-                  x={right(lo) ? x(lo) - rr - 4 / z : x(lo) + rr + 4 / z}
-                  y={y(la) + 4 / z}
-                  textAnchor={right(lo) ? "end" : "start"}
-                  className="map-label"
-                  fontSize={13 / z}
-                  strokeWidth={4 / z}
-                >
-                  {name} · {ps.length}
-                </text>
-              )}
-              <title>{`${name}: ${ps.length}`}</title>
+              {nameOf(i)}
+              <title>{ps.length ? `${name}: ${ps.length}` : name}</title>
             </g>
           );
         })}
@@ -999,7 +1058,7 @@ function MapSvg({
           <Maximize size={14} />
         </button>
       </div>
-      {satellite && <div className="map-credit">{t.mapSatelliteCredit}</div>}
+      {pictured && <div className="map-credit">{look === "sat" ? t.mapSatelliteCredit : t.mapTopoCredit}</div>}
     </div>
   );
 }
@@ -1047,77 +1106,6 @@ function lifeYears(list: OverviewPerson[], persons: PersonListItem[]) {
   return out;
 }
 
-/** The texts of the place picked on the map, under its people (14-11-2026, Whisper: «si clickeo Rāmeśvara… un Add
- *  text para meter notas»): the same texts as on the place's page (place_texts), read and written here too. */
-function MapPlaceTexts({
-  t,
-  place,
-  persons,
-  onPerson,
-  onChanged,
-  onToast,
-}: {
-  t: T;
-  place: Place;
-  persons: PersonListItem[];
-  onPerson: (id: number) => void;
-  onChanged: () => void;
-  onToast: (m: string) => void;
-}) {
-  const texts = place.texts ?? [];
-  const [open, setOpen] = useState<Set<number>>(new Set());
-  const [editing, setEditing] = useState<{ i: number | null } | null>(null);
-  const people = useMemo(() => {
-    const byId = new Map(persons.map((p) => [p.id, p]));
-    return place.people.map((y) => byId.get(y.personId)).filter((p): p is PersonListItem => !!p);
-  }, [place, persons]);
-  const allNames = useMemo(() => buildNameIndex(persons), [persons]);
-  const save = async (x: PlaceText) => {
-    const i = editing?.i ?? null;
-    const next = i === null ? [...texts, x] : texts.map((y, j) => (j === i ? x : y));
-    const { id: _id, modified: _m, hasPhoto: _h, images: _i, ...fields } = place;
-    try {
-      if (!(await saveOver(t.staleAsk, (over) => api.savePlace(place.id, { ...fields, texts: next }, fields, over)))) return onToast(t.staleKept);
-      setEditing(null);
-      // a new text is shown open
-      if (i === null) setOpen((o) => new Set(o).add(texts.length));
-      onChanged();
-    } catch (e) {
-      onToast(String(e));
-    }
-  };
-  return (
-    <div className="map-place-texts">
-      {texts.length > 0 && (
-        <h3>
-          <FileText size={13} /> {t.placeTexts} <span className="count">{texts.length}</span>
-        </h3>
-      )}
-      {texts.map((x, i) => (
-        <div key={i} className="map-place-text">
-          <div className="map-place-text-head">
-            <button className="link-like grow" onClick={() => setOpen((o) => { const n = new Set(o); n.has(i) ? n.delete(i) : n.add(i); return n; })}>
-              <ChevronRight size={13} className={open.has(i) ? "rot90" : ""} /> {x.title.trim() || t.placeTextUntitled}
-            </button>
-            <button className="icon-btn small" title={t.edit} onClick={() => setEditing({ i })}>
-              <Pencil size={13} />
-            </button>
-          </div>
-          {open.has(i) && (
-            <div className="notes small">
-              <AboutText text={x.body} people={people} onPerson={onPerson} onError={onToast} names={allNames} />
-            </div>
-          )}
-        </div>
-      ))}
-      <button className="btn ghost small" onClick={() => setEditing({ i: null })}>
-        <FilePlus2 size={13} /> {t.placeTextAdd}
-      </button>
-      {editing && <PlaceTextDialog t={t} text={editing.i === null ? null : texts[editing.i]} onClose={() => setEditing(null)} onSave={save} />}
-    </div>
-  );
-}
-
 function PlacesMap({
   t,
   lang,
@@ -1126,6 +1114,8 @@ function PlacesMap({
   onPerson,
   places,
   onPlace,
+  placePage,
+  onTirtha,
   focus,
   journeyFocus,
   onPlacesChanged,
@@ -1138,6 +1128,9 @@ function PlacesMap({
   onPerson: (id: number) => void;
   places: Place[];
   onPlace: (id: number) => void;
+  placePage: (place: Place) => ReactNode;
+  /** the tīrtha beside the map, for its list */
+  onTirtha: (id: number | null) => void;
   focus?: { id: number; n: number };
   journeyFocus?: { id: string; n: number };
   onPlacesChanged: () => void;
@@ -1145,6 +1138,11 @@ function PlacesMap({
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   const mp = useMemo(() => mapPlaces(places), [places]);
+  // one of the list that has no point on the map: its page is beside it all the same
+  const [unplaced, setUnplaced] = useState<number | null>(null);
+  const tirtha = picked === null ? places.find((x) => x.id === unplaced) : places.find((x) => x.id === mp[picked]?.placeId);
+  const beside = tirtha?.id ?? null;
+  useEffect(() => onTirtha(beside), [beside]); // eslint-disable-line react-hooks/exhaustive-deps
   // a tīrtha just made from a grey point is a new point: stay on it
   const madeName = useRef<string | null>(null);
   useEffect(() => {
@@ -1270,26 +1268,16 @@ function PlacesMap({
   }, [all, era, years, line, J]);
   const guessed = list.filter((p) => years.get(p.id)?.[2]).length;
   const undated = all.filter((p) => p.hasPlace && !years.has(p.id)).length;
-  // drawing or satellite (remembered on this computer)
-  const [style, setStyleState] = useState<"draw" | "sat">(() => {
-    try {
-      return localStorage.getItem("bio.mapStyle") === "sat" ? "sat" : "draw";
-    } catch {
-      return "draw";
-    }
-  });
-  const setStyle = (v: "draw" | "sat") => {
-    setStyleState(v);
+  // the topographic map, the satellite or the drawing
+  // (31-12-2026, Whisper: the drawing has nothing in it close by, «siempre se ve con fondo negro»; and then: «me gusta más el MAP IGN»)
+  const [style, setLook] = useMapLook();
+  const setStyle = (v: MapLook) => {
+    setLook(v);
     setTiles({ ok: 0, bad: 0 });
-    try {
-      localStorage.setItem("bio.mapStyle", v);
-    } catch {
-      /* storage unavailable */
-    }
   };
   // without internet the pictures do not come: the drawing is shown again
   const [tiles, setTiles] = useState({ ok: 0, bad: 0 });
-  const offline = style === "sat" && tiles.ok === 0 && tiles.bad >= 3;
+  const offline = style !== "draw" && tiles.ok === 0 && tiles.bad >= 3;
   const onTile = (ok: boolean) => setTiles((c) => (ok ? { ...c, ok: c.ok + 1 } : { ...c, bad: c.bad + 1 }));
   const at = useMemo(() => {
     const by = new Map<number, OverviewPerson[]>();
@@ -1300,12 +1288,21 @@ function PlacesMap({
   }, [list, mp, all]);
   // opened from a place: that one chosen
   useEffect(() => {
-    if (!focus) return;
+    if (!focus || !places.length) return;
     const i = mp.findIndex((m) => m.placeId === focus.id);
-    if (i >= 0) {
-      setPicked(i);
-      setZoomReq({ i, n: focus.n });
+    if (doneFocus.current === focus.n) {
+      // (the places changed: the one without a point may have one now)
+      if (unplaced === focus.id && i >= 0) (setPicked(i), setUnplaced(null), setZoomReq({ i, n: Date.now(), near: true }));
+      return;
     }
+    doneFocus.current = focus.n;
+    if (journey) setJourney(null);
+    if (lineRoot !== null) followLine(null);
+    setEra(null);
+    setPicked(i >= 0 ? i : null);
+    setUnplaced(i >= 0 ? null : focus.id);
+    if (i >= 0) setZoomReq({ i, n: focus.n, near: true });
+    window.setTimeout(() => (mapRef.current?.scrollIntoView({ block: "nearest" }), mapRef.current?.querySelector(".map-side")?.scrollTo(0, 0)), 60);
   }, [focus?.n, mp]); // eslint-disable-line react-hooks/exhaustive-deps
   const withPlace = list.filter((p) => p.hasPlace).length;
   const located = new Set([...at.values()].flat().map((p) => p.id)).size;
@@ -1320,8 +1317,10 @@ function PlacesMap({
   const pick = (i: number) => setPicked(picked === i ? null : i);
   // a dot clicked on the map: the page goes down just enough to show its people
   const shownRef = useRef<HTMLElement>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const doneFocus = useRef(0);
   const fromMap = useRef(false);
-  const [zoomReq, setZoomReq] = useState<{ i: number; n: number } | undefined>();
+  const [zoomReq, setZoomReq] = useState<{ i: number; n: number; near?: boolean } | undefined>();
   const pickOnMap = (i: number) => {
     // a click on the chosen one, among others close by, comes closer instead of letting it go
     setZoomReq({ i, n: Date.now() });
@@ -1359,7 +1358,7 @@ function PlacesMap({
     if (!inBox(VRAJA, la, lo)) continue;
     if (!bigVraja.some((j) => Math.abs(mp[j].lat - la) < 0.012 && Math.abs(mp[j].lon - lo) < 0.02)) bigVraja.push(i);
   }
-  const common = { t, mp, at, most, picked, onPick: pickOnMap, satellite: style === "sat" && !offline, onTile, zoomReq, onShow: showOnMap };
+  const common = { t, mp, at, most, picked, onPick: pickOnMap, look: offline ? ("draw" as const) : style, onTile, zoomReq, onShow: showOnMap };
   // one big map (12-11-2026, Whisper: the three small ones were cramped): the piece in view, and «Go to»
   const [inView, setInView] = useState<Box>(NORTH);
   const [goto, setGoto] = useState<{ box: Box; n: number } | undefined>({ box: NORTH, n: 0 });
@@ -1405,14 +1404,7 @@ function PlacesMap({
     <>
       {!J && <p className="muted small">{t.mapHint(withPlace.toLocaleString(lang), located.toLocaleString(lang))}</p>}
       <div className="map-style">
-        <div className="seg small" data-n={2} data-on={style === "sat" ? 1 : 0}>
-          <button className={style === "draw" ? "on" : ""} onClick={() => setStyle("draw")}>
-            {t.mapDrawing}
-          </button>
-          <button className={style === "sat" ? "on" : ""} onClick={() => setStyle("sat")} title={t.mapSatelliteHint}>
-            {t.mapSatellite}
-          </button>
-        </div>
+        <LookButtons t={t} look={style} onLook={setStyle} drawing />
         {offline && <span className="muted small">{t.mapOffline}</span>}
         <span className="map-go">
           <span className="muted small">{t.mapGo}</span>
@@ -1510,7 +1502,7 @@ function PlacesMap({
       ) : (
         era !== null && <p className="muted small map-era-note">{t.mapEraNote(list.length, guessed, undated)}</p>
       )}
-      <div className="pano-onemap">
+      <div className="pano-onemap" ref={mapRef}>
         <div className="pano-map big">
           <MapSvg
             {...common}
@@ -1585,21 +1577,29 @@ function PlacesMap({
                 );
               })}
             </section>
-          ) : picked !== null && at.get(picked) ? (
+          ) : tirtha || (picked !== null && at.get(picked)) ? (
             <section ref={shownRef} className="map-picked">
-              <button className="btn ghost small" onClick={() => setPicked(null)}>
+              <button className="btn ghost small" onClick={() => (setPicked(null), setUnplaced(null))}>
                 ← {t.mapBack}
               </button>
-              <h2>
-                {mp[picked].name} <span className="count">{at.get(picked)!.length}</span>
-              </h2>
-              {mp[picked].placeId !== null && (
-                <button className="btn ghost small map-open-place" onClick={() => onPlace(mp[picked].placeId!)}>
+              {tirtha && (
+                <button className="btn ghost small map-open-place" onClick={() => onPlace(tirtha.id)}>
                   <MapPin size={13} /> {t.placeOpen}
                 </button>
               )}
-              <Names t={t} people={at.get(picked)!} onPerson={onPerson} />
-              {mp[picked].placeId === null && (
+              {/* (what its page has, as in «Parikramā»: 31-12-2026, Whisper: «da poca información») */}
+              {tirtha && picked === null && <span className="muted small"> {t.parikrama.noPoint}</span>}
+              {tirtha ? (
+                <div className="stop-page">{placePage(tirtha)}</div>
+              ) : (
+                <>
+                  <h2>
+                    {mp[picked!].name} <span className="count">{at.get(picked!)!.length}</span>
+                  </h2>
+                  <Names t={t} people={at.get(picked!)!} onPerson={onPerson} />
+                </>
+              )}
+              {picked !== null && mp[picked].placeId === null && (
                 // a point of the map with no tīrtha yet: make one here (its name, its point and its people), so that it
                 // can have texts and pictures (14-11-2026, Whisper)
                 <button
@@ -1622,10 +1622,6 @@ function PlacesMap({
                   <MapPin size={13} /> {t.mapMakePlace}
                 </button>
               )}
-              {mp[picked].placeId !== null && (() => {
-                const pl = places.find((x) => x.id === mp[picked].placeId);
-                return pl ? <MapPlaceTexts key={pl.id} t={t} place={pl} persons={persons} onPerson={onPerson} onChanged={onPlacesChanged} onToast={onToast} /> : null;
-              })()}
             </section>
           ) : (
             <>

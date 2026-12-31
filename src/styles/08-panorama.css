@@ -396,6 +396,61 @@
   background: rgba(0, 0, 0, 0.55);
   pointer-events: none;
 }
+/* the names of the map itself, over the topographic map (31-12-2026): never in front of those of the library */
+.map-name {
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-linejoin: round;
+  font-family: var(--font-ui);
+  fill: #3b332a;
+}
+.map-name.town {
+  font-weight: 700;
+  fill: #1c1713;
+}
+.map-name.village {
+  font-weight: 600;
+}
+.map-name.water {
+  fill: #1f6ea8;
+  font-style: italic;
+}
+.map-name.temple {
+  fill: #7a4a1c;
+}
+.map-name.hill {
+  fill: #6b4526;
+  font-style: italic;
+}
+.map-name.wood {
+  fill: #2f7043;
+  font-style: italic;
+}
+svg.topo .map-sea {
+  fill: #b5def3;
+}
+svg.topo .map-state {
+  stroke: #9a7f68;
+}
+svg.topo .map-border {
+  stroke: #6d5442;
+}
+svg.topo .map-region {
+  fill: rgba(70, 45, 20, 0.6);
+}
+svg.topo .map-dot {
+  fill-opacity: 0.85;
+  stroke: #fff;
+}
+svg.topo .map-label {
+  fill: #17130f;
+  font-weight: 600;
+  stroke: rgba(255, 255, 255, 0.92);
+}
+svg.topo .map-place.on .map-label {
+  fill: #c2181f;
+}
 svg.satellite .map-sea {
   fill: #0b1220;
 }

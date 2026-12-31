@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { namesPlace, placeCalled, placeKeys, placeZone, saysPlace, textKeys } from "./places";
+import { namesPlace, placeCalled, placeKeys, placeZone, saysPlace, textKeys, placeFind } from "./places";
 
 const named = (field: string, name: string, aka = "") => namesPlace(textKeys(field), placeKeys({ name, aka }));
 
@@ -62,5 +62,23 @@ describe("the saved place of a point of the map", () => {
     expect(placeCalled("Mathurā", places)?.name).toBe("Mathurā");
     expect(placeCalled("Navadvīpa / Māyāpur", places)?.name).toBe("Navadvīpa-dhāma");
     expect(placeCalled("Dhākā", places)).toBeUndefined();
+  });
+});
+
+describe("how a tīrtha is looked for in the library", () => {
+  it("by each of its names, as phrases, the long ones first", () => {
+    expect(placeFind({ name: "Kheturī", aka: "Kheturi, Kheturi-grāma" })).toBe('"kheturi" OR "kheturi grama"');
+    expect(placeFind({ name: "Gayā", aka: "" })).toBe('"gaya"');
+    // (that of another place of the same name: with where it is)
+    expect(placeFind({ name: "Govindadeva Temple (Rādhā-kuṇḍa)", aka: "" })).toContain("govindadeva temple");
+  });
+  it("not by the names that are said much more of something else", () => {
+    // «khaṇḍa» is a part of a book, «Ambikā» a goddess, «kaṭaka» a bracelet
+    expect(placeFind({ name: "Śrīkhaṇḍa", aka: "Srikhanda, Khaṇḍa" })).toBe('"srkhanda"');
+    expect(placeFind({ name: "Ambikā-Kālnā", aka: "Ambikā, Kālnā" })).toBe('"ambika kalna" OR "kalna"');
+    expect(placeFind({ name: "Kaṭaka", aka: "Cuttack" })).toBe('"cuttack"');
+    // «gambhīra» is also deep, and Maheśa is Śiva: only where their place is said
+    expect(placeFind({ name: "Gambhīrā", aka: "" })).toContain("nilacala");
+    expect(placeFind({ name: "Maheśa", aka: "Mahesh" })).toContain("pippalai");
   });
 });

@@ -162,6 +162,9 @@ function Kind({ t, lang, icon, name, n, more, open, onAll, children }: { t: T; l
   );
 }
 
+/** the height of the list when it gave way to a text: it comes back at the same one (31-12-2026) */
+let keptAt = { of: "", top: 0 };
+
 export function Results(p: Props) {
   const { t, lang, result, hits, loading, selected, onSelect, filters, onFilters, hasQuery, tab, verses } = p;
   const listRef = useRef<HTMLDivElement>(null);
@@ -172,10 +175,11 @@ export function Results(p: Props) {
   }, [selected]);
   // the recordings: the first ones, the rest on request
   const [allRecs, setAllRecs] = useState<{ audio?: boolean; video?: boolean }>({});
+  const listOf = `${p.generation}/${tab}`;
   useEffect(() => {
-    listRef.current?.scrollTo({ top: 0 });
+    listRef.current?.scrollTo({ top: keptAt.of === listOf ? keptAt.top : 0 });
     setAllRecs({});
-  }, [p.generation, tab]);
+  }, [listOf]);
 
   // what is not a text: places and recordings, by the words themselves
   const words = tab ? p.query : "";
@@ -463,7 +467,7 @@ export function Results(p: Props) {
         </div>
       </div>
 
-      <div className="result-list" ref={listRef}>
+      <div className="result-list" ref={listRef} onScroll={(e) => (keptAt = { of: listOf, top: e.currentTarget.scrollTop })}>
         {result?.error && <div className="error-box">{result.error}</div>}
         {!result && [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} />)}
         {result && !result.error && !loading && !verses.busy && (texts ? hits.length === 0 : !count[tab]) && (!inLibs || !libs.list.length) && (!mixed || (!persons.length && nothing && !count.places && !audios.length && !videos.length)) && (tab !== "talks" || (!audios.length && !videos.length)) && (tab !== "verses" || nothing) && (

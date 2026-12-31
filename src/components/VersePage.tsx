@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Copy, Pencil, Quote } from "lucide-react";
 import { api, DocListItem, VerseComment, VerseHit, VerseSource } from "../api";
 import { devanagari, isSanskrit, lacksSigns, withVisarga } from "../devanagari";
+import { wordIn } from "../dictionary";
 import { phraseTerm, Term } from "../fold";
 import type { T } from "../i18n";
 import { renderMarkdown } from "../markdown";
 import { letterSize } from "../reading";
 import { glosses } from "../synonyms";
+import { rangeOf } from "../textpos";
 import { chapterOf, keyOf, pageRef, refFrom, refNumbers, Shelf, VerseKey, VersePlaceOf, VersesAt } from "../verseRefs";
 import { PageHead } from "./PageHead";
 import { ask } from "./ui";
@@ -22,11 +24,13 @@ const PURPORT = 9000;
 
 /** The page of a verse, as the Vedabase has it (Whisper, 25-12-2026: «algo así quiero»): its letters, the transliteration, the
  *  word for word, the translation and the purport; and then what the other books of the library say about it. */
-export function VersePage({ t, lang, docs, at, shelf, fontSize, crumbs, onAt, onVerse, onOpenDoc, onCopy }: {
+export function VersePage({ t, lang, docs, at, word, shelf, fontSize, crumbs, onAt, onVerse, onOpenDoc, onCopy }: {
   t: T;
   lang: string;
   docs: DocListItem[];
   at: VerseKey;
+  /** the word of the dictionary that it was opened for */
+  word?: string;
   shelf: Shelf | null;
   fontSize: number;
   /** the way to it: its work and its chapter */
@@ -108,7 +112,7 @@ export function VersePage({ t, lang, docs, at, shelf, fontSize, crumbs, onAt, on
         />
       </div>
       {v === null && <p className="muted">{t.vp.gone}</p>}
-      {v && <Sheet key={key} t={t} lang={lang} v={v} fontSize={fontSize} onVerse={onVerse} onOpenDoc={onOpenDoc} onSaved={() => read().then(setV)} />}
+      {v && <Sheet key={key} t={t} lang={lang} v={v} word={word} fontSize={fontSize} onVerse={onVerse} onOpenDoc={onOpenDoc} onSaved={() => read().then(setV)} />}
       {v && (steps[0] || steps[1]) && (
         <div className="verse-steps">
           {before}
@@ -163,7 +167,22 @@ function GoTo({ t, now, docs, onAt, onVerse }: { t: T; /** the reference of the 
 
 const plain = (md: string) => md.replace(/[*_]+/g, "").replace(/\s+/g, " ").trim();
 
-function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc, onSaved }: { t: T; lang: string; v: VerseHit; fontSize: number; onVerse: (v: VerseKey) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void; /** the translation of the user was written, changed or taken away */ onSaved: () => Promise<void> }) {
+/** the word that was looked up, marked in the verse and in its word for word (CSS Custom Highlight) */
+const WORD = "looked-up";
+function useWordMark(word: string | undefined, v: VerseHit) {
+  const sheet = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!word || !sheet.current || !CSS.highlights) return;
+    const lines = [...sheet.current.querySelectorAll(".vp-verse > span, .vp-words em")];
+    const all = lines.flatMap((el) => wordIn(el.textContent ?? "", word).map(([a, b]) => rangeOf(el, a, b)).filter((r) => r !== null));
+    if (all.length) CSS.highlights.set(WORD, new Highlight(...all));
+    return () => void CSS.highlights.delete(WORD);
+  }, [word, v]);
+  return sheet;
+}
+
+function Sheet({ t, lang, v, word, fontSize, onVerse, onOpenDoc, onSaved }: { t: T; lang: string; v: VerseHit; word?: string; fontSize: number; onVerse: (v: VerseKey) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void; /** the translation of the user was written, changed or taken away */ onSaved: () => Promise<void> }) {
+  const sheet = useWordMark(word, v);
   // the book, opened at the verse itself
   const open = (s: { doc_id: number; ordinal: number }) => onOpenDoc(s.doc_id, s.ordinal, [phraseTerm(v.best, 4)]);
   // (as the work that is being read calls it)
@@ -195,7 +214,7 @@ function Sheet({ t, lang, v, fontSize, onVerse, onOpenDoc, onSaved }: { t: T; la
       </button>
     );
   return (
-    <article className="verse-sheet" style={{ fontSize: letterSize(fontSize) }}>
+    <article ref={sheet} className="verse-sheet" style={{ fontSize: letterSize(fontSize) }}>
       <h1>{name ? pageRef(name) : t.vp.noRef}</h1>
       {own && (
         <div className="vp-deva" lang="sa" title={t.vp.note}>

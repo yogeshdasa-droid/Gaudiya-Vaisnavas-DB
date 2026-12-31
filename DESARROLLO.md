@@ -208,7 +208,8 @@ src/                                 (React: la interfaz)
   catalog.ts        «Búsqueda avanzada» sin la ventana, con pruebas: qué dice cada nombre (fecha, lugar, libro, idioma, qué es), los filtros con sus números y el orden
   themes.ts         los temas de «Temas» sin la ventana, con pruebas: qué capítulos son de cada uno, qué nombres hablan de él, sus canciones y el orden de lo que hay
   parikramas.ts     las rutas de «Parikramā» sin la ventana, con pruebas: las paradas y el camino, el kilómetro de cada una y qué grabaciones son de ese lugar
-  tiles.ts          las fotos de satélite (Web Mercator): de grados a cuadros y al revés; las usan el mapa del Panorama y el de Parikramā
+  tiles.ts          los cuadros de los mapas (Web Mercator): de grados a cuadros y al revés, y cómo se ven (`useMapLook`); los usan el mapa del Panorama y el de Parikramā
+  topo/             el mapa topográfico, dibujado en el PC (31-12-2026): §5, «El mapa»
   lectures.ts       las charlas escritas en orden: fecha y nombre de cada título, la de antes y la de después, por meses, buscarlas (con pruebas)
   notesLinks.ts     los enlaces de las notas de una ficha, juntos en una línea (con pruebas)
   chapters.ts, pdfjs.ts   capítulos de los libros guardados por páginas («pp. 73–78»)
@@ -364,6 +365,10 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
       siguen con la misma canción de otro cantante; «anterior» y «siguiente» cambian de cantante.
       Toda la música junta está en **Canciones** (`Songs.tsx`; botón propio en la barra desde el 29-12-2026): por canción (las que tienen grabación; el nombre abre su letra) o por
       cantante (`bySinger`: todas las grabaciones, también las que no son de una canción del libro; «Escuchar todos» sigue de una a otra: `Track.song.by`). Lo mirado a mano: `scripts/datos/versos/canciones-mp3.mjs`.
+      Desde el 31-12-2026 (Whisper: «cuando selecciono una canción con letra parece que se va a Versos»), **la letra se abre al lado de la lista** (`.song-side`; con menos de `ROOM` = 980 px, encima, con su botón de volver), y lo que se busca
+      se encuentra también **en la letra** (`SongBookHits`: «En la letra», canciones; «En los cancioneros», libros enteros). «**Añadir**» (`AddSongs.tsx`; o soltar los archivos en la página): varios archivos o enlaces de una vez, cada uno con su canción, adivinada
+      por el nombre (`songsOf`) y cambiable con `SongFinder`. **El lápiz cambia también de canción** (`SongName` → `ofSongs`; el título la sigue, `titleAfter`, si no era uno inventado por él).
+      **Reconocer la canción por el oído no funciona**: probado el 31-12-2026 sobre las 31 «Por colocar»; de las cuatro que dio, ninguna. No volver a proponerlo.
     - **Poner una grabación o un enlace** (Whisper: «an option for me to add a song or link to some canciones that has no audio»): la canción que no tiene nada lleva un «＋»
       (`SongPlay`), y todas, el botón de su hoja; los dos abren `SongPicker` (en una página con lista, `useSongPicker`: el diálogo es de la página, porque la canción puede
       salirse de la lista al tener grabación). Un **archivo** se copia a la carpeta del cantante (`library_add_audio` → `library::add_audio`: nunca encima de otro, y el mismo dos
@@ -425,6 +430,12 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
     Al entrar se enseña lo primero de la lista, que no cuenta como leído (`quiet`). Con menos de 980 px (`ROOM`) no cabe: solo la lista, y un clic abre su página.
   - **El Kaṇṭhahāra** (#6174, `calibre:1234`) se rehizo entero con `versos/kanthahara.mjs <biblioteca.db> <salida.json> [informe.txt]` (963 versos, 19 capítulos; su letra, la de los mismos versos en los otros libros). Trae pasajes de varios versos en un bloque:
     por eso no cuenta verso a verso (`one_by_one`), y un pasaje no se lleva lo que otro libro tiene suelto (`NOTHING`, en `verse_index.rs`).
+- **El mapa** (`src/topo`, 31-12-2026; Whisper: «me gusta más el MAP IGN»). Tres aspectos, los mismos en el Panorama y en Parikramā (`useMapLook`, `LookButtons`): «Mapa» (al empezar), «Satélite» y «Dibujo».
+  - **«Mapa» se dibuja en el PC**: `biodata-topo.db` (`tiles::piece`; `tile/v|h|c/z/x/y`: formas, sombras y curvas de nivel) → `worker.ts` (`mvt.ts` lee las formas, `paint.ts` las pinta como el IGN) → una imagen por cuadro. Nítido a cualquier zoom; una pantalla, unos 0,3 s. Cómo se hace el archivo: `scripts/datos/mapa/LEEME.md`.
+  - Donde no llega (o en un PC sin ese archivo), OpenTopoMap desde internet (`tile/topo/…`), guardando lo que se ve.
+  - **Los nombres del mapa** (`names.ts`, `fit.ts`) los escribe la ventana, no la imagen: no se cortan, dejan sitio a los de la biblioteca y no repiten el que ya está («Barsana» junto a Varṣāṇā).
+- **Un tīrtha de la lista** (31-12-2026) va derecho al mapa, con su página al lado (`tirthaOnMap`), lo que dice de él la biblioteca (`PlaceFinds.tsx`, `placeFind` en `places.ts`: `ELSE` y `FINDS`, los nombres que son también otra cosa) y las vueltas que pasan por él (`roundsAt`).
+- **Las listas vuelven como se dejaron** (31-12-2026): el panel de la izquierda se cierra al abrir un libro y vuelve después con sus carpetas, su filtro y su altura (`useKept`, en `Sidebar.tsx`) y el último texto marcado (`noteOpened`, `.tree-row.last`); los resultados, a su altura (`keptAt`).
 - **Parikramā** (`Parikrama.tsx`, `RouteMap.tsx`, `parikramas.ts`; 29-12-2026, idea de Whisper). En el código solo están **el orden de las paradas y el camino**; dónde está cada una, su texto y sus fotos son los de su tīrtha, en la biblioteca.
   - **La portada** (`Rounds`; 30-12-2026): las de `PARIKRAMAS`, en dos grupos (`group`: `short`, `long`), con la foto del tīrtha `cover`. La abierta va en `main.at`, como en Temas; cada una recuerda su parada y su pestaña (`seen`).
   - **No se inventa nada**: el orden es el del libro (`source`), el camino es el de OpenStreetMap (`path`, con su `credit`), y los kilómetros se miden sobre él (`kmAlong`). Un tīrtha con «approximate» en «Dónde» sale como «punto aproximado»; sin coordenadas, no sale en el mapa. `off`: no está en el camino. En una vuelta de menos de 2 km se cuenta en metros, y `kmAlong` es más estricto: todos sus lados están cerca.
@@ -630,6 +641,10 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.50.0 (31-12-2026): el mapa, dibujado en el PC
+- `src/topo` y las rutas `tile/v|h|c` (§5, «El mapa»); el archivo `biodata-topo.db` (166 MB) va aparte del instalador: sin él, OpenTopoMap desde internet. Varṣāṇā y Kāmyavana en Parikramā, los tīrthas derechos al mapa, las listas que vuelven como estaban. El formato de los datos no cambia (12). 182 pruebas de Rust + 13 «ignored», 379 de la interfaz.
+- Archivos nuevos además: `AddSongs.tsx`, `SongFinder.tsx`, `LookButtons.tsx`, `PlaceFinds.tsx`. **`Modal` cuelga de `<body>`** (`createPortal`): dentro de una hoja con papel (sepia, blanco, negro) cogía sus colores y salía en negro.
 
 ### 0.49.1 (30-12-2026): el índice de los libros de una pieza
 - 20 libros que eran un solo texto seguido (*Krsna Book*, CC Ādi y Madhya, *Nectar of Devotion*…) tienen su índice por sus líneas «Chapter One» (`fromLabels`, §5). El Rust no cambia. 363 pruebas de la interfaz.

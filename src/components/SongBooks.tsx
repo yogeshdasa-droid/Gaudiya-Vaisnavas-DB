@@ -1,12 +1,18 @@
 // The song books in «Canciones»: their covers, and where they say what is typed (the words of a song that is in none of those
 // that are song by song). A click opens the book, on that page.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BookOpen } from "lucide-react";
 import { DocListItem, fileUrl } from "../api";
 import { foldName, Term } from "../fold";
 import type { T } from "../i18n";
 import { BookHit, searchSongBooks, SongBooks } from "../songBooks";
+import type { SetAt } from "../verseSets";
 
+export interface SungAt {
+  key: string;
+  name: string;
+  at: SetAt;
+}
 type OpenDoc = (docId: number, ordinal?: number, terms?: Term[]) => void;
 const bare = (title: string) => title.replace(/\s·\s\d+$/, "").replace(/\.pdf$/i, "");
 
@@ -57,8 +63,9 @@ export function SongBookCovers({ t, books, typed, songs, onOpenDoc }: { t: T; bo
   );
 }
 
-/** Where the song books say what is typed. */
-export function SongBookHits({ t, books, typed, onOpenDoc }: { t: T; books: SongBooks; typed: string; onOpenDoc: OpenDoc }) {
+/** Where the song books say what is typed: in the words of a song (a click, and it is seen beside), and in the books that are not song by
+ *  song. `songAt`: the song that is in a page of a book. */
+export function SongBookHits({ t, books, typed, onOpenDoc, songAt, onSong, not }: { t: T; books: SongBooks; typed: string; onOpenDoc: OpenDoc; songAt: (docId: number, ordinal: number) => SungAt | null; onSong: (at: SetAt) => void; /** the songs that are already on the page */ not?: Set<string> }) {
   const [found, setFound] = useState<{ q: string; hits: BookHit[] } | null>(null);
   const q = typed.trim();
   useEffect(() => {
@@ -70,17 +77,42 @@ export function SongBookHits({ t, books, typed, onOpenDoc }: { t: T; books: Song
       window.clearTimeout(wait);
     };
   }, [q, books]);
+  const [songs, rest] = useMemo(() => {
+    const songs = new Map<string, SungAt & { snippet: string }>(), rest: BookHit[] = [];
+    for (const h of found?.hits ?? []) {
+      const s = songAt(h.hit.docId, h.hit.ordinal);
+      if (!s) rest.push(h);
+      // (several books have it: once)
+      else if (!not?.has(s.key) && !songs.has(s.key)) songs.set(s.key, { ...s, snippet: h.hit.snippet });
+    }
+    return [[...songs.values()], rest];
+  }, [found, songAt, not]);
   if (q.length < 3) return null;
   return (
     <>
+      {songs.length > 0 && (
+        <>
+          <h2 className="songs-loose">
+            {t.song.inWords} <span className="muted small">({songs.length})</span>
+          </h2>
+          <div className="song-hits">
+            {songs.map((s) => (
+              <button key={s.key} onClick={() => onSong(s.at)}>
+                <b>{s.name}</b>
+                <span className="snippet" dangerouslySetInnerHTML={{ __html: s.snippet }} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <h2 className="songs-loose">
-        {t.song.inBooks} <span className="muted small">{found?.q === q ? `(${found.hits.length})` : "…"}</span>
+        {t.song.inBooks} <span className="muted small">{found?.q === q ? `(${rest.length})` : "…"}</span>
       </h2>
-      {found?.q === q && !found.hits.length && <p className="muted">{t.song.notInBooks}</p>}
+      {found?.q === q && !rest.length && !songs.length && <p className="muted">{t.song.notInBooks}</p>}
       {/* (what was found before stays while the next is looked for: the page does not jump) */}
       {found && (
         <div className="song-hits">
-          {found.hits.map(({ hit, terms }) => (
+          {rest.map(({ hit, terms }) => (
             <button key={hit.sectionId} onClick={() => onOpenDoc(hit.docId, hit.ordinal, terms)}>
               <b>
                 {bare(hit.title)}

@@ -70,9 +70,8 @@ function PeopleText({ text, people, onPerson, onError }: { text: string; people:
   );
 }
 
-/** Writing or changing one text of a place: a title and the text (Markdown). Also opened from the map's side
- *  panel (Panorama.tsx, `MapPlaceTexts`). */
-export function PlaceTextDialog({ t, text, onClose, onSave }: { t: T; text: PlaceText | null; onClose: () => void; onSave: (x: PlaceText) => Promise<void> }) {
+/** Writing or changing one text of a place: a title and the text (Markdown). */
+function PlaceTextDialog({ t, text, onClose, onSave }: { t: T; text: PlaceText | null; onClose: () => void; onSave: (x: PlaceText) => Promise<void> }) {
   const [title, setTitle] = useState(text?.title ?? "");
   const [body, setBody] = useState(text?.body ?? "");
   const [busy, setBusy] = useState(false);
@@ -139,6 +138,7 @@ export function PlaceView({
   onMap,
   onToast,
   onChanged,
+  under,
   children,
 }: {
   t: T;
@@ -150,10 +150,13 @@ export function PlaceView({
   onEdit: (p: Place) => void;
   onDelete: (p: Place) => void;
   onVersions: (p: Place) => void;
-  onMap: (p: Place) => void;
+  /** (none beside the map itself) */
+  onMap?: (p: Place) => void;
   onToast: (msg: string) => void;
   /** its picture changed: the list of places is read again */
   onChanged: () => void;
+  /** something more under its name (the rounds that pass by it) */
+  under?: ReactNode;
   /** something more, at its end (the stops of «Parikramā») */
   children?: ReactNode;
 }) {
@@ -281,9 +284,11 @@ export function PlaceView({
                 <button className="btn ghost" onClick={() => onEdit(place)}>
                   <Pencil size={15} /> {t.editPlace}
                 </button>
-                <button className="btn ghost" disabled={!hasMap} title={hasMap ? `${place.lat}, ${place.lon}` : t.placeNoMap} onClick={() => onMap(place)}>
-                  <MapIcon size={15} /> {hasMap ? t.placeOnMap : t.placeNoMap}
-                </button>
+                {onMap && (
+                  <button className="btn ghost" disabled={!hasMap} title={hasMap ? `${place.lat}, ${place.lon}` : t.placeNoMap} onClick={() => onMap(place)}>
+                    <MapIcon size={15} /> {hasMap ? t.placeOnMap : t.placeNoMap}
+                  </button>
+                )}
                 <div className="menu-wrap">
                   <button
                     className={`icon-btn ${menu ? "on" : ""}`}
@@ -310,6 +315,7 @@ export function PlaceView({
               </div>
             </div>
           </header>
+          {under}
 
           <dl className="facts">
             {where.length > 0 && card(t.placeLocation, where.join(" · "))}

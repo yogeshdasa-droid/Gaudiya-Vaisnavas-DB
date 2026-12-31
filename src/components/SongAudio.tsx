@@ -11,7 +11,7 @@ import { clock, player, Track, useNow } from "../audioPlayer";
 import { foldName } from "../fold";
 import type { T } from "../i18n";
 import { usePref } from "../prefs";
-import { bySound, choose, fileName, folderOf, pageOf, Recording, SongChoices, whoIn, whoSings, withLink, withoutLink } from "../songAudio";
+import { AUDIO, bySound, choose, fileName, folderOf, pageOf, Recording, SongChoices, whoIn, whoSings, withLink, withoutLink } from "../songAudio";
 import { AllSongs, allSongs } from "../songs";
 import type { SetAt } from "../verseSets";
 import { useMenu } from "./audios/Transport";
@@ -20,8 +20,6 @@ import { ask, Modal } from "./ui";
 
 const FOLDER = "O:\\Gaudiya Vaisnavas DB\\_resources";
 const NONE: SongChoices = {};
-/** what the player can play */
-const AUDIO = ["mp3", "m4a", "ogg", "opus", "flac", "wav", "aac"];
 
 // the pages of the web are opened inside the window (App says how)
 let openPage: (url: string, title: string) => void = (url) => void api.openExternal(url);
@@ -191,7 +189,7 @@ export function SongSounds({ t, audio, name, at }: { t: T; audio: SongAudio; nam
         );
       })}
       <button className="pick edit" title={t.song.edit} onClick={() => setEditing(true)}>
-        <ListMusic size={15} /> {!list.length && t.song.add}
+        <ListMusic size={15} /> {list.length ? t.song.change : t.song.add}
       </button>
       {editing && <SongPicker t={t} audio={audio} name={name} songKey={key} at={at} onClose={() => setEditing(false)} />}
     </div>
@@ -254,21 +252,22 @@ function SongPicker({ t, audio, name, songKey: key, at, onClose }: { t: T; audio
   const others = all.filter((r) => !had.has(r.rel) && (!words.length || has(`${called(r.rel, r.file)} ${r.rel} ${whoIn(r.rel, choices)} ${r.songs.join(" ")}`, words)));
   const row = (r: (typeof all)[number]) => {
     const on = r.rel === now.rel, title = called(r.rel, r.file), who = whoIn(r.rel, choices);
+    const here = songsOf(r.rel).includes(key);
     const elsewhere = songsOf(r.rel).filter((k) => k !== key).map((k) => audio.names.get(k) ?? k);
     return (
-      <div key={r.rel} className={`song-pick${on ? " on" : ""}`}>
-        <button className="icon-btn" title={t.song.listen} onClick={() => player.play(tracks(t, [{ rel: r.rel, singer: who, note: "" }], title, at), 0)}>
+      <div key={r.rel} className={`song-pick${on ? " on" : ""}${here || !had.has(r.rel) ? "" : " out"}`}>
+        <button className="song-hear" title={t.song.listen} onClick={() => player.play(tracks(t, [{ rel: r.rel, singer: who, note: "" }], title, at), 0)}>
           {on && now.playing ? <Pause size={14} /> : <Play size={14} />}
-        </button>
-        <label>
-          <input type="checkbox" checked={songsOf(r.rel).includes(key)} onChange={(e) => audio.setChoices(choose(choices, auto, r.rel, key, e.target.checked))} />
           <span>
             {title}
             <small>{[singer(t, { singer: who }), ...r.rel.split("/").slice(1, -1), elsewhere.length ? `→ ${elsewhere.join(" · ")}` : ""].filter(Boolean).join(" · ")}</small>
           </span>
           {audio.lengths[r.rel] > 0 && <em>{clock(audio.lengths[r.rel])}</em>}
-        </label>
+        </button>
         <NamePencil t={t} onClick={() => namer.open(r.rel)} />
+        <button className="btn ghost small song-in" onClick={() => audio.setChoices(choose(choices, auto, r.rel, key, !here))}>
+          {here ? <X size={13} /> : <Plus size={13} />} {here ? t.song.takeOff : t.song.putThis}
+        </button>
       </div>
     );
   };

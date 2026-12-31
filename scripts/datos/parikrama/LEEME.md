@@ -51,6 +51,11 @@ a pie los demás). Fuera, por no estar en el libro con ese nombre: «Nandakhirak
 - Se quedó fuera Pūrvasthalī: no está en los cinco días del Pocket Guide.
 - Las fotos viejas de los tīrthas de Navadvīpa que ya estaban (Godrumadvīpa…) tienen el borde roto del libro: se podrían recortar otra vez.
 
+## Varṣāṇā y Kāmyavana (31-12-2026): lo que hay que saber
+- Planes: `varsana.mjs` y `kamyavana.mjs`; los caminos los hizo `camino.mjs` con las calles que baja `camino-osm.mjs` (leen y escriben en la carpeta desde la que se lanzan).
+- **Varṣāṇā**: el orden es el del camino, comprobado con el mapa del libro (p. 316) y con holydham.com. Aproximados: Vrajeśvara Mahādeva y Dohanī-kuṇḍa (OpenStreetMap llama así a otro estanque). Sin punto: Muktā-kuṇḍa.
+- **Kāmyavana**: el libro no trae mapa ni dice el camino; el orden es el de los caminos que unen las paradas, y la app lo dice (`byRoad`). Sin punto: Manokāmanā, Yaśodā-kuṇḍa, Setubandha, Vihvala, Yaśodharā, la bhajana-sthalī de Prabodhānanda Sarasvatī (el libro la pone junto a Luk-lukī; la guía, en Surabhi-kuṇḍa) y Prayāga, Dvārakā y Nārada-kuṇḍa. Aproximado: Gayā-kuṇḍa. Corregidos con Wikidata y el satélite: Vyomāsura, Bhojana-thālī, Kāmeśvara y Dharma-kuṇḍa.
+
 ## Navadvīpa: lo que falta por comprobar
 - **Sin punto**: Naimiṣāraṇya y Haṁsavāhana, Brāhmaṇa-puṣkara, Pañcaveṇī, Kuliyā-dharmaśālā, la kuṭī de Vaṁśī dāsa Bābājī, el Caitanya Sārasvata Gauḍīya Maṭha, Rudradvīpa y Bhīṣma-ṭilā.
 - **Aproximados**: Gopīnātha y Caitanya Gauḍīya Maṭha, los cuatro ghāṭas, el samādhi de Śrīla Bhaktisiddhānta Sarasvatī Ṭhākura, el Rādhā-kuṇḍa del Caitanya Maṭha, Svānanda-sukhada-kuñja, Harihara-kṣetra, Mālañcapāḍā, Nidayā-ghāṭa, Samudragaḍa, Vidyānagara,

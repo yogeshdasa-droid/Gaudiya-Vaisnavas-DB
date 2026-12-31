@@ -1949,17 +1949,26 @@ fn serve_file(app: &AppHandle, uri: &str, range: Option<&str>) -> tauri::http::R
         };
     }
     let mut parts = path.split(['/', '?']);
-    // tile/z/x/y: a satellite picture of the map, kept on the disk once seen
-    if path.starts_with("tile/") {
-        let n: Vec<u32> = path.split(['/', '?']).skip(1).take(3).filter_map(|s| s.parse().ok()).collect();
+    // tile/z/x/y (the satellite) and tile/topo/z/x/y: a picture of the map, kept on the disk once seen;
+    // tile/v|h|c/z/x/y: a piece of the map that is on the PC whole (the app draws it: src/topo)
+    if let Some(rest) = path.strip_prefix("tile/") {
+        let layer = rest.split('/').next().filter(|s| s.parse::<u32>().is_err()).unwrap_or("");
+        let n: Vec<u32> = rest[layer.len()..].split(['/', '?']).filter(|s| !s.is_empty()).take(3).filter_map(|s| s.parse().ok()).collect();
         let db_path = app.state::<AppState>().db_path.clone();
-        return match (n.len() == 3).then(|| tiles::tile(&db_path, n[0], n[1], n[2])).flatten() {
-            Some(data) => tauri::http::Response::builder()
-                .header("Content-Type", tiles::mime_of(&data))
-                .header("Cache-Control", "max-age=31536000, immutable")
-                .body(data)
-                .unwrap(),
-            None => tauri::http::Response::builder().status(404).header("Cache-Control", "no-store").body(Vec::new()).unwrap(),
+        let found = (n.len() == 3)
+            .then(|| match layer {
+                "" => tiles::tile(&db_path, tiles::Kind::Satellite, n[0], n[1], n[2]),
+                "topo" => tiles::tile(&db_path, tiles::Kind::Topo, n[0], n[1], n[2]),
+                _ => tiles::piece(&db_path, layer, n[0], n[1], n[2]),
+            })
+            .flatten();
+        // (they are asked for from the code too, not only as pictures: it has to be allowed)
+        let answer = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
+        return match found {
+            // (the map on the PC can be made again: only the pictures of the internet stay the same)
+            Some(data) if layer.len() == 1 => answer.header("Content-Type", "application/octet-stream").header("Cache-Control", "no-cache").body(data).unwrap(),
+            Some(data) => answer.header("Content-Type", tiles::mime_of(&data)).header("Cache-Control", "max-age=31536000, immutable").body(data).unwrap(),
+            None => answer.status(404).header("Cache-Control", "no-store").body(Vec::new()).unwrap(),
         };
     }
     let (Some(role), Some(id)) = (parts.next(), parts.next().and_then(|s| s.parse::<i64>().ok())) else {

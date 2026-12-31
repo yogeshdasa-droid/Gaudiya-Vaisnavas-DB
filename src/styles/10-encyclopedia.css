@@ -1089,49 +1089,6 @@
   color: #fff;
 }
 
-/* The texts of a place in the map's side panel (14-11-2026, Panorama.tsx MapPlaceTexts) */
-.map-place-texts {
-  margin-top: 14px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: flex-start;
-}
-.map-place-texts h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-}
-.map-place-text {
-  width: 100%;
-}
-.map-place-text-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.map-place-text-head .link-like {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  text-align: left;
-}
-.map-place-text-head svg {
-  transition: transform 0.12s;
-  flex: none;
-}
-.map-place-text-head svg.rot90 {
-  transform: rotate(90deg);
-}
-.map-place-text .notes {
-  margin: 4px 0 6px 18px;
-  white-space: pre-wrap;
-  line-height: 1.5;
-}
-
 /* «Volver» at the top of a text: back to the record (or wherever it was opened from) */
 .reader-back {
   padding: 3px 11px 3px 8px;

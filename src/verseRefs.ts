@@ -104,7 +104,8 @@ export function keyOf(v: { id: number; called: string | null; doc_id: number | n
 }
 /** the works that are whole in the books of verses (WHOLE_WORKS in verse_index.rs) */
 export const isWholeWork = (work: WorkId) => ["SB", "BG", "CC", "NOI", "ISO", "SIKS"].includes(work);
-export type VersesAt = ShelfAt | { one: VerseKey } | { of: string; chapter?: string } | SetAt;
+/** (`word`: the one of the dictionary that it was opened for, marked in it) */
+export type VersesAt = ShelfAt | { one: VerseKey; word?: string } | { of: string; chapter?: string } | SetAt;
 export const sameVerses = (a?: VersesAt, b?: VersesAt): boolean => {
   const key = (x?: VersesAt) => (!x ? "" : "one" in x ? JSON.stringify(x.one) : "of" in x ? `${x.of}|${x.chapter ?? ""}` : "set" in x ? JSON.stringify([x.set, x.part, x.section, x.az]) : `${x.work}|${x.part}|${x.chapter ?? ""}`);
   return key(a) === key(b);
