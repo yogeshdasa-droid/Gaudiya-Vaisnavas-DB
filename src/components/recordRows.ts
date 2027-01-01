@@ -31,15 +31,16 @@ export function namesakeLabel(name: string): string {
 /** The letter a name is under: «Śrī Jīva Gosvāmī» under J, «Ṭhākura Haridāsa» under H. */
 export const letterOf = (name: string) => foldWord(namesakeLabel(name).trim()[0] ?? "#").toUpperCase() || "#";
 
-/** By that letter, and in it by the name without its first titles. */
+/** What a name goes by in a list: that letter, and the name without its first titles. */
+export function nameOrder(name: string): string {
+  const w = foldName(name).split(" ").filter(Boolean);
+  while (w.length > 1 && NAMESAKE_TITLES.has(w[0])) w.shift();
+  return `${letterOf(name)} ${w.join(" ")}`;
+}
+
 export function byLetter(people: PersonListItem[]): PersonListItem[] {
-  const bare = (name: string) => {
-    const w = foldName(name).split(" ").filter(Boolean);
-    while (w.length > 1 && NAMESAKE_TITLES.has(w[0])) w.shift();
-    return w.join(" ");
-  };
   return people
-    .map((p) => ({ p, k: `${letterOf(p.name)} ${bare(p.name)}` }))
+    .map((p) => ({ p, k: nameOrder(p.name) }))
     .sort((a, b) => a.k.localeCompare(b.k))
     .map((x) => x.p);
 }

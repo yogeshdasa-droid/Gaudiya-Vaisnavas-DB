@@ -196,3 +196,34 @@
   background: var(--accent, #e0b34a);
   color: #1b1b1b;
 }
+/* (a second one, under it: to the recycle bin) */
+.lib-cover-edit.trash {
+  top: 38px;
+}
+.lib-cover-edit.trash:hover {
+  background: var(--danger, #c0392b);
+  color: #fff;
+}
+
+/* where a book is (dialogs/BookDialog.tsx) */
+.book-at-name {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+.book-at-find {
+  margin-top: 14px;
+}
+.picker-list.book-at-list {
+  height: 300px;
+  max-height: 44vh;
+  margin-top: 8px;
+  box-shadow: none;
+  animation: none;
+}
+.book-at-list button.on {
+  background: var(--accent-soft, var(--hover));
+  font-weight: 600;
+}
+.book-at-list p {
+  padding: 6px 9px;
+}

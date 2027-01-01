@@ -15,12 +15,12 @@ import type { VersesAt } from "../verseRefs";
 import { findSongs, numbered, placeOf, SetAt, written } from "../verseSets";
 import { AddSongs } from "./AddSongs";
 import { useMediaKeys } from "./audios/Transport";
-import { ROOM } from "./Beside";
+import { ROOM, useSplit } from "./Beside";
 import { SongPane } from "./ItemPane";
 import { LooseSongs, usePlacer } from "./LooseSongs";
 import { PageHead } from "./PageHead";
 import { changeFolder, singer, SongAudio, useSongAudio, useSongPicker } from "./SongAudio";
-import { SongBookCovers, SongBookHits, SungAt } from "./SongBooks";
+import { BookActs, SongBookCovers, SongBookHits, SungAt } from "./SongBooks";
 import { NamePencil, useNamer } from "./SongName";
 import { Row, useVerseSets } from "./VerseSets";
 
@@ -59,7 +59,7 @@ export interface SongsAsk {
   n: number;
 }
 
-export function Songs({ t, docs, by, room, fontSize, onVerses, onOpenDoc }: { t: T; docs: DocListItem[]; by?: SongsAsk; /** the width there is */ room: number; fontSize: number; /** a place of «Versos» */ onVerses: (at?: VersesAt) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void }) {
+export function Songs({ t, docs, by, room, fontSize, onVerses, onOpenDoc, bookActs }: { t: T; bookActs: BookActs; docs: DocListItem[]; by?: SongsAsk; /** the width there is */ room: number; fontSize: number; /** a place of «Versos» */ onVerses: (at?: VersesAt) => void; onOpenDoc: (docId: number, ordinal?: number, terms?: Term[]) => void }) {
   const read = useSongs(docs);
   const audio = read?.audio;
   const now = useNow();
@@ -81,6 +81,7 @@ export function Songs({ t, docs, by, room, fontSize, onVerses, onOpenDoc }: { t:
     if (ready) box.current?.scrollTo({ top: was.top });
   }, [ready, at]);
   // (the list is narrower with the words beside it, and its songs lower: the one that is seen is not lost)
+  const split = useSplit("songsW", room, room - Math.min(room * 0.52, 980));
   const beside = !!at.song && room >= ROOM, seen = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const el = box.current?.querySelector<HTMLElement>(".seen") ?? (seen.current?.isConnected ? seen.current : null);
@@ -204,7 +205,7 @@ export function Songs({ t, docs, by, room, fontSize, onVerses, onOpenDoc }: { t:
 
   return (
     <div className={`songs-split${at.song ? (beside ? " beside" : " over") : ""}`}>
-    <div className="audios songs-page" ref={box} onScroll={(e) => ready && (was.top = e.currentTarget.scrollTop)}>
+    <div className="audios songs-page" ref={box} style={beside ? { flex: `0 0 ${split.width}px` } : undefined} onScroll={(e) => ready && (was.top = e.currentTarget.scrollTop)}>
       <PageHead
         t={t}
         icon={Music}
@@ -303,7 +304,7 @@ export function Songs({ t, docs, by, room, fontSize, onVerses, onOpenDoc }: { t:
             </div>
             {byBook ? (
               <>
-                <SongBookCovers t={t} books={books} typed={typed} songs={new Map(read!.sets.map((s) => [s.doc, { sub: t.versesSongs(s.parts.reduce((n, p) => n + p.sections.length, 0)), open: () => onWords({ set: s.doc, az: true }) }]))} onOpenDoc={onOpenDoc} />
+                <SongBookCovers t={t} books={books} typed={typed} songs={new Map(read!.sets.map((s) => [s.doc, { sub: t.versesSongs(s.parts.reduce((n, p) => n + p.sections.length, 0)), open: () => onWords({ set: s.doc, az: true }) }]))} onOpenDoc={onOpenDoc} acts={bookActs} />
                 {hits()}
               </>
             ) : isLoose ? (
@@ -362,6 +363,7 @@ export function Songs({ t, docs, by, room, fontSize, onVerses, onOpenDoc }: { t:
         />
       )}
     </div>
+      {beside && read && split.line}
       {at.song && read && (
         <aside className="song-side">
           <button className="btn ghost song-side-x" title={t.song.closeWords} aria-label={t.song.closeWords} onClick={() => onWords(null)}>

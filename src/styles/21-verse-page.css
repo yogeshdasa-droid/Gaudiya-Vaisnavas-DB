@@ -900,17 +900,16 @@
 }
 .song-side {
   position: relative;
-  flex: 0 0 52%;
+  flex: 1;
   min-width: 0;
-  max-width: 980px;
-  border-left: 1px solid var(--border);
+}
+.songs-split > .splitter {
+  flex: 0 0 5px;
 }
 .songs-split.over > .song-side {
   position: absolute;
   inset: 0;
   z-index: 5;
-  max-width: none;
-  border: 0;
   background: var(--bg);
 }
 .song-side .verses-page {
@@ -931,6 +930,17 @@
 }
 .over .song-side .verses-page > :first-child {
   padding: 34px 0 0;
+}
+/* (the list can be made as narrow as one wants: its buttons go to a second row) */
+.beside > .songs-page .page-head-end {
+  max-width: 100%;
+}
+.beside > .songs-page .page-head-end .seg {
+  height: auto;
+  flex-wrap: wrap;
+}
+.beside > .songs-page .page-head-end .seg button {
+  height: calc(var(--ctl) - 6px);
 }
 .beside > .songs-page .page-head {
   row-gap: 10px;

@@ -601,6 +601,40 @@ pub fn set_doc_tag(conn: &Connection, doc_id: i64, tag: &str, on: bool) -> Res<(
     Ok(())
 }
 
+/// The labels of a book that the user has put among the song books, or taken out of them (Whisper, 31-12-2026).
+const SONG_BOOK: &str = "cancionero";
+const NO_SONG_BOOK: &str = "no-cancionero";
+/// What the labels of a text say of that, if they say anything.
+pub fn said_songs(tags: &str) -> Option<bool> {
+    tags.split(',').find_map(|t| match t.trim() {
+        SONG_BOOK => Some(true),
+        NO_SONG_BOOK => Some(false),
+        _ => None,
+    })
+}
+
+/// The books are in «Libros/<library>».
+const BOOKS: &str = "Libros/";
+/// Takes a book to another library, and says whether it is among the song books (`None`: as its folder and its title say).
+pub fn place_book(conn: &mut Connection, doc_id: i64, dir: &str, songs: Option<bool>) -> Res<()> {
+    let dir = dir.trim();
+    if dir.strip_prefix(BOOKS).is_none_or(|name| name.trim().is_empty()) {
+        return Err("Librería no válida".into());
+    }
+    let tx = conn.transaction().map_err(e)?;
+    let was: String = tx.query_row("SELECT dir FROM docs WHERE id = ?1", [doc_id], |r| r.get(0)).map_err(e)?;
+    if !was.starts_with(BOOKS) {
+        return Err("Este texto no es un libro".into());
+    }
+    set_doc_tag(&tx, doc_id, SONG_BOOK, songs == Some(true))?;
+    set_doc_tag(&tx, doc_id, NO_SONG_BOOK, songs == Some(false))?;
+    if was != dir {
+        tx.execute("UPDATE docs SET dir = ?1 WHERE id = ?2", params![dir, doc_id]).map_err(e)?;
+        fts_doc(&tx, doc_id).map_err(e)?;
+    }
+    tx.commit().map_err(e)
+}
+
 pub fn update_doc(conn: &mut Connection, doc_id: i64, m: &DocMeta) -> Res<()> {
     save_text(conn, doc_id, None, &Base::Any, Some(m))
 }

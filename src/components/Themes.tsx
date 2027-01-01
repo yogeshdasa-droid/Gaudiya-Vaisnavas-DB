@@ -10,7 +10,7 @@ import { letterSize } from "../reading";
 import { aboutTheme, findTopics, Found, GROUPS, indexOf, Piece, piecesOf, Quotes, refsIn, songsOf, Spot, spotKey, Theme, ThemeKey, THEMES, Topic, versesIn } from "../themes";
 import type { VersesAt } from "../verseRefs";
 import { numbered, SetAt } from "../verseSets";
-import { ROOM, useBeside } from "./Beside";
+import { ROOM, useBeside, useSplit } from "./Beside";
 import type { Openers } from "./FoundRow";
 import { Shower, SongPane } from "./ItemPane";
 import { PageHead } from "./PageHead";
@@ -197,6 +197,7 @@ function ThemePage({ p, sets, theme, pieces, topics, spot, before, after, onOpen
   const found = at.tab === "verses" || at.tab === "song" ? null : about[at.tab];
   // ---- what is chosen in a list, beside it; when nothing is, the first
   const beside = p.room >= ROOM && at.tab !== "verses";
+  const split = useSplit("themesW", p.room, Math.min(470, p.room * 0.3));
   const pick = (key: string) => go({ picked: { ...at.picked, [at.tab]: key } });
   const song = at.tab === "song" ? (sung.find((s) => s.key === at.picked.song) ?? sung[0]) : undefined;
   const { rows, pane, whole: wholeItem } = useBeside(p, catalog, found ?? NONE, beside, at.picked[at.tab], pick);
@@ -303,7 +304,7 @@ function ThemePage({ p, sets, theme, pieces, topics, spot, before, after, onOpen
           );
         })}
       </div>
-      <div className={`find-body ${at.tab === "verses" ? "with-index" : beside ? "with-pane" : ""}`}>
+      <div className={`find-body ${at.tab === "verses" ? "with-index" : beside ? "with-pane" : ""}`} style={beside ? { gridTemplateColumns: `${split.width}px 5px minmax(0, 1fr)` } : undefined}>
         {at.tab === "verses" && (
           <nav className="find-filters theme-index" ref={line}>
             {index.map(({ piece, topics: l }) => (
@@ -345,6 +346,7 @@ function ThemePage({ p, sets, theme, pieces, topics, spot, before, after, onOpen
             </button>
           )}
         </div>
+        {beside && split.line}
         {beside && shown && (
           <div className="theme-pane" key={`beside-${at.tab}`}>
             {song && <SongPane t={t} sets={sets} at={song.at as SetAt} fontSize={p.fontSize} onVerses={p.onVerses} onOpenDoc={p.onOpenDoc} />}

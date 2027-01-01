@@ -789,3 +789,28 @@ fn pages_real() {
     }
     println!("{pages} of {n} in {:?}", t.elapsed());
 }
+
+#[test]
+fn a_book_goes_to_another_library_and_out_of_the_song_books() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    crate::db::init(&conn).unwrap();
+    conn.execute("INSERT INTO docs(id, collection, dir, title, stem, kind, tags) VALUES (1, 'Libros', 'Libros/Varios autores', 'Padavali', 'padavali', 'md', 'original')", []).unwrap();
+    conn.execute("INSERT INTO docs(id, collection, dir, title, stem, kind) VALUES (2, 'Fichas', 'Fichas', 'Rūpa', 'rūpa', 'md')", []).unwrap();
+    let now = |c: &Connection| {
+        let d = crate::search::list_docs(c).unwrap().into_iter().find(|d| d.id == 1).unwrap();
+        let (tags, collection): (String, String) = c.query_row("SELECT tags, collection FROM docs WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        (d.dir, d.songs, tags, collection)
+    };
+    assert_eq!(now(&conn), ("Libros/Varios autores".into(), None, "original".into(), "Libros".into()));
+    place_book(&mut conn, 1, "Libros/Śrīla Rūpa Gosvāmī", Some(false)).unwrap();
+    assert_eq!(now(&conn), ("Libros/Śrīla Rūpa Gosvāmī".into(), Some(false), "original,no-cancionero".into(), "Libros".into()));
+    // among them again: only one of the two labels stays
+    place_book(&mut conn, 1, "Libros/Śrīla Rūpa Gosvāmī", Some(true)).unwrap();
+    assert_eq!(now(&conn).1, Some(true));
+    // and undone, it is as it was
+    place_book(&mut conn, 1, "Libros/Varios autores", None).unwrap();
+    assert_eq!(now(&conn), ("Libros/Varios autores".into(), None, "original".into(), "Libros".into()));
+    // out of the books, nothing goes in or out
+    assert!(place_book(&mut conn, 1, "Fichas", None).is_err() && place_book(&mut conn, 1, "Libros/ ", None).is_err());
+    assert!(place_book(&mut conn, 2, "Libros/Varios autores", None).is_err());
+}

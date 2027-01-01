@@ -159,6 +159,7 @@ src-tauri/src/                       (Rust: datos y lógica)
   library.rs  la Library de una ficha (carpeta del PC), los PDF de Calibre, el EPUB de cada libro y los archivos por trozos
   convert.rs  el Convertor PDF: arranca `scripts/datos/taller/uno.mjs`, cuenta cómo va y lo para; el libro hecho entra en la Biblioteca
   places.rs   tīrthas: datos, personas, fotos y textos
+  pictures.rs las fotos de las fichas y los lugares, todas juntas, con su tamaño (Galería)
   overview.rs, chronicle.rs, check.rs   Panorama; cronologías (Digdarśanī); «Comprobar los datos»
   fill.rs, ai.rs   propuestas para rellenar fichas, también con un modelo de Ollama
   duration.rs, tiles.rs, web.rs   duración de audios y vídeos; satélite del mapa; webs dentro de la app
@@ -227,7 +228,8 @@ src/                                 (React: la interfaz)
     Themes.tsx      «Temas»: la portada y la página de un tema; ItemPane.tsx, lo elegido en una lista, a su lado (el lector, la página de una grabación, la hoja de una canción o un archivo de una Library)
     FoundRow.tsx    una fila de lo encontrado y qué hace al pulsarla: la usan «Búsqueda avanzada» y «Temas». LibViewer.tsx, un archivo de una Library dentro de la ventana
     Parikrama.tsx   «Parikramā»: las paradas, el mapa y la página de la elegida; RouteMap.tsx, el mapa de una ruta
-    Beside.tsx      una lista a la izquierda y lo elegido a la derecha (`useBeside`): Temas y Parikramā
+    Beside.tsx      una lista a la izquierda y lo elegido a la derecha (`useBeside`): Temas y Parikramā; `useSplit`: la raya que los separa se arrastra (doble clic: como estaba), también en Canciones
+    Gallery.tsx     «Galería»: todas las fotos, en filas que llenan el ancho (`gallery.ts`: qué foto es de quién y dónde va cada una; `pictures.rs`: la lista, leyendo solo el principio de cada imagen)
     Lectures.tsx    las charlas escritas: su lista al lado del texto (`LectureList`) y la página sin ninguna abierta (`LecturesHome`)
     recordRows.ts   la lista de Fichas sin la ventana, con pruebas: qué filas tiene el árbol y dónde va cada una, nombres por letra, filtros
     PersonView.tsx  la ficha: imagen, datos, textos (uno → se muestra dentro), parecidas
@@ -272,7 +274,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 
 | Zona | Qué hay | Código |
 |---|---|---|
-| Vaiṣṇavas | Fichas (barra lateral) y Linaje, con tres pestañas: Linaje, Árbol Paramparā, Vaṁśa (genealogías de los Purāṇas) | `Sidebar`, `PersonView`, `Lineage`, `TreeView`, `Vamsa` |
+| Vaiṣṇavas | Fichas (barra lateral) y Linaje, con tres pestañas: Linaje, Árbol Paramparā, Vaṁśa (genealogías de los Purāṇas), Galería (todas las fotos) | `Sidebar`, `PersonView`, `Lineage`, `TreeView`, `Vamsa`, `Gallery`, `gallery.ts`, `pictures.rs` |
 | Dhāma | Tīrthas (lugares, por zonas), Deidades (etiqueta fija) y Parikramā (la vuelta, parada por parada) | `Sidebar`, `PlaceView`, `places.rs`, `Parikrama`, `parikramas.ts` |
 | Tiempo | Calendario, Línea de tiempo, Panorama (estado, mapa con viajes, ramas, año, obras) | `Calendar`, `Timeline`, `Panorama`, `journeys.ts` |
 | Hari-kathā | Charlas escritas, Antología, Audios con dos pestañas (Audios, Vídeos) y Canciones (buscar en todo es el buscador de arriba) | `HariKatha`, `Lectures`, `Anthology`, `Audios`, `Songs`, `audioPlayer.ts` |
@@ -377,6 +379,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
     - **Los demás cancioneros** (`songBooks.ts`, `SongBooks.tsx`; «all those are»): los de la carpeta «Vaiṣṇava Song Book» y los que lo dicen en su título (`CALLED`): sus portadas, y
       buscar unas palabras dentro de todos. Su texto está cortado por páginas, no por canciones, menos el de los 23 que están una a una en «Versos», que salen los primeros. Una grabación que no es de
       ninguna canción del libro lleva un botón que busca su letra ahí (`wordsOf`).
+      - **Lo que dice él manda sobre el título** (31-12-2026: «ese es un libro, no es cancionero»): etiquetas `cancionero` / `no-cancionero` en `docs.tags`, que llegan como `songs` en `list_docs`. Se ponen en `BookDialog.tsx` (los dos botones de la portada, o botón derecho › «Librería y Cancioneros…», en cualquier libro), junto con su librería (la carpeta `Libros/<nombre>`; comando `place_book`). Solo se escribe la etiqueta si hace falta (`songsMark`). Quitar uno de los que se leen canción a canción no quita sus canciones de «Por canción».
     - **Sin canción** (`looseSongs.ts`, `LooseSongs.tsx`; Whisper: «some are without linked, can you make me a section in "Canciones" so i can listen to them and put them
       somewhere»): las grabaciones que no son de ninguna canción de los libros (292 de 910). Las que lo dicen en su nombre van solas a un grupo (`groupOf`: Mahā-mantra, Kīrtanas,
       Oraciones y mantras, Gīta-govinda); las demás están «Por colocar», primero las que suenan parecido a una canción, que la proponen con un clic (`nearSongs`: una letra de cada
@@ -641,6 +644,10 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.51.0 (31-12-2026, por la noche; publicada el 1-1-2027): la Galería, la raya que se mueve y los libros en su sitio
+- Archivos nuevos: `pictures.rs`, `gallery.ts`, `Gallery.tsx`, `31-gallery.css`, `dialogs/BookDialog.tsx`. Comandos nuevos: `list_pictures`, `place_book`. rusqlite, con `blob` (leer solo un trozo de una imagen). El formato de los datos no cambia (12). 186 pruebas de Rust + 14 «ignored», 389 de la interfaz.
+- **Galería**: 1.898 imágenes en 0,23 s; las repetidas salen una vez, con todos sus dueños (se reconocen por su tamaño y sus primeros 32 KB). Las 112 hojas de libro («página») van aparte. `offsetTop` cuenta desde la ventana, no desde la página: para saber dónde empieza la pared, `begins()`.
 
 ### 0.50.0 (31-12-2026): el mapa, dibujado en el PC
 - `src/topo` y las rutas `tile/v|h|c` (§5, «El mapa»); el archivo `biodata-topo.db` (166 MB) va aparte del instalador: sin él, OpenTopoMap desde internet. Varṣāṇā y Kāmyavana en Parikramā, los tīrthas derechos al mapa, las listas que vuelven como estaban. El formato de los datos no cambia (12). 182 pruebas de Rust + 13 «ignored», 379 de la interfaz.

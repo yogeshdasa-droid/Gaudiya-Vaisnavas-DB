@@ -1,0 +1,133 @@
+/* «Galería» (31-12-2026): the pictures of the records and of the places, in rows that fill the page (gallery.ts says where each one is) */
+.gallery-page {
+  scrollbar-gutter: stable;
+}
+.gallery-page > :not(.page-head) {
+  max-width: none;
+}
+.gal-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.gal-tools .person-filter {
+  flex: 1 1 260px;
+  max-width: 520px;
+}
+.gal-tools .seg .n {
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.gal-tools + .rec-letters {
+  margin-top: 8px;
+  border-radius: 9px;
+}
+.gal-wall {
+  position: relative;
+  margin-top: 12px;
+}
+.gal-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.gal-row figure {
+  position: absolute;
+  top: 0;
+  margin: 0;
+}
+.gal-pic {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--sunken);
+  cursor: zoom-in;
+}
+.gal-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.gal-pic:hover {
+  border-color: var(--border-strong);
+}
+.gal-pic:hover img {
+  filter: brightness(1.08);
+}
+/* the last one seen big */
+.gal-row .last .gal-pic {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.gal-who {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text);
+  cursor: pointer;
+}
+.gal-who span,
+.gal-row p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gal-who:hover span {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.gal-who small {
+  flex: none;
+  color: var(--muted);
+}
+.gal-row p {
+  margin: 1px 0 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.gal-zoom > img {
+  max-height: 80vh;
+  min-height: 40vh;
+  object-fit: contain;
+}
+.gal-zoom .zoom-cap p {
+  margin: 0 0 8px;
+}
+.gal-owners {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.gal-owners button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  font: inherit;
+  font-size: 13px;
+  color: #fff;
+  cursor: pointer;
+}
+.gal-owners button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}

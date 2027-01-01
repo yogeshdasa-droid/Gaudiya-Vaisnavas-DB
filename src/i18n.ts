@@ -83,6 +83,21 @@ const es = {
   songs: "Canciones",
   audiosVideos: "Audios y Vídeos",
   tree: "Árbol",
+  // where a book is, and whether it is a song book (dialogs/BookDialog.tsx)
+  bookAt: {
+    title: "Cambiar un libro de sitio",
+    menu: "Librería y Cancioneros…",
+    button: "Quitarlo de los Cancioneros, o cambiarlo de librería",
+    songs: "Es un cancionero (sale en Canciones › Cancioneros)",
+    library: "Librería",
+    find: "¿De quién es? Busca una librería o una ficha…",
+    choose: "Estaba en la carpeta de los cancioneros: elige a qué librería va.",
+    here: "está aquí",
+    books: (n: number) => (n === 1 ? "1 libro" : `${n} libros`),
+    none: "ficha sin libros todavía",
+    nothing: "Ninguna librería ni ficha con eso.",
+    done: (title: string, library: string, songs: boolean) => `«${title}» está en la librería «${library}», ${songs ? "y sale en los Cancioneros" : "y no sale en los Cancioneros"}`,
+  },
   // the recordings of the songs («Versos» › the Gauḍīya-gīti-guccha)
   song: {
     listen: "Escuchar",
@@ -427,6 +442,24 @@ const es = {
   railFold: "Plegar esta zona",
   railUnfold: "Desplegar esta zona",
   // «Diccionario»
+  pictures: {
+    title: "Galería",
+    sub: (n: string, who: string) => `${n} fotos, de ${who} personas y lugares`,
+    reading: "Leyendo las fotos…",
+    failed: "No se han podido leer las fotos. Cierra la página y ábrela otra vez.",
+    find: "Un nombre, un lugar o lo que se ve: Rūpa, samādhi, Rādhā-kuṇḍa…",
+    help: [
+      "Todas las fotos de las fichas y de los tīrthas, juntas y por orden alfabético. Una foto que está en dos fichas sale una sola vez.",
+      "Pulsa una foto para verla grande, y pasa de una a otra con las flechas ← →. Pulsa el nombre para abrir su ficha o su lugar; al volver, la página está como la dejaste.",
+      "Se busca por el nombre, por los otros nombres y por el pie de foto, con signos o sin ellos. El pie se escribe en la ficha, en «Imágenes», con el lápiz.",
+    ],
+    kinds: { all: "Todas", person: "Personas", deity: "Deidades", place: "Lugares", page: "Páginas" },
+    pagesHint: "Páginas de libros que estaban puestas como foto de una ficha. No salen en «Todas».",
+    nothing: "Ninguna foto dice eso.",
+    none: "Todavía no hay fotos.",
+    toRecord: "Abrir su ficha",
+    toPlace: "Abrir su lugar",
+  },
   themes: {
     title: "Temas",
     sub: "Lo que hay en tu biblioteca de cada tema",
@@ -2124,6 +2157,20 @@ const en: Dict = {
   songs: "Songs",
   audiosVideos: "Audios and Videos",
   tree: "Tree",
+  bookAt: {
+    title: "Move a book",
+    menu: "Library and song books…",
+    button: "Take it out of the song books, or to another library",
+    songs: "It is a song book (shown in Songs › Song books)",
+    library: "Library",
+    find: "Whose is it? Look for a library or a record…",
+    choose: "It was in the folder of the song books: choose the library it goes to.",
+    here: "it is here",
+    books: (n: number) => (n === 1 ? "1 book" : `${n} books`),
+    none: "a record without books yet",
+    nothing: "No library or record with that.",
+    done: (title: string, library: string, songs: boolean) => `“${title}” is in the library “${library}”, ${songs ? "and among the song books" : "and not among the song books"}`,
+  },
   song: {
     listen: "Listen",
     who: "Who sings it?",
@@ -2466,6 +2513,24 @@ const en: Dict = {
   railFold: "Fold this zone",
   railUnfold: "Unfold this zone",
   // «Diccionario»
+  pictures: {
+    title: "Gallery",
+    sub: (n: string, who: string) => `${n} pictures, of ${who} people and places`,
+    reading: "Reading the pictures…",
+    failed: "The pictures could not be read. Close the page and open it again.",
+    find: "A name, a place or what is seen: Rūpa, samādhi, Rādhā-kuṇḍa…",
+    help: [
+      "All the pictures of the records and of the tīrthas, together and in alphabetical order. A picture that is in two records is shown once.",
+      "Click a picture to see it big, and go from one to the next with the arrows ← →. Click the name to open its record or its place; on coming back, the page is as you left it.",
+      "You can look for a name, for the other names or for what the caption says, with marks or without them. The caption is written in the record, in «Pictures», with the pencil.",
+    ],
+    kinds: { all: "All", person: "People", deity: "Deities", place: "Places", page: "Pages" },
+    pagesHint: "Pages of books that had been put as the photo of a record. They are not in «All».",
+    nothing: "No picture says that.",
+    none: "There are no pictures yet.",
+    toRecord: "Open its record",
+    toPlace: "Open its place",
+  },
   themes: {
     title: "Themes",
     sub: "What your library has of each theme",

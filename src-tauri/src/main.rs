@@ -17,6 +17,7 @@ mod fold;
 mod import;
 mod library;
 mod overview;
+mod pictures;
 mod places;
 mod readers;
 mod replace;
@@ -1156,6 +1157,11 @@ async fn set_doc_tag(state: State<'_, AppState>, doc_id: i64, tag: String, on: b
 }
 
 #[tauri::command]
+async fn place_book(state: State<'_, AppState>, doc_id: i64, dir: String, songs: Option<bool>) -> CmdResult<()> {
+    store::place_book(&mut state.db(), doc_id, &dir, songs)
+}
+
+#[tauri::command]
 async fn rename_folder(state: State<'_, AppState>, dir: String, name: String) -> CmdResult<()> {
     store::rename_folder(&mut state.db(), &dir, &name)
 }
@@ -1497,6 +1503,12 @@ async fn list_distinct(state: State<'_, AppState>) -> CmdResult<Vec<(i64, i64)>>
 #[tauri::command]
 async fn list_places(state: State<'_, AppState>) -> CmdResult<Vec<places::Place>> {
     state.read(places::list)
+}
+
+/// «Galería»: every picture of the records and of the holy places, with its size.
+#[tauri::command]
+async fn list_pictures(state: State<'_, AppState>) -> CmdResult<Vec<pictures::Picture>> {
+    state.read(|c| pictures::list(c).map_err(err))
 }
 
 #[tauri::command]
@@ -2196,6 +2208,7 @@ fn main() {
             set_section_text,
             update_doc,
             set_doc_tag,
+            place_book,
             rename_folder,
             trash_folder,
             trash_doc,
@@ -2252,6 +2265,7 @@ fn main() {
             unmark_distinct,
             set_tag,
             list_distinct,
+            list_pictures,
             list_places,
             save_place,
             delete_place,

@@ -723,13 +723,19 @@ pub struct DocListItem {
     pub dir: String,
     pub title: String,
     pub person_id: Option<i64>,
+    /// what the user has said of a book: among the song books, or not (nothing said: by its folder and its title, src/songBooks.ts)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub songs: Option<bool>,
 }
 
 pub fn list_docs(conn: &Connection) -> rusqlite::Result<Vec<DocListItem>> {
     let mut st = conn.prepare(
-        "SELECT id, dir, title, person_id FROM docs WHERE deleted IS NULL ORDER BY dir COLLATE NOCASE, title COLLATE NOCASE",
+        "SELECT id, dir, title, person_id, tags FROM docs WHERE deleted IS NULL ORDER BY dir COLLATE NOCASE, title COLLATE NOCASE",
     )?;
-    let rows = st.query_map([], |r| Ok(DocListItem { id: r.get(0)?, dir: r.get(1)?, title: r.get(2)?, person_id: r.get(3)? }))?;
+    let rows = st.query_map([], |r| {
+        let songs = crate::store::said_songs(r.get_ref(4)?.as_str().unwrap_or_default());
+        Ok(DocListItem { id: r.get(0)?, dir: r.get(1)?, title: r.get(2)?, person_id: r.get(3)?, songs })
+    })?;
     rows.collect()
 }
 

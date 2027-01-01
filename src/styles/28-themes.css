@@ -73,7 +73,6 @@
 }
 .with-pane > .find-list {
   padding: 0 10px 90px 0;
-  border-right: 1px solid var(--border);
 }
 .with-pane .verse-chapters {
   grid-template-columns: minmax(0, 1fr);

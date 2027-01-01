@@ -31,7 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { BookView, leave, opensIn } from "../bookView";
-import { ALWAYS_ORIGINAL, api, Bookmark, DocInfo, GANODDESA, VRAJA_LILA, fileUrl, srcPdfUrl, SectionText, TocEntry, Underline } from "../api";
+import { ALWAYS_ORIGINAL, OWN_LABELS, api, Bookmark, DocInfo, GANODDESA, VRAJA_LILA, fileUrl, srcPdfUrl, SectionText, TocEntry, Underline } from "../api";
 import { byPages, chapterAt, pagesOf } from "../chapters";
 import { ownContents } from "../chaptersEpub";
 import type { Term } from "../fold";
@@ -599,9 +599,9 @@ export function Reader(p: Props) {
             )}
           </div>
           <h1>{doc.title}</h1>
-          {doc.tags.some((tg) => tg !== ALWAYS_ORIGINAL) && (
+          {doc.tags.some((tg) => !OWN_LABELS.includes(tg)) && (
             <div className="tags">
-              {doc.tags.filter((tg) => tg !== ALWAYS_ORIGINAL).slice(0, 10).map((tg) => (
+              {doc.tags.filter((tg) => !OWN_LABELS.includes(tg)).slice(0, 10).map((tg) => (
                 <span key={tg} className="tag">
                   #{tg}
                 </span>

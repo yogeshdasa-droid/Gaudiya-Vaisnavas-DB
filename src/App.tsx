@@ -13,6 +13,7 @@ import {
   FileDown,
   Flower2,
   GitFork,
+  FolderInput,
   FolderOpen,
   Ellipsis,
   GitMerge,
@@ -84,13 +85,14 @@ import { dicts, Lang } from "./i18n";
 import { buildNameIndex } from "./personLinks";
 import { toMark } from "./find";
 import type { Term } from "./fold";
+import { isBook, SNM, SNM_DIR } from "./songBooks";
 import { checkUpdate, Update } from "./update";
 import { prefNow, setPref, setPrefsError } from "./prefs";
 import { showMarks } from "./marks";
 import { stored, usePersisted } from "./persisted";
 import { showsResults, useSidePanel } from "./sidePanel";
 import { enterGoes } from "./enter";
-import { EditDialog, GuruDialog, LinkNameDialog, MoveTextDialog, NameSpot, LinesDialog, RelateDialog, ImportDialog, MergeDialog, PersonDialog, PlaceDialog, TrashDialog, VersionsDialog } from "./components/Dialogs";
+import { BookDialog, EditDialog, GuruDialog, LinkNameDialog, MoveTextDialog, NameSpot, LinesDialog, RelateDialog, ImportDialog, MergeDialog, PersonDialog, PlaceDialog, TrashDialog, VersionsDialog } from "./components/Dialogs";
 import { goToStop, Parikrama } from "./components/Parikrama";
 import { PlaceFinds, PlaceRounds } from "./components/PlaceFinds";
 import type { ParikramaKey } from "./parikramas";
@@ -129,6 +131,7 @@ import { setSongPage } from "./components/SongAudio";
 import { Songs, SongsAsk } from "./components/Songs";
 import { isAudio } from "./songAudio";
 import { Dictionary } from "./components/Dictionary";
+import { Gallery } from "./components/Gallery";
 import type { Openers } from "./components/FoundRow";
 import { ThemeAt, Themes } from "./components/Themes";
 import { AudiosBar } from "./components/audios/Transport";
@@ -160,12 +163,13 @@ const sameVamsa = (a?: VamsaPlace, b?: VamsaPlace) => !a || !b || vamsaChart(a) 
 /** the tab where the results begin, by the screen where the words are typed */
 const firstTab = (page: Main["kind"]): ResultTab => (page === "verses" ? "verses" : page === "katha" || page === "lectures" || page === "anthology" || page === "audios" || page === "videos" ? "talks" : "all");
 const sameLineage = (a?: LineagePlace, b?: LineagePlace) => !a || !b || (a.pp ?? a.id) === (b.pp ?? b.id);
-type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "dictionary" } | { kind: "parikrama"; at?: ParikramaKey } | { kind: "themes"; at?: ThemeAt } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: SongsAsk } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number; file?: LibFile } | { kind: "find"; words?: { q: string; n: number } } | { kind: "web"; url: string; title: string };
+type Main = { kind: "home" } | { kind: "timeline" } | { kind: "lineage"; focus?: LineagePlace & { n: number } } | { kind: "panorama"; map?: number; place?: { id: number; n: number }; journey?: { id: string; n: number } } | { kind: "place"; id: number } | { kind: "calendar" } | { kind: "vamsa"; focus?: VamsaPlace } | { kind: "anthology" } | { kind: "lectures" } | { kind: "katha" } | { kind: "dictionary" } | { kind: "gallery" } | { kind: "parikrama"; at?: ParikramaKey } | { kind: "themes"; at?: ThemeAt } | { kind: "verses"; at?: VersesAt } | { kind: "audios"; focus?: { rel: string; n: number } } | { kind: "videos"; focus?: { rel: string; n: number } } | { kind: "songs"; by?: SongsAsk } | { kind: "tree"; focus?: { id: number; n: number }; pp?: { id: string; n: number } } | { kind: "doc"; target: ReaderTarget } | { kind: "person"; id: number } | { kind: "library"; id: number; file?: LibFile } | { kind: "find"; words?: { q: string; n: number } } | { kind: "web"; url: string; title: string };
 
 type Dialog =
   | { kind: "settings"; tab: SettingsTab }
   | { kind: "edit"; doc: DocInfo; section: SectionText }
   | { kind: "trash"; doc: DocInfo }
+  | { kind: "book"; id: number; out: boolean }
   | { kind: "import"; paths: string[]; person?: { id: number; name: string } }
   | { kind: "person"; person: Person | null; prefill?: Partial<PersonFields>; from?: { docId: number; fragment: string; source: string } }
   | { kind: "place"; place: Place | null }
@@ -247,6 +251,7 @@ export default function App() {
   const [places, setPlaces] = useState<Place[]>([]);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const placed = dialog?.kind === "book" ? docs.find((d) => d.id === dialog.id) : undefined;
   // a record or text opened from Settings: the tab to come back to
   const [backTo, setBackTo] = useState<SettingsTab | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -258,8 +263,8 @@ export default function App() {
   const booksByPerson = useMemo(() => {
     const dirOf = new Map<string, number>();
     for (const p of persons) dirOf.set("Libros/" + p.name, p.id);
-    dirOf.set("Libros/Nārāyaṇa Mahārāja", 1809);
-    dirOf.set("Libros/Nārāyaṇa Mahārāja · español", 1809);
+    dirOf.set(SNM_DIR, SNM);
+    dirOf.set(`${SNM_DIR} · español`, SNM);
     const m = new Map<number, { id: number; title: string }[]>();
     for (const d of docs) {
       const pid = dirOf.get(d.dir);
@@ -1051,6 +1056,10 @@ export default function App() {
       .getDoc(docId)
       .then((r) => f(r.doc))
       .catch(fail);
+  const bookActs = {
+    place: (docId: number) => setDialog({ kind: "book", id: docId, out: true }),
+    trash: (docId: number) => withDoc(docId, (doc) => setDialog({ kind: "trash", doc }))(),
+  };
   const docItems = (docId: number, ordinal: number, here = false): MenuItem[] => [
     { label: here ? t.bookmarkHere : t.addBookmark, icon: Star, onClick: () => onBookmark(docId, ordinal) },
     { label: here ? t.editThisSection : t.editTitle, icon: Pencil, onClick: () => editSectionOf(docId, ordinal) },
@@ -1065,6 +1074,7 @@ export default function App() {
     { label: t.openPerson, icon: UserRound, onClick: withDoc(docId, (d) => (d.personId ? openPerson(d.personId) : showToast(t.noPerson))) },
     { label: t.revealInTree, icon: LocateFixed, onClick: () => revealIn("doc", docId) },
     "sep",
+    ...(isBook(docs.find((d) => d.id === docId)) ? [{ label: t.bookAt.menu, icon: FolderInput, onClick: () => setDialog({ kind: "book", id: docId, out: false }) }] : []),
     ...(epubs.of.has(docId) ? [{ label: t.epubMenu, icon: BookDown, onClick: () => epubs.open(docId) }] : []),
     { label: t.saveOriginal, icon: Download, onClick: withDoc(docId, (d) => (d.original ? saveOriginal(d) : showToast("—"))) },
     { label: t.exportText, icon: FileDown, onClick: withDoc(docId, exportDoc) },
@@ -1920,13 +1930,14 @@ export default function App() {
                   <HariKatha t={t} lang={lang} docs={docs} onTab={openKatha} onFind={() => findIn("talks")} />
                 )}
                 {main.kind === "anthology" && <Anthology t={t} lang={lang} docs={docs} onOpenDoc={openDoc} />}
-                {main.kind === "songs" && <Songs t={t} docs={docs} by={main.by} room={paneW} fontSize={fontSize} onVerses={(at) => setMain({ kind: "verses", at })} onOpenDoc={openDoc} />}
+                {main.kind === "songs" && <Songs t={t} docs={docs} by={main.by} room={paneW} fontSize={fontSize} onVerses={(at) => setMain({ kind: "verses", at })} onOpenDoc={openDoc} bookActs={bookActs} />}
                 {(main.kind === "audios" || main.kind === "videos") && recordings(main.kind, main.focus)}
                     </div>
             </div>
           )}
           {main.kind === "verses" && <Verses t={t} lang={lang} docs={docs} at={main.at} fontSize={fontSize} onAt={(at) => setMain({ kind: "verses", at })} onOpenDoc={openDoc} onFind={() => findIn("verses")} onCopy={copyText} />}
           {main.kind === "dictionary" && <Dictionary t={t} lang={lang} onVerse={(one, word) => setMain({ kind: "verses", at: { one, word } })} onOpenDoc={openDoc} />}
+          {main.kind === "gallery" && <Gallery t={t} lang={lang} persons={persons} places={places} reload={dataTick} onPerson={openPerson} onPlace={openPlace} />}
           {main.kind === "calendar" && <Calendar t={t} lang={lang} reload={dataTick} onPerson={openPerson} page />}
           {main.kind === "tree" && <TreeView tabs={lineTabs("tree")} t={t} lang={lang} persons={persons} onPerson={openPerson} marks={marks} onMark={cycleMark} focus={main.focus} ppFocus={main.pp} />}
         </ViewGuard>
@@ -2115,6 +2126,23 @@ export default function App() {
           }}
         />
       )}
+      {dialog?.kind === "book" && placed && (
+        <BookDialog
+          key={placed.id}
+          t={t}
+          book={placed}
+          out={dialog.out}
+          docs={docs}
+          persons={persons}
+          onClose={() => setDialog(null)}
+          onDone={(library, songs) => {
+            const was = placed;
+            setDialog(null);
+            showToast(t.bookAt.done(was.title, library, songs), () => api.placeBook(was.id, was.dir, was.songs ?? null).then(refreshAll, fail));
+            refreshAll();
+          }}
+        />
+      )}
       {dialog?.kind === "trash" && (
         <TrashDialog
           t={t}
@@ -2124,7 +2152,8 @@ export default function App() {
             const doc = dialog.doc;
             setDialog(null);
             showToast(t.trashedDone, () => api.restoreDoc(doc.id).then(() => (reloadPerson(), refreshAll()), fail));
-            setMain(doc.personId ? { kind: "person", id: doc.personId } : { kind: "home" });
+            // (from the covers of the books: the page stays, there may be another one to take out)
+            if (main.kind !== "songs" && main.kind !== "library") setMain(doc.personId ? { kind: "person", id: doc.personId } : { kind: "home" });
             reloadPerson();
             refreshAll();
           }}

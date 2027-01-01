@@ -464,7 +464,7 @@ export function PersonLibrary({
       </h2>
       <div className="lib-items covers">
         {(appCut ? appShown.slice(0, MOST) : appShown).map((b) => (
-          <button key={b.id} className="lib-book" onClick={() => onOpenDoc(b.id)} title={b.title}>
+          <button key={b.id} className="lib-book" data-ctx="doc" data-id={b.id} onClick={() => onOpenDoc(b.id)} title={b.title}>
             <span className="lib-book-cover">
               {noCover.has(b.id) ? (
                 <span className="lib-cover-ph" aria-hidden>

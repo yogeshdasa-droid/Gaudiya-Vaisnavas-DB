@@ -1,7 +1,7 @@
 // The song books in «Canciones»: their covers, and where they say what is typed (the words of a song that is in none of those
 // that are song by song). A click opens the book, on that page.
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen } from "lucide-react";
+import { BookOpen, FolderInput, Trash2 } from "lucide-react";
 import { DocListItem, fileUrl } from "../api";
 import { foldName, Term } from "../fold";
 import type { T } from "../i18n";
@@ -14,12 +14,18 @@ export interface SungAt {
   at: SetAt;
 }
 type OpenDoc = (docId: number, ordinal?: number, terms?: Term[]) => void;
+/** what can be done with a book from its cover */
+export interface BookActs {
+  /** out of the song books, or to another library */
+  place: (docId: number) => void;
+  trash: (docId: number) => void;
+}
 const bare = (title: string) => title.replace(/\s·\s\d+$/, "").replace(/\.pdf$/i, "");
 
-function BookCard({ book, onOpen, sub }: { book: DocListItem; onOpen: () => void; sub?: string }) {
+function BookCard({ t, book, onOpen, sub, acts }: { t: T; book: DocListItem; onOpen: () => void; sub?: string; acts: BookActs }) {
   const [plain, setPlain] = useState(false);
   return (
-    <button className="lib-book" onClick={onOpen} title={book.title}>
+    <button className="lib-book" data-ctx="doc" data-id={book.id} onClick={onOpen} title={book.title}>
       <span className="lib-book-cover">
         {plain ? (
           <span className="lib-cover-ph" aria-hidden>
@@ -29,6 +35,12 @@ function BookCard({ book, onOpen, sub }: { book: DocListItem; onOpen: () => void
         ) : (
           <img src={fileUrl("cover", book.id)} alt="" loading="lazy" onError={() => setPlain(true)} />
         )}
+        <span role="button" className="lib-cover-edit" title={t.bookAt.button} onClick={(e) => (e.stopPropagation(), acts.place(book.id))}>
+          <FolderInput size={14} />
+        </span>
+        <span role="button" className="lib-cover-edit trash" title={t.moveToTrash} onClick={(e) => (e.stopPropagation(), acts.trash(book.id))}>
+          <Trash2 size={14} />
+        </span>
       </span>
       <span className="lib-book-title">{bare(book.title)}</span>
       {sub && <span className="muted small">{sub}</span>}
@@ -37,7 +49,7 @@ function BookCard({ book, onOpen, sub }: { book: DocListItem; onOpen: () => void
 }
 
 /** `songs`: the books whose songs are one by one in «Versos» (they go before the others) */
-export function SongBookCovers({ t, books, typed, songs, onOpenDoc }: { t: T; books: SongBooks; typed: string; songs: Map<number, { sub: string; open: () => void }>; onOpenDoc: OpenDoc }) {
+export function SongBookCovers({ t, books, typed, songs, onOpenDoc, acts }: { t: T; books: SongBooks; typed: string; songs: Map<number, { sub: string; open: () => void }>; onOpenDoc: OpenDoc; acts: BookActs }) {
   const words = foldName(typed).split(/\s+/).filter(Boolean);
   const has = (d: DocListItem) => words.every((w) => foldName(d.title).includes(w));
   const group = (name: string, list: DocListItem[]) =>
@@ -48,7 +60,7 @@ export function SongBookCovers({ t, books, typed, songs, onOpenDoc }: { t: T; bo
         </h2>
         <div className="lib-items covers">
           {list.map((b) => (
-            <BookCard key={b.id} book={b} sub={songs.get(b.id)?.sub} onOpen={songs.get(b.id)?.open ?? (() => onOpenDoc(b.id))} />
+            <BookCard key={b.id} t={t} book={b} acts={acts} sub={songs.get(b.id)?.sub} onOpen={songs.get(b.id)?.open ?? (() => onOpenDoc(b.id))} />
           ))}
         </div>
       </section>

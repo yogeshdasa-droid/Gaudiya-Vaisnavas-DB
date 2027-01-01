@@ -7,7 +7,7 @@ import { DocListItem, fileUrl, PersonListItem, Place } from "../api";
 import { inOrder, Match } from "../catalog";
 import { DayRule, isAbout, kmOf, PARIKRAMAS, ParikramaKey, ParikramaRule, pathsOf, Stop, stopsOf } from "../parikramas";
 import { FOUND } from "../themes";
-import { ROOM, useBeside } from "./Beside";
+import { ROOM, useBeside, useSplit } from "./Beside";
 import type { Openers } from "./FoundRow";
 import type { Shower } from "./ItemPane";
 import { PageHead } from "./PageHead";
@@ -117,6 +117,7 @@ function Round({ p, rule }: { p: Props; rule: ParikramaRule }) {
   }, [rule, catalog]);
   const found = at.tab === "route" ? NONE : about[at.tab];
   const beside = p.room >= ROOM && at.tab !== "route";
+  const split = useSplit("parikramaW", p.room, Math.min(470, p.room * 0.3));
   const { rows, pane, whole } = useBeside(p, catalog, found, beside, at.picked[at.tab], (key) => go({ picked: { ...at.picked, [at.tab]: key } }));
 
   const list = useRef<HTMLDivElement>(null);
@@ -173,7 +174,7 @@ function Round({ p, rule }: { p: Props; rule: ParikramaRule }) {
           <StopPage key={at.stop} p={p} catalog={catalog} long={long} rule={rule} stops={stops} stop={stops[at.stop]} onStop={(stop) => go({ stop })} />
         </div>
       ) : (
-        <div className={`find-body ${beside ? "with-pane" : ""}`}>
+        <div className={`find-body ${beside ? "with-pane" : ""}`} style={beside ? { gridTemplateColumns: `${split.width}px 5px minmax(0, 1fr)` } : undefined}>
           <div
             key={at.tab}
             className="find-list"
@@ -186,6 +187,7 @@ function Round({ p, rule }: { p: Props; rule: ParikramaRule }) {
           >
             <div className="theme-found">{found.slice(0, at.rows).map((m) => rows.row(m))}</div>
           </div>
+          {beside && split.line}
           {beside && catalog.ready && (
             <div className="theme-pane" key={`beside-${at.tab}`}>
               {pane}

@@ -67,6 +67,8 @@ export interface DocListItem {
   dir: string;
   title: string;
   personId: number | null;
+  /** what was said of a book: among the song books, or not (nothing said: songBooks.ts) */
+  songs?: boolean | null;
 }
 
 export interface DocInfo {
@@ -255,6 +257,8 @@ export const DEITIES = "Deidades";
 
 /** label of a text that always opens on its original PDF (its text is only for searching) */
 export const ALWAYS_ORIGINAL = "original";
+/** the labels that only tell the app something: they are not shown in the heading of a text */
+export const OWN_LABELS = [ALWAYS_ORIGINAL, "cancionero", "no-cancionero"];
 
 export function isDeity(p: PersonListItem): boolean {
   return p.tags.split(",").some((x) => x.trim().toLowerCase() === DEITIES.toLowerCase());
@@ -309,6 +313,20 @@ export interface Place extends PlaceFields {
   hasPhoto: boolean;
   /** more pictures (served at /placeimage/<image id>), with their caption */
   images: PlaceImage[];
+}
+
+/** A picture of a record or of a place (served at /<role>/<id>); `key` is the same for the same picture in two of them. */
+export interface Picture {
+  role: "photo" | "image" | "placephoto" | "placeimage";
+  id: number;
+  /** its record or its place */
+  owner: number;
+  /** its caption or the name of its file: show with imageCaption */
+  name: string;
+  /** 0: not known */
+  w: number;
+  h: number;
+  key: string;
 }
 
 export const EMPTY_PLACE: PlaceFields = { name: "", aka: "", region: "", location: "", about: "", source: "", lat: null, lon: null, people: [] };
@@ -620,6 +638,8 @@ export const api = {
   webShow: () => invoke<void>("web_show"),
   webGo: (dir: "back" | "fwd" | "reload") => invoke<void>("web_go", { dir }),
   webCurrent: () => invoke<string | null>("web_current"),
+  /** a book to another library, and among the song books or not (null: as its folder and its title say) */
+  placeBook: (docId: number, dir: string, songs: boolean | null) => invoke<void>("place_book", { docId, dir, songs }),
   renameFolder: (dir: string, name: string) => invoke<void>("rename_folder", { dir, name }),
   trashFolder: (dir: string) => invoke<number>("trash_folder", { dir }),
   trashDoc: (docId: number) => invoke<void>("trash_doc", { docId }),
@@ -693,6 +713,8 @@ export const api = {
   markDistinct: (ids: number[]) => invoke<void>("mark_distinct", { ids }),
   listDistinct: () => invoke<[number, number][]>("list_distinct"),
   listPlaces: () => invoke<Place[]>("list_places"),
+  /** «Galería»: every picture of the records and the places, with its size */
+  listPictures: () => invoke<Picture[]>("list_pictures"),
   savePlace: (id: number | null, fields: PlaceFields, base?: PlaceFields, over?: boolean) => invoke<number>("save_place", { id, fields, base, over }),
   deletePlace: (id: number) => invoke<void>("delete_place", { id }),
   setPlacePhoto: (id: number, path: string) => invoke<void>("set_place_photo", { id, path }),
