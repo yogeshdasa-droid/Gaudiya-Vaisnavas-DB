@@ -253,6 +253,9 @@ pub struct SearchParams {
     pub skip: Vec<String>,
     pub dir: Option<String>,
     pub doc_id: Option<i64>,
+    /// only these texts (the issues of a magazine)
+    #[serde(default)]
+    pub docs: Vec<i64>,
     pub person_id: Option<i64>,
     /// only texts of records in the Guru Paramparā
     #[serde(default)]
@@ -343,6 +346,10 @@ fn filters(p: &SearchParams, with_collections: bool) -> Filters {
     if let Some(id) = p.doc_id {
         sql.push_str(" AND d.id = ?");
         args.push(Value::Integer(id));
+    }
+    if !p.docs.is_empty() {
+        sql.push_str(&format!(" AND d.id IN ({})", vec!["?"; p.docs.len()].join(",")));
+        args.extend(p.docs.iter().map(|id| Value::Integer(*id)));
     }
     if let Some(id) = p.person_id {
         sql.push_str(" AND d.person_id = ?");
@@ -596,7 +603,7 @@ fn run(conn: &Connection, p: &SearchParams, parsed: Parsed) -> rusqlite::Result<
     // The records' own fields are searched too (short texts live in their
     // notes): only on the first page of a text search over everything.
     let mut persons: Vec<PersonHit> = Vec::new();
-    let unfiltered = p.collections.is_empty() && p.dir.as_deref().unwrap_or("").is_empty() && p.doc_id.is_none() && p.person_id.is_none() && p.kinds.is_empty();
+    let unfiltered = p.collections.is_empty() && p.dir.as_deref().unwrap_or("").is_empty() && p.doc_id.is_none() && p.docs.is_empty() && p.person_id.is_none() && p.kinds.is_empty();
     if let (Some(expr), false, 0, true) = (&parsed.fts, p.titles_only, p.offset, unfiltered) {
         let tree = if p.parampara_only { " AND p.id IN (SELECT person_id FROM person_tree)" } else { "" };
         let mut st = conn.prepare(&format!(
@@ -726,15 +733,18 @@ pub struct DocListItem {
     /// what the user has said of a book: among the song books, or not (nothing said: by its folder and its title, src/songBooks.ts)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub songs: Option<bool>,
+    /// «1929-06» (The Harmonist: src/harmonist.ts), if it has one
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
 }
 
 pub fn list_docs(conn: &Connection) -> rusqlite::Result<Vec<DocListItem>> {
     let mut st = conn.prepare(
-        "SELECT id, dir, title, person_id, tags FROM docs WHERE deleted IS NULL ORDER BY dir COLLATE NOCASE, title COLLATE NOCASE",
+        "SELECT id, dir, title, person_id, tags, date FROM docs WHERE deleted IS NULL ORDER BY dir COLLATE NOCASE, title COLLATE NOCASE",
     )?;
     let rows = st.query_map([], |r| {
         let songs = crate::store::said_songs(r.get_ref(4)?.as_str().unwrap_or_default());
-        Ok(DocListItem { id: r.get(0)?, dir: r.get(1)?, title: r.get(2)?, person_id: r.get(3)?, songs })
+        Ok(DocListItem { id: r.get(0)?, dir: r.get(1)?, title: r.get(2)?, person_id: r.get(3)?, songs, date: r.get(5)? })
     })?;
     rows.collect()
 }
@@ -1230,6 +1240,31 @@ mod tests {
         }
     }
 
+    /// The issues of a magazine (The Harmonist): only in them, with their date in the list.
+    #[test]
+    fn only_these_texts() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::init(&conn).unwrap();
+        let ids: Vec<i64> = ["June", "July", "August"]
+            .iter()
+            .map(|m| {
+                let id = crate::store::create_doc(&mut conn, None, m, "Libros").unwrap();
+                crate::store::save_section(&mut conn, id, 0, "The humility of the Vaishnava.\n").unwrap();
+                id
+            })
+            .collect();
+        conn.execute("UPDATE docs SET date = '1929-06' WHERE id = ?1", [ids[0]]).unwrap();
+        let mut ask: SearchParams = serde_json::from_str(r#"{"query": "humility", "dir": null, "docId": null, "personId": null, "limit": 10}"#).unwrap();
+        assert_eq!(search(&conn, &ask).unwrap().total, 3);
+        ask.docs = ids[..2].to_vec();
+        let r = search(&conn, &ask).unwrap();
+        let mut got: Vec<i64> = r.hits.iter().map(|h| h.doc_id).collect();
+        got.sort();
+        assert_eq!((got, r.total), (ids[..2].to_vec(), 2));
+        let dates: Vec<Option<String>> = list_docs(&conn).unwrap().into_iter().map(|d| d.date).collect();
+        assert_eq!(dates.iter().flatten().collect::<Vec<_>>(), vec!["1929-06"]);
+    }
+
     /// Whisper (05-11-2026): the texts of the records first, the books that are no one's last,
     /// even when the book matches better.
     #[test]
@@ -1253,6 +1288,7 @@ mod tests {
                 skip: vec![],
                 dir: None,
                 doc_id: None,
+                docs: vec![],
                 person_id: None,
                 parampara_only: false,
                 kinds: vec![],

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Archive, BarChart3, BookA, BookCopy, CalendarDays, ChevronDown, Clock3, Flower2, Footprints, GitFork, Headphones, History, Home, Images, Layers, MapPin, Mic, Music, Quote, Search, Settings as Gear, Star, Users } from "lucide-react";
+import { Archive, BarChart3, BookA, BookCopy, CalendarDays, ChevronDown, Clock3, Flower2, Footprints, GitFork, Headphones, History, Home, Images, Layers, MapPin, Mic, Music, Newspaper, Quote, Search, Settings as Gear, Star, Users } from "lucide-react";
 import { T } from "../i18n";
 import type { SideTab } from "./Sidebar";
 import { APP_NAME, LogoMark } from "./Logo";
 
-export type RailView = "home" | "find" | "parikrama" | "calendar" | "timeline" | "lineage" | "panorama" | "lectures" | "anthology" | "audios" | "songs" | "verses" | "themes" | "dictionary" | "gallery";
+export type RailView = "home" | "find" | "parikrama" | "calendar" | "timeline" | "lineage" | "panorama" | "lectures" | "anthology" | "audios" | "songs" | "verses" | "themes" | "dictionary" | "gallery" | "harmonist";
 
 interface Props {
   t: T;
@@ -32,13 +32,13 @@ export type RailPlace = RailZone | "hidden";
 export type RailLayout = { order: string[]; place: Record<string, RailPlace> };
 export const RAIL_DEFAULT: RailLayout = {
   // the History is never used (Whisper) → hidden
-  order: ["persons", "lineage", "gallery", "places", "deities", "parikrama", "calendar", "timeline", "panorama", "lectures", "anthology", "audios", "songs", "library", "verses", "themes", "dictionary", "bookmarks", "history"],
+  order: ["persons", "lineage", "gallery", "places", "deities", "parikrama", "calendar", "timeline", "panorama", "lectures", "anthology", "audios", "songs", "library", "harmonist", "verses", "themes", "dictionary", "bookmarks", "history"],
   place: {
     persons: "people", lineage: "people", gallery: "people",
     places: "dhama", deities: "dhama", parikrama: "dhama",
     calendar: "time", timeline: "time", panorama: "time",
     lectures: "katha", anthology: "katha", audios: "katha", songs: "katha",
-    library: "library", verses: "library", themes: "library", dictionary: "library", bookmarks: "library", history: "hidden",
+    library: "library", harmonist: "library", verses: "library", themes: "library", dictionary: "library", bookmarks: "library", history: "hidden",
   },
 };
 /** the buttons that are now a tab of another one */
@@ -84,6 +84,7 @@ export function railEntries(t: T): Record<string, Entry> {
     audios: { icon: Headphones, label: t.audiosVideos, view: "audios", also: ["videos"] },
     songs: { icon: Music, label: t.songs, view: "songs" },
     library: { icon: Archive, label: t.library, side: "library" },
+    harmonist: { icon: Newspaper, label: t.harmonist.title, view: "harmonist" },
     verses: { icon: Quote, label: t.verses, view: "verses" },
     themes: { icon: Layers, label: t.themes.title, view: "themes" },
     dictionary: { icon: BookA, label: t.dict.title, view: "dictionary" },

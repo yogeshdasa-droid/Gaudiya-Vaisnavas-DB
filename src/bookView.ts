@@ -10,10 +10,12 @@ export interface Book {
   ofText: boolean;
   /** its text is good to read. The books that were badly scanned open in their PDF until they are read again (scripts/datos/taller) */
   good: boolean;
+  /** a magazine, that is to be seen as it was printed, with its pictures: The Harmonist (Whisper, 1-1-2027) */
+  pictures?: boolean;
 }
 
 /** how it opens when nobody has said otherwise (Whisper, 25-12-2026: the books, in their text) */
-export const usual = (b: Pick<Book, "good">): BookView => (b.good ? "text" : "pdf");
+export const usual = (b: Pick<Book, "good" | "pictures">): BookView => (b.good && !b.pictures ? "text" : "pdf");
 
 /** left: how this book was left, with the eye button */
 export function opensIn(b: Book, left?: BookView): BookView {
@@ -24,7 +26,7 @@ export function opensIn(b: Book, left?: BookView): BookView {
 }
 
 /** the books that were left otherwise than they usually open: only those are kept */
-export function leave(kept: Record<string, BookView>, id: number, view: BookView, b: Pick<Book, "good">): Record<string, BookView> {
+export function leave(kept: Record<string, BookView>, id: number, view: BookView, b: Pick<Book, "good" | "pictures">): Record<string, BookView> {
   const rest = Object.fromEntries(Object.entries(kept).filter(([k]) => k !== String(id)));
   return view === usual(b) ? rest : { ...rest, [id]: view };
 }

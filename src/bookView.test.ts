@@ -19,6 +19,13 @@ describe("how a book opens", () => {
   it("in its text for what is of the text", () => {
     expect(opensIn({ ...book, good: false, ofText: true }, "pdf")).toBe("text");
   });
+  it("a magazine, in its pages, until its text is asked for", () => {
+    const issue = { ...book, pictures: true };
+    expect(opensIn(issue)).toBe("pdf");
+    expect(opensIn(issue, "text")).toBe("text");
+    expect(leave({}, 6041, "text", issue)).toEqual({ 6041: "text" });
+    expect(leave({ 6041: "text" }, 6041, "pdf", issue)).toEqual({});
+  });
   it("only what is not the usual is kept", () => {
     const one = leave({}, 6499, "pdf", { good: true });
     expect(one).toEqual({ 6499: "pdf" });

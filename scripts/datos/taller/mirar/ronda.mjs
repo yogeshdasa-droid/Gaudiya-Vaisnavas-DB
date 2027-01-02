@@ -1,0 +1,3 @@
+import { linesOf, pageOf, titlesOf, like } from "file:///O:/Whispers/Bio-DataBase/scripts/datos/taller/harmonist-paginas.mjs"; import fs from "node:fs";
+const v = process.argv[2], names = process.argv.slice(3), n = fs.readdirSync(`O:/Gaudiya Vaisnavas DB/Taller de libros/harmonist/paginas/${v}`).filter((f) => /^\d+\.json$/.test(f)).length;
+for (let p = 1; p <= n; p++) { const q = pageOf(v, p); if (!q) continue; for (const l of linesOf(q.words, q.tall)) for (const t of names) { const s = like(t, l.text); if (s > 0.68 && l.y > q.H * 0.1) console.log(p, (l.y / q.H).toFixed(2), s.toFixed(2), l.text.slice(0, 80)); } }

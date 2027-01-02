@@ -1,0 +1,2 @@
+// node hv.mjs <har json no> [regex of heading] [n]   start of each article
+import fs from "node:fs"; const [no,re=".",n=300]=process.argv.slice(2); const j=JSON.parse(fs.readFileSync(`O:/Gaudiya Vaisnavas DB/Taller de libros/harmonist/cortado/${no}.json`)); for(const s of j.sections) if(new RegExp(re,"i").test(s.heading)) console.log("### "+s.heading+"\n"+s.text.slice(0,+n)+(s.text.length>+n?" ……… "+s.text.slice(-120):""));

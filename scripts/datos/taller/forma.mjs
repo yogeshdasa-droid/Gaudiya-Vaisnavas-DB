@@ -9,6 +9,9 @@ const mid = (l) => [...l].sort((a, b) => a - b)[l.length >> 1] ?? 0;
 /** «Text 3», «Translation»: they are above each verse, and are not the running title of the page. */
 const LABEL = /^\W*(?:texts?|verses?|versos?|translation|traducci[oó]n|purport|significado|commentary|comentario|synonyms|anuv[aā]da)\b[\s\d.,–-]*\W*$/i;
 
+// «Los pasatiempos de Nityānanda |99», «42| Śrī Nityānanda Caritāmṛta»: with the number of the page, twice is enough
+const PAGED = /^\W*\d{1,4}\s*[|•]|(?:\s|[|•])\d{1,4}\W*$/u;
+
 /** In the place of a paragraph in another script (devanāgarī, Bengali), that is not read: see its PDF. */
 export const OTHER = "[…]";
 
@@ -25,7 +28,16 @@ export function lines(page) {
   return out.map((l) => ({ ...l, h: mid(l.hs), sure: l.sures.reduce((a, b) => a + b, 0) / l.sures.length }));
 }
 const words = (s) => s.match(/[\p{L}\p{M}]+/gu) ?? [];
-const key = (s) => fold(words(s).join("")).slice(0, 9);
+const full = (s) => fold(words(s).join("")), key = (s) => full(s).slice(0, 9);
+/** how alike two lines are, by their pairs of letters (0–1) */
+function alike(a, b) {
+  const two = (t) => { const m = new Map(); for (let i = 0; i + 1 < t.length; i++) { const k = t.slice(i, i + 2); m.set(k, (m.get(k) ?? 0) + 1); } return m; };
+  const A = two(a), B = two(b); let n = 0;
+  for (const [k, v] of A) n += Math.min(v, B.get(k) ?? 0);
+  return (2 * n) / Math.max(1, a.length + b.length - 2);
+}
+// «Sūta said:», at the head of a page: it is no running title, though it is there many times
+const SPEAKS = /(?:\b(?:said|says|replied|asked|spoke|answered|continued|dijo|dice|respondi[oó]|pregunt[oó]|contest[oó]|uv[aā]ca)\b[^\p{L}]*|:\W*)$/iu;
 /** Marks that are no letters: dust of the paper read as «ʼ», «˚», a lone macron. */
 const dust = (s) => s.replace(/(^|\s)[ʻʼ˚ˈ`´¨\u0300-\u036f]+(?=\s|$)/g, "$1").replace(/[˚\u02c8]/g, " ").replace(/ʻ/g, "‘").replace(/ʼ/g, "’").replace(/\s+/g, " ").trim();
 
@@ -38,9 +50,15 @@ const dust = (s) => s.replace(/(^|\s)[ʻʼ˚ˈ`´¨\u0300-\u036f]+(?=\s|$)/g, "$
 export function shape(pages, has, { exact = false, chapters, heads, title, by } = {}) {
   const P = pages.map((p) => ({ ...p, lines: lines(p) }));
   const body = mid(P.flatMap((p) => p.lines.filter((l) => l.text.length > 30).map((l) => l.h))) || 10;
-  // what is repeated at the top and at the foot of the pages
+  // what is repeated at the top and at the foot of the pages: the whole line, not only how it begins («Hare Krishna Mantra. This chanting will»)
   const seen = new Map(), edge = (p, l) => l.y < p.size[1] * 0.12 || l.y > p.size[1] * 0.9;
-  for (const p of P) for (const k of new Set(p.lines.filter((l) => edge(p, l) && l.text.length < 90 && !LABEL.test(l.text)).map((l) => key(l.text)))) if (k.length > 3) seen.set(k, (seen.get(k) ?? 0) + 1);
+  for (const p of P) for (const [k, x] of new Map(p.lines.filter((l) => edge(p, l) && l.text.length < 90 && !LABEL.test(l.text)).map((l) => [key(l.text), full(l.text)]).reverse())) if (k.length > 3) (seen.get(k) ?? seen.set(k, []).get(k)).push(x);
+  const times = new Map(), again = (s) => {
+    if (LABEL.test(s) || SPEAKS.test(s)) return 0;
+    const x = full(s);
+    if (!times.has(x)) times.set(x, (seen.get(key(s)) ?? []).filter((y) => y === x || alike(x, y) > 0.7).length);
+    return times.get(x);
+  };
   const known = (t) => { const w = words(t).filter((x) => x.length > 2); return w.length ? w.filter((x) => has(x)).length / w.length : 0; };
   let good = 0, total = 0, dropped = 0;
   const blocks = []; // { kind, text, page }
@@ -50,7 +68,7 @@ export function shape(pages, has, { exact = false, chapters, heads, title, by } 
       if (l.text === OTHER) return true;
       if (heads && edge(p, l) && l.text.length < 90 && heads.test(l.text)) return false;
       const ws = words(l.text);
-      if (edge(p, l) && (!ws.length || (LABEL.test(l.text) ? 0 : seen.get(key(l.text)) ?? 0) >= Math.min(4, Math.max(2, P.length / 8)) || /^\W*(?:p\.?|page|página)?\s*[\divxlc]{1,5}\W*$/i.test(l.text))) return false;
+      if (edge(p, l) && (!ws.length || again(l.text) >= (PAGED.test(l.text) ? 2 : Math.min(4, Math.max(2, P.length / 8))) || /^\W*(?:p\.?|page|página)?\s*[\divxlc]{1,5}\W*$/i.test(l.text))) return false;
       if (!ws.some((w) => w.length > 1) && !/\d/.test(l.text)) return false;
       if (l.sure < 45 && known(l.text) < 0.4) { dropped++; return false; } // Bengali, devanāgarī, an ornament
       return true;

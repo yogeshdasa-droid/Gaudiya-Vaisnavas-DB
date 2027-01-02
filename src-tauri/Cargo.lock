@@ -1310,7 +1310,7 @@ dependencies = [
 
 [[package]]
 name = "gaudiya-vaisnavas-db"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "encoding_rs",
  "image",

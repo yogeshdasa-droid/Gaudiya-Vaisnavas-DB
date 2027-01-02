@@ -8,7 +8,9 @@
 import fs from "node:fs";
 import { inApp } from "../../taller/indice.mjs";
 
-const [port, ids, from, dir, title, source, cover] = process.argv.slice(2);
+// --igual: only words of the book change (taller/repasa.mjs): what is written of it, read from a photo or not, its EPUB, stays as it is
+const same = process.argv.includes("--igual");
+const [port, ids, from, dir, title, source, cover] = process.argv.slice(2).filter((a) => a !== "--igual");
 const isNew = ids === "nuevo";
 if (isNew && !source) throw new Error("faltan la carpeta, el título y el origen");
 const read = (id) => {
@@ -54,9 +56,10 @@ for (const [id, sections] of books) {
   if (r !== id) bad++;
   console.log(r === id ? `#${id} «${d.title}»: ${sections.length} secciones puestas` : `✗ #${id} ${JSON.stringify(r)}`);
   // its EPUB is now the text of the app: the book opens in its text
+  if (same) continue;
   if (r === id && port === "9336" && !(photo.get(id) < 0.88)) inApp(d.source);
   if (r === id) (photo.has(id) ? pictures.add(d.source) : pictures.delete(d.source));
 }
-await inv("set_pref", { name: "photoBooks", value: JSON.stringify([...pictures]) });
+if (!same) await inv("set_pref", { name: "photoBooks", value: JSON.stringify([...pictures]) });
 console.log(`${books.length - bad} de ${books.length}`);
 ws.close();

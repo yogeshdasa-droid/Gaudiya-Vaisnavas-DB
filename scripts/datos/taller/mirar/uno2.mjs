@@ -1,0 +1,2 @@
+import { find, linesOf, pageOf } from "file:///O:/Whispers/Bio-DataBase/scripts/datos/taller/harmonist-paginas.mjs";
+const [v, p, ...t] = process.argv.slice(2); const f = find(v, { page: +p, at: null, title: t.join(" ") }), P = pageOf(v, +p); console.log(f.how, f.y, P.H, P.tall, f.lines.map((l) => l.text)); console.log(linesOf(P.words, P.tall).slice(0, 30).map((l) => `${l.y.toFixed(0)} ${l.text}`).join("\n"));

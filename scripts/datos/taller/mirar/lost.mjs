@@ -1,0 +1,2 @@
+// where the lines that no one reads are: node lost.mjs <vol>
+import fs from "node:fs"; const D = "O:/Gaudiya Vaisnavas DB/Taller de libros/harmonist/cortado/"; for (const f of fs.readdirSync(D).filter((f) => f.startsWith(process.argv[2] + "-") && f.endsWith(".json"))) for (const s of JSON.parse(fs.readFileSync(D + f)).sections) { const n = (s.text.match(/\[…\]/g) ?? []).length; if (n > 2) console.log(f, n, s.heading); }

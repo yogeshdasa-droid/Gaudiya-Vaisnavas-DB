@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { RAIL_DEFAULT, railLayout } from "./components/Rail";
 
 describe("the buttons of the bar", () => {
-  it("without anything saved: 19 buttons, the History hidden", () => {
+  it("without anything saved: 20 buttons, the History hidden", () => {
     const l = railLayout(null);
     expect(l.order).toEqual(RAIL_DEFAULT.order);
-    expect(l.order.length).toBe(19);
+    expect(l.order.length).toBe(20);
     expect(l.place.history).toBe("hidden");
   });
   it("a bar saved before the Tree, Vaṁśa and the videos were tabs: they are dropped, and the order and the places kept", () => {

@@ -1,0 +1,11 @@
+{
+ "doc": 345,
+ "records": [
+  { "key": "rasika", "id": 342, "name": "Gokulānanda", "fields": { "notes": "A disciple of Rasikānanda Prabhu (Rasikamaṅgala Paścima 14.108).\n\nAbout this record:\nThe record also held the Gokulānanda of the time of Vīrabhadra Gosvāmī, who ran away with three others to Bele Basirhat, now in a record of his own (01-01-2027)." } },
+  { "key": "neda", "name": "Gokulānanda (freed by Vīrabhadra Gosvāmī)", "fields": { "name": "Gokulānanda (freed by Vīrabhadra Gosvāmī)", "place": "Bele Basirhat, 24 Parganas (Vaiṣṇava Biographies A-Z)", "guru": "Vīrabhadra Gosvāmī (Vaiṣṇava Biographies A-Z)", "notes": "One of the twelve hundred prisoners whom, it is said, Vīrabhadra Gosvāmī freed and initiated: the neḍās, «shaven-headed». Jāhnavā Devī offered a wife, a neḍī, to each of them, to see if they were fit for Vaiṣṇava-dharma. All accepted but Gokulānanda and three others, who ran away and lived at Bele Basirhat.\n\nAbout this record:\nTaken out of the record «Gokulānanda» #342, which mixed two persons (01-01-2027)." } }
+ ],
+ "pieces": [
+  { "start": "He was one in the group of twelve hundred Neda'", "end": null, "to": "neda", "title": "Gokulānanda" }
+ ],
+ "rest": "## GOKULANANDA\n\nHe was a disciple of Rasikānanda Prabhu. (Rasikamaṅgala Pascima 14.108)\n"
+}

@@ -1,0 +1,13 @@
+{
+ "doc": 1314,
+ "records": [
+  { "key": "srinivasa", "id": 1302, "name": "Rasika Dāsa", "fields": { "works": "", "notes": "A disciple of Śrīnivāsa Ācārya (Prema-vilāsa 20).\n\nAbout this record:\nThe record also held two others of the same name, now in records of their own: the author of the Pallava, a commentary on the Gopāla-virudāvalī, and the one of the Rādhāvallabhī sampradāya who translated works of Viśvanātha Cakravartī (01-01-2027)." } },
+  { "key": "pallava", "name": "Rasika Dāsa (commentator of the Gopāla-virudāvalī)", "fields": { "name": "Rasika Dāsa (commentator of the Gopāla-virudāvalī)", "works": "Pallava, a commentary on the Śrī Śrī Gopāla-virudāvalī of Jīva Gosvāmī", "notes": "Author of the Pallava, a commentary on the kāvya of Jīva Gosvāmī named Śrī Śrī Gopāla-virudāvalī. Nothing else is said of him.\n\nAbout this record:\nTaken out of the record «Rasika Dāsa» #1302, which mixed three persons (01-01-2027)." } },
+  { "key": "radhavallabhi", "name": "Rasika Dāsa (Rādhāvallabhī)", "fields": { "name": "Rasika Dāsa (Rādhāvallabhī)", "works": "Śṛṅgāra-cūḍāmaṇi (the Ujjvala-nīlamaṇi-kiraṇa in Vrajabhāṣā); Rasa-siddhānta-cintāmaṇi (the Bhāgavatāmṛta-kaṇā in Vrajabhāṣā)", "notes": "A Vaiṣṇava saint of the Rādhāvallabhī sampradāya who put into Vrajabhāṣā two works of Viśvanātha Cakravartī: the Ujjvala-nīlamaṇi-kiraṇa, with the title Śṛṅgāra-cūḍāmaṇi, and the Bhāgavatāmṛta-kaṇā, with the title Rasa-siddhānta-cintāmaṇi. They show that other sampradāyas of Vraja too acknowledged the books of Rūpa, Sanātana and Viśvanātha.\n\nAbout this record:\nTaken out of the record «Rasika Dāsa» #1302, which mixed three persons (01-01-2027)." } }
+ ],
+ "pieces": [
+  { "start": "He wrote a commentary titled Pallava", "end": "## RASIKA DĀSA", "to": "pallava", "title": "Rasika Dāsa" },
+  { "start": "This Vaiṣṇava saint belonging to the Radhavallabhi", "end": null, "to": "radhavallabhi", "title": "Rasika Dāsa" }
+ ],
+ "rest": "## RASIKA DĀSA\n\nHe was a disciple of Śrīnivāsa Ācārya. (Prema-vilāsa 20)\n"
+}

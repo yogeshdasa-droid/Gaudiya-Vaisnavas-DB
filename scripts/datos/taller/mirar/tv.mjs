@@ -1,0 +1,2 @@
+// node tv.mjs <no> <regex heading> [from] [n] : piece of the text with paragraph numbers
+import fs from "node:fs"; const [no, re, from = 0, n = 2000] = process.argv.slice(2); const j = JSON.parse(fs.readFileSync(`O:/Gaudiya Vaisnavas DB/Taller de libros/harmonist/cortado/${no}.json`)); for (const s of j.sections) if (new RegExp(re, "i").test(s.heading)) console.log("###", s.heading, s.text.length, "\n" + (+from < 0 ? s.text.slice(+from) : s.text.slice(+from, +from + +n)));

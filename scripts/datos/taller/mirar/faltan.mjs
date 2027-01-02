@@ -1,0 +1,6 @@
+// node faltan.mjs <vol…>: lines in big letters in the middle of a page that are no title of the index
+const H="file:///O:/Whispers/Bio-DataBase/scripts/datos/taller/";
+const { pageOf, titlesOf, like, linesOf } = await import(H+"harmonist-paginas.mjs"); const { issues } = await import(H+"harmonist-numeros.mjs");
+for (const vol of process.argv.slice(2)) for (const i of issues().filter((i)=>i.vol===vol)) { const first=i.articles[0].page, end=i.articles.find(x=>/\(in Sanskrit|^Notices$/.test(x.title))?.page??i.to+1;
+ for (let n=first;n<end;n++){ if(i.skip.includes(n))continue; const p=pageOf(vol,n); if(!p)continue; const mine=i.articles.filter(a=>a.page===n).map(a=>a.title), T=titlesOf(p).filter(t=>t.h>1.22&&t.sense>0.49&&t.y>p.H*0.07);
+  for(const [k,t] of T.entries()){ const two=(T[k-1]?.text??"")+" "+t.text, thr=t.text+" "+(T[k+1]?.text??""); if(mine.some(m=>Math.max(like(m,t.text),like(m,two),like(m,thr))>0.5||m.toLowerCase().includes(t.text.toLowerCase().replace(/[^a-z ]/g,"").trim())))continue; if(/HARMONIST|Sajjanatos|ALL.GLORY|continued|^\W*VOL/i.test(t.text))continue; console.log(`${i.no} ${n} y${Math.round(100*t.y/p.H)} h${t.h.toFixed(2)} «${t.text}»  [${mine.join(" / ")}]`);} } }

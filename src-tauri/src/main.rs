@@ -34,6 +34,7 @@ mod verse_index;
 mod verse_read;
 mod verse_sets;
 mod verse_tidy;
+mod verse_told;
 mod verse_own;
 mod verse_works;
 

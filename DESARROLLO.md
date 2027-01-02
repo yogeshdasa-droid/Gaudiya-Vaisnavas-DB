@@ -147,6 +147,7 @@ Para probar cosas que modifican datos, crear fichas de prueba (p. ej. «Zzprueba
 ```
 src-tauri/src/                       (Rust: datos y lógica)
   verse_index.rs  la base de versos de toda la biblioteca (derivada): reunir, guardar, buscar, página de un verso, obras
+  verse_told.rs   los libros en español que solo dicen el número de sus versos: su traducción va a esos versos
   dictionary.rs   el Diccionario: una palabra en los glosarios y en la palabra por palabra de los versos
   verse_read.rs   saca los versos de un texto cualquiera, con su traducción, palabra por palabra, referencia y comentario
   verse_books.rs  los libros que numeran sus versos (Caitanya-bhāgavata) y los significados de SB, CC, BG
@@ -257,6 +258,7 @@ src/                                 (React: la interfaz)
   devanagari.ts, synonyms.ts       la transliteración → devanāgarī; la palabra por palabra, en parejas
   verseRefs.ts      referencias de versos escritas de cualquier manera; resultTabs.ts, las pestañas de los resultados (con pruebas)
   verseSets.ts      los capítulos y canciones de un libro de versos: su sitio, el anterior y el siguiente (con pruebas)
+  harmonist.ts      la página The Harmonist: números, fechas e índice de artículos; `isPrinted`, las revistas que se ven en sus páginas (con pruebas)
   bookView.ts       ¿un libro se abre en su texto o en su PDF?; convertJobs.ts, la cola del Convertor PDF (con pruebas)
   update.ts         ¿hay versión nueva en GitHub? (una vez al día; aviso en la barra de estado)
 ```
@@ -278,7 +280,7 @@ Cómo se llegó a cada cosa, versión por versión: [HISTORIAL.md](HISTORIAL.md)
 | Dhāma | Tīrthas (lugares, por zonas), Deidades (etiqueta fija) y Parikramā (la vuelta, parada por parada) | `Sidebar`, `PlaceView`, `places.rs`, `Parikrama`, `parikramas.ts` |
 | Tiempo | Calendario, Línea de tiempo, Panorama (estado, mapa con viajes, ramas, año, obras) | `Calendar`, `Timeline`, `Panorama`, `journeys.ts` |
 | Hari-kathā | Charlas escritas, Antología, Audios con dos pestañas (Audios, Vídeos) y Canciones (buscar en todo es el buscador de arriba) | `HariKatha`, `Lectures`, `Anthology`, `Audios`, `Songs`, `audioPlayer.ts` |
-| Biblioteca | Textos y libros, Versos, Temas, Diccionario, Marcadores | `Sidebar`, `Reader`, `Verses`, `verse_index.rs`, `Themes`, `Dictionary`, `dictionary.rs` |
+| Biblioteca | Textos y libros, The Harmonist (`Harmonist.tsx`, `harmonist.ts`), Versos, Temas, Diccionario, Marcadores | `Sidebar`, `Reader`, `Verses`, `verse_index.rs`, `Themes`, `Dictionary`, `dictionary.rs` |
 
 - **Ficha**: datos, notas, enlaces (van en las notas tras `<!-- links -->`: `notesLinks.ts`), foto con marco de loto y
   galería, «Texto principal», «Library» (carpeta del PC en la meta `folder:<id>` + los libros de `Libros/<nombre>`),
@@ -644,6 +646,14 @@ hacerlo de momento por el tiempo y el uso de Claude; si se hace, por tandas y co
 ---
 
 ## 7. Pendientes e ideas
+
+### 0.52.0 (2-1-2027): The Harmonist, con su sección; las revistas en sus páginas; más versos en español
+- Archivos nuevos: `harmonist.ts`, `Harmonist.tsx`, `32-harmonist.css`, `verse_told.rs`. Ningún cambio en las tablas.
+- **The Harmonist** (Biblioteca): los números salen de tres carpetas (`DIRS`): la revista de 1927–1937, *Rays* y el *Monthly*; todo lo demás (año, número, artículos, las partes de un mismo artículo) se saca de sus títulos.
+  Un número nuevo solo tiene que llamarse como los otros (ejemplos, al principio de `harmonist.ts`). Si no hay ninguno, la página lo dice.
+- **Páginas | Texto**: las revistas impresas (`isPrinted`) se abren en su PDF aunque su texto sea bueno (`pictures` en `bookView.ts`); el botón de dos lados cambia y se recuerda en cada número.
+- **Traducciones por número** (`verse_told.rs`, `MADE` 16): «<small>12–13</small> …» en el Caitanya-bhāgavata y «::: verse 1.20–23» en el Bṛhad-bhāgavatāmṛta. En la biblioteca de Whisper, los versos con traducción en español pasan de 4.337 a 16.991.
+  La base de versos se rehace sola la primera vez que se abre esta versión (≈ 1 min).
 
 ### 0.51.0 (31-12-2026, por la noche; publicada el 1-1-2027): la Galería, la raya que se mueve y los libros en su sitio
 - Archivos nuevos: `pictures.rs`, `gallery.ts`, `Gallery.tsx`, `31-gallery.css`, `dialogs/BookDialog.tsx`. Comandos nuevos: `list_pictures`, `place_book`. rusqlite, con `blob` (leer solo un trozo de una imagen). El formato de los datos no cambia (12). 186 pruebas de Rust + 14 «ignored», 389 de la interfaz.

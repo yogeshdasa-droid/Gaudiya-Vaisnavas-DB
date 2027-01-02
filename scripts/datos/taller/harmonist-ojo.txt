@@ -1,0 +1,400 @@
+# Slips of the old Harmonist corrected by eye with the photo, in the finished text (harmonist-web.mjs puts them).   (1-1-2027)
+# ## issue | how the title of the article begins
+#   = what it says => what it is     once          < until here => the beginning          > from here to the end => the end          « / »: a new line, « // »: a new paragraph
+
+## 31-09 | Jaiva
+= CHAPTER Il => CHAPTER III
+## 31-09 | Mukti
+= B. A.) 5 => B. A.)
+## 31-09 | Sree Madhabendra
+< (By Bhababandhachhid Das’) => (By Bhababandhachhid Das)
+## 31-09 | Anniversary
+< AAA // (Continued => (Continued
+= AAA //  => 
+= ‘The Hon’ble Raja => The Hon’ble Raja
+## 31-10 | Jaiva
+= Contésaed from P, £98.) => (Continued from p. 196)
+## 31-10 | Round
+= Sree Ohattanya Math, Sree Mayxpur => Sree Chaitanya Math, Sree Mayapur // 
+## 31-11 | His Excellency
+= remem. bered => remembered
+## 31-12 | Sree Chaitanya Shikshastakam
+## 31-12 | The Pontifical
+= Sreemad Bhakt // => Sreemad Bhakti Rakshak Sridhar Maharaj //
+## 31-12 | Andhra
+= there: from => therefrom
+## 31-12 | Gradations
+= senses. ae (To => senses. // (To
+## 31-12 | Man and Animal
+= (By Madhw Sudan Chatterjee) 2 => (By Madhu Sudan Chatterjee)
+## 31-13 | Sree Sree Vyasa-Puja Offering
+>  // the agsasion => 
+## 31-13 | The Worship
+= not gpposed => not opposed
+## 31-13 | Gaudiya Directory
+> PY cae 2 => Kovvur, Mangalgiri, Chhatrabhog.
+## 31-15 | The Fullmoon
+= Gaura Bra and its Significance 80th => Gaura Era and its Significance: 30th
+## 31-15 | Anniversary
+= ‘Durga => Durga
+## 31-15 | Mahaprabhu
+= Birth.day offering by => (Birth-day offering by
+## 31-15 | Sree Vyasa-Puja
+< Bhaktitilaba. => (Vote of thanks to the President) // By Upadesaka Y. Jagannatham B.A., Bhaktitilaka.
+## 31-15 | Round
+= Calcutta ca => Calcutta
+= thoughtful!ectures => thoughtful lectures
+= eternal: good => eternal good
+## 31-16 | Ardhodaya
+= Bhaktibandhab, 8. u. => Bhaktibandhab, B. L.
+## 31-16 | Jaiva
+= CHAPTER IV A => CHAPTER IV
+= Function. 8 => Function.
+## 31-16 | Round
+> Jantert => lantern slides.
+## 31-17 | A Welcome
+= Tirthe Mahara on => Tirtha Maharaj on
+## 31-17 | Reply
+= J may come => I may come
+## 31-17 | Round
+= conveneda => convened a
+= Gaya asa => Gaya as a
+## 31-18 | A Word
+> ustly claim to be far => community may justly claim to be far more conservative in their social practices than the Madhwas.
+## 31-18 | Proceedings
+> this Journal. 8 => this Journal.
+## 31-18 | A True
+< The etymological meaning of Gri-is => By Spd. Kishori Mohan Bhaktibandhab, B.L. // There is no exact English equivalent to convey the full intrinsic meaning contained in the word *Grihastha*, yet for the sake of convenience and ordinary use the English substitute […] // The etymological meaning of *Grihastha* is a man living in a ‘*Griha*’ then the monkeys will be termed as non-householders, and beasts, birds and such other worms or insects, that live […] is
+## 31-19 | Love in
+= eonnotation => connotation
+## 31-19 | Sreela Damodar
+>  // Ow ee ee => 
+## 31-19 | Round
+= Right Reva. => Right Revd.
+> May 95, according => May 5, according to the rites of Sri Hari Bhakti Vilas.
+## 31-20 | Discourse About
+= They area passing => They are a passing
+## 31-20 | The Bhagavat
+< BOSOSoo => (Mahopadeshak Kishori Mohan Bhaktibandhab)
+= sun isa self => sun is a self
+## 31-20 | The Message
+= West) SISSISLOG => West)
+## 31-20 | Gaudiya Directory
+>  / To he) Kya => 
+## 31-21 | The Correct
+= 14.6-1935 => 14-6-1935
+## 31-21 | Our Students
+= Bhaktibandhab 8. 1.) a => Bhaktibandhab B. L.)
+## 31-21 | Success
+= Gaudiya Math) 8 => Gaudiya Math)
+## 31-22 | Notes from
+= 1935.) 3 Transcrib => 1935.) // Transcrib
+## 31-22 | Priyabrata
+= Brajeswarit => Brajeswari
+>  // [9] => 
+## 31-22 | Gaudiya Directory
+>  // See => 
+## 31-23 | Gaudiya Math and
+= Tridandiswami B. H. Bon..) => (By Tridandiswami B. H. Bon)
+> everything right. 9 => everything right.
+## 31-23 | Are All
+= M.4., => M.A.,
+## 31-23 | ‘Math’
+< By 8}. => By Sj.
+= ‘Our general => Our general
+= perpetually ina => perpetually in a
+## 31-23 | Drama
+= Lo be. continued => (To be continued)
+## 31-24 | Drama
+= B. H. Bon 5 => B. H. Bon
+## 31-24 | Round
+= on August 1, // khadakunja => on August 1, visiting Subarnavihar, Swananda Sukhadakunja
+= is recored => is recorded
+## 32-01 | Talk
+= by S7. Anil => by Sj. Anil
+## 32-01 | The Message
+= Aconnecting => A connecting
+## 32-01 | First Steps
+= (Sy O. B. GL. Kapur, M.A.) => (By O. B. L. Kapur, M.A.)
+= I he way => The way
+## 32-01 | The Fraud
+= Adhikar? => Adhikari
+## 32-01 | The Alvars
+= Muntbahan => Munibahan
+## 32-02 | Vidura
+< 43, Vol) => (III) // (Continued from p. 43, Vol. XXXI)
+## 32-02 | The Alvars
+= Hier life is characterised => Her life is characterised
+= 1t is said => It is said
+## 32-03 | Absolute
+= Mama of Krishna => Nama of Krishna
+## 32-03 | Four
+= KANSARI Sen => Kansari Sen
+## 32-03 | To His
+= 3 Your Holiness, => Your Holiness, // 
+> We 7 thank you => We thank you for your noble and pious activities in India and abroad and pray to God for the fulfillment of the noble mission you have undertaken. // Dated Darjeeling, / The 21st September 1935. // The citizens of Darjeeling.
+## 32-04 | Sree Chaitanya
+= SREE Krishna => Sree Krishna
+## 32-05 | Hindu
+= B. H. Bow) => B. H. Bon)
+## 32-05 | Jaiva
+= after yaving gone => after having gone
+## 32-05 | Lord
+< renaissance movement => The Gaudiya renaissance movement
+## 32-05 | The Message
+= outside India // from a => outside India?) // (From a
+>  // Bs // brah => 
+## 32-05 | Address
+= of Sr ee Gaudiya => of Sree Gaudiya
+## 32-05 | Collection
+= ‘Ten Th:-usand. => Ten Thousand.
+## 32-05 | Annakut
+< rises => At Sree Gaudiya Math // On the Monday, October 28, Sree Gobardhan Puja and Sree Annakut Mahotsab was celebrated at Sree Gaudiya Math, Baghbazar, Calcutta with great pomp and ostentation. Preparations were made on a grand scale for several hundreds of different varieties of food, prepared by innumerable experts engaged for the purpose. Arrangements of Annakut Celebration at the Gaudiya Math are well-known to one and all. Separate arrangements were made for ladies and gentlemen. The whole day programme included puja, aratrika, kirtan, bhograg, darshan and distribution of Sree Annakut Mahaprasad.
+## 32-06 | Jagabandhu
+= SRHSTHARYA => Srestharya
+## 32-06 | Opinions
+= Gaupiya Mission => Gaudiya Mission
+= easier ta come => easier to come
+## 32-06 | Public
+= Swami Bon OF Sree Gaudiya Math Pridandi => Swami Bon of Sree Gaudiya Math // Tridandi
+= Maharaj K Kumar => Maharaj Kumar
+## 32-06 | Notes
+< New York City, => Hindusthan Association of America // The Hindustan Association of America, which has been in existence for nearly two decades, is doing useful work among the Indian community. It is a non-political organization, primarily interested in bringing about a cultural understanding between India and America and to open up educational facilities for Indian students in America. Its associated membership includes people from all parts of the world. // During the summer of every year, in keeping with the traditions of American institutions of higher learning it gives a series of courses on Indian culture and civilization which is always well attended. // The headquarters of the Association is at International House, New York City, which is the hostel for foreign students studying in the universities and colleges in New York. // Persons from India who are contemplating a visit to the United States are free to write to us for any information they desire and we will be only too glad to be of any service to our countrymen and women. All communications should be addressed to the Secretary of the Association. // P. Gopala Krishnayya, President / Hindustan Association of America, / International House, / 500 Riverside Drive, / New York City, U. S. A.
+## 32-07 | Karma
+> Bhaktt. => *Bhakti*. // […]
+## 32-07 | Sunder
+= By Horr 2, G. Schulze => By Herr E. G. Schulze
+= of the Best as => of the East as
+= sunder warumble => sunder warumbe
+## 32-07 | Round
+= Roy, Tr 1 3 ie Patna => Roy, Vakil, Patna
+= Krishna ES Roy => Krishna Roy
+## 32-08 | Transcendental
+> well-being. oD => well-being.
+## 32-08 | Sree Ramanuja
+= a-village => a village
+## 32-08 | Religious
+= sufficient'strength => sufficient strength
+## 32-08 | Bhoga
+= Io relation => In relation
+= your BITOGA => your BHOGA
+## 32-09 | Aesthetic
+= ‘The soul => The soul
+## 32-09 | Sree Kuresh
+< of Ondal. => Inseparably associated with the activities of Sree Ramanujacharya is the example of devotion displayed by his best disciple Sree Kuresh. Sree Kuresh was the owner of a place called Kur-agrahar, two miles west of Kanchipur in South India. He made his appearance in a wealthy Batsya brahmin family. He married an amiable and pious lady of the name of Ondal.
+= Ramanuja-hi. charya whom he accepted as the his object of his firm devotion, When sya Sree Lakshmandeshika. entered the mi- monastic => Ramanujacharya) whom he accepted as the object of his firm devotion. When Sree Lakshmandeshika entered the monastic
+= was aD erudite => was an erudite
+= «The holy => “The holy
+## 32-09 | Round
+= Conch Behar => Cooch Behar
+>  // eat => 
+## 32-10 | Discourse
+= (Rditor’s talk: to => (Editor’s talk to
+= 9.1.86 => 9.1.36
+## 32-10 | Aesthetic
+< 8th issue => (Continued from page 188 of the 8th issue)
+## 32-10 | Race
+= Caste ig the => Caste is the
+## 32-10 | Opening
+= Bhahtisaranga => Bhaktisaranga
+= on yehalf => on behalf
+## 32-10 | The Presidential
+= Theistic Ewibition => Theistic Exhibition
+= Sri Bupa => Sri Rupa
+= T should submit => I should submit
+= aod rational => and rational
+## 32-11 | “Big
+= Prakash,Jany => Prakash, Jany
+## 32-11 | Body
+= transcendence. [t is => transcendence. It is
+## 32-11 | The Mercy
+= make up bis mind => make up his mind
+## 32-11 | His Late
+= vice. gerent => vice-gerent
+= God on this earth. 83 => God on this earth.
+## 32-12–13 | Apotheosis
+> objects of this // ute => objects of this universe.
+## 32-12–13 | Sree Vyas Puja (pp. 7
+= Sree Gurw => Sree Guru
+## 32-12–13 | Shree Vyasa
+= Soul mf Divine => Soul my Divine
+## 32-12–13 | Sri Vyasa Puja in
+= Ph. D., Lord. on => Ph. D. (Lond.) on
+= the siaty- => the sixty-
+= the birth.day of => the birth-day of
+## 32-12–13 | Sree Vyas-Puja Homage (pp. 29
+@ 32-12 Homage Abhay Charan Das.md
+## 32-12–13 | Sri Sri Vyas-Puja Offerings
+>  // ane => 
+## 32-14 | Editor
+< (Translated => (Translated
+## 32-14 | Society
+= life jg made => life is made
+= a mutua] => a mutual
+> I offer then-* => I offer them unreservedly. They covet nothing but My Service.”
+## 32-14 | An Address
+= Preacher-inCharge => Preacher-in-Charge
+## 32-14 | The Gaudiya
+= oD the 12th => on the 12th
+## 32-15 | Sub specie
+= (Spiritual View // By KE. G. => (Spiritual View) // By E. G.
+## 32-17 | Buddhism
+= Religion 2 // II => Religion // II
+## 32-17 | Sree Gaudiya
+= ef the only => of the only
+## 32-17 | Bhakti
+= Afshort => A short
+## 32-17 | A Letter
+= I. have the => I have the
+## 32-17 | Sree Vishwa
+= Math, Pari => Math, Puri
+## 32-18 | The Individual
+= Lord’is => Lord is
+## 32-18 | Janmastami
+= Bhak ti-Bandhah => Bhakti-Bandhab
+## 32-18 | Lights
+>  // rte => 
+## 32-18 | Sree Vishwa
+> activities of Va => activities of the Gaudiya Mission.
+## 32-19 | Sreela Gaur
+= Niahikanta Sanyal, u. a => Nishikanta Sanyal, M. A.
+## 32-19 | The Alvars
+= (Bu Bhababandhachhil Das Bhaktisastrt) => (By Bhababandhachhid Das Bhaktisastri)
+## 32-20 | Sree Nama
+= ‘the Divine Name of Krishna manifests His to this => The Divine Name of Krishna manifests His Descent to this
+## 32-20 | Misunderstanding
+= ‘he mental is found => The mental speculationist is found
+= transcendentalist who hasa => transcendentalist who has a
+> profit for // quite => profit for themselves.
+## 32-21 | The Alvars
+< ‘“Torabarakkun’ i.e., // => Tirumangai Alvar // By Bhababandachchhid Das Bhaktisastri // The great transcendental Saint
+= A.C, in => A.C. in
+## 32-21 | Gaudiya Math and
+= defined ag the => defined as the
+## 32-21 | Unpopularity
+= It isa very => It is a very
+
+# The volume 33.      @ = the whole article, read by eye, from harmonist-a-mano\
+## 33-01 | The Message
+@ 33-01 The Message.md
+## 33-01 | An Aspect
+< centering: on // => By Prof. Nisi Kanta Sanyal M. A. // IT is a peculiarity of the propaganda of the Gaudiya Math that it directs its chief activity towards three distinct geographical tracts. They are (1) Gauda-mandal centering on Sridham Mayapur, (2) Kshetra-mandal centering on Puri and (3) Braja-mandal centering on Radhakunda. // 
+> being. // Geta Sa => being.
+## 33-01 | The Vedic
+< of the Madras Presidency). => (as expounded by Rai Ramananda) // Varnasrama // SREE Krishna-Chaitanya met Rai Ramananda about the year 1510 A. C. at Vidyanagar (modern Kovur in West Godavari District of the Madras Presidency).
+= Pai Ramananda was => Rai Ramananda was
+## 33-01 | Discipleship
+= THE chit of the Name => THE chant of the Name
+= chanting of the Naite the => chanting of the Name the
+## 33-01 | The Alvars
+< as they knew that => Namma Alvar // By Bhababandhachhid Das // IN the Pandya land there is a town called Srinagar situated on the banks of the river Tamraparni in the district of Tinneveli. A sudra family lived there in the olden days. Srimad Bhagabat tells us that men born in the Krita, Treta and Dwapara ages wished to be born in the Kali age as they knew that
+## 33-01 | Where East
+< towards the solution => ON this subject Herr E. G. Schulze alias Sadananda Das Brahmachari delivered a lecture on September 19, 1936 at the Saraswata Auditorium of Sree Gaudiya Math Calcutta. Kumar Hiranya Kumar Mitter, Councillor, Calcutta Corporation, was in the chair. The lecturer, formerly a scholar for comparative History of Religion in Germany, gave an insight into the result of his comparative studies and contributed his suggestions towards the solution
+## 33-01 | The Eternal
+< It matters little how => By Sadananda Das Brahmachari // IT is not the presence or absence, the objective defect, the positive respect negative quality of a person, a thing, a circumstance, which determines my inner psychological situation, but the mode how I realise them subjectively i. e. as neutral, positive or negative, and the degree of my individual interest in the actual or would-be property. It matters little how
+## 33-01 | Soul
+< many members and guests, => As subject-matter of the 13th session of the German Philosophical Society. // FROM the 21st to 23rd September, 1936, the 13th session of the German Philosophical Society (Deutsche Philophische Gesellschaft) took place in Berlin. Many members and guests,
+= from all were present => from all countries were present
+## 33-01 | Address
+< Your GRACE, => The holy feet of His Grace Mahamahopadesaka Srimad Aprakrita Bhaktisaranga Goswami. // On the eve of his departure for Europe as missionary in-charge of the Gaudiya Mission in the West and far West. // YOUR GRACE,
+## 33-02 | Did
+< reform the system of => Worship of Jagannath. // The worship of Jagannath is conducted at Puri in accordance with the principles of panchopasana (henotheism). Sree Chaitanya and His associates did not propose to reform the system of
+= worship of Tag math => worship of Jagannath
+= the mode of worship of Javonnath os henotheistic or smarta, it shows certain distinctive characteris: lies of Ts own => Although the mode of worship of Jagannath is henotheistic or smarta, it shows certain distinctive characteristics of its own
+## 33-02 | Sree Krishna
+< conCietion of yesterday. => By Prof. Nisi Kanta Sanyal M. A. // As the Supreme Subject of Ontological Study // In this world one thinks in terms of one’s changing convictions. One knows quite well that the conviction which he professes today will as surely change on the morrow as the conviction of yesterday.
+## 33-02 | Jaiva Dharma (pp. 17
+> (Continued from Vol => (Continued from Vol XXXII No 5—Page 104) // 69. Lahiri—“(in tears) shall I be eligible for receiving the gift of love?” // 70. Babaji—“(embracing Lahiri Mahasaya) Listen. In a very short time you have developed sadhan bhakti into bhava bhakti. Within a few more days Krishna will assuredly have Mercy on you.” // 71. On hearing these words Lahiri Mahasaya gave vent to his feelings as he rolled on the ground in the ecstasy of joy, “Oh, there is nothing else except the Guru! Alas! What was I doing all these days! Sree Gurudeva by extending his boundless mercy to me, has effected my deliverance from the foul sink of world-liness.”
+## 33-02 | Jaiva Dharma (pp. 18
+< // J. Lahiri => CHAPTER V // Regulated devotion is the eternal function—it is not a product of mundane circumstances. // 1. Lahiri
+## 33-02 | Frederick
+< Weekly of the German Go. vornment => By Sadananda Das Brahmachari. // The “Illustrierter Beobachter”, the illustrated Weekly of the German Government
+## 33-02 | Annakut
+< with unprecedented pomp. => The annual Annakut Utsab was celebrated at Sree Gaudiya Math, Bagbazar, on Saturday the 14th November with unprecedented pomp.
+## 33-02 | Address
+< Commanded by => To // The Holy Feet of Mahamahopadeshaka Srimad Aprakrita Bhaktisaranga Goswamipada. // OUR APRAKRITA PRABHU, // Commanded by
+= Members of the a => Members of the
+= MADRAS GAUPCIYA MATH => MADRAS GAUDIYA MATH
+## 33-03 | Schism
+< Let us study => By Prof. Nisi Kanta Sanyal, M. A. // There can be no worship apart from spiritual community. // Let us study
+= whith admit => which admit
+## 33-03 | Jaiva
+< It transpires => (Continued from Page 42) // 19. One of the Vaishnavas from the company speak “We come from the town of Kantak (Cuttwa). Our main purpose is to have a sight of Sreedham Nabadwip-Mayapur and to receive a particle of holy dust from the feet of Paramahansa Babaji.” Paramahansa Babaji feeling embarrassed by the compliment replies, “I am a great sinner. You have come to purify me”. It transpires
+= shuwily that they are aul => shortly that they are all
+## 33-03 | Johann
+= Mosel: was => Moseh was
+## 33-03 | A Wrong
+@ 33-03 A Wrong Civilization.md
+## 33-03 | Round
+@ 33-03 Round the Gaudiya Maths.md
+## 33-04 | Service
+= ‘here can be => There can be
+= VYiswa => Viswa
+= A prakrita Bhaktiziranga => Aprakrita Bhaktisaranga
+## 33-04 | Love
+= utter Jovelessness => utter lovelessness
+= [lis sorrow => His sorrow
+= Te is not possible => It is not possible
+## 33-04 | Sree Alalnath
+= sanyasi pr missionary => sanyasi or missionary
+## 33-04 | The Gaudiya Math
+< of the Gaudiya Math in any => By Prof. Nisi Kanta Sanyal M. A. // The Life of the Gaudiya Math. // Those who look for the life of the Gaudiya Math in any
+= are sure to ess the => are sure to miss the
+= ‘The is not kept unto themselves iy => The truth is not kept unto themselves by
+
+## 34-01 | Foreword
+@ 34-01 Foreword.md
+## 34-01 | Srimad Advaita
+@ 34-01 Srimad Advaita Prabhu.md
+## 34-01 | Universal
+@ 34-01 Universal Preaching.md
+## 34-01 | Sri Caitanya
+@ 34-01 Sri Caitanya Mahaprabhu.md
+## 34-02 | Ontology
+@ 34-02 Ontology and Morphology.md
+## 34-02 | Srila Saraswati
+@ 34-02 Srila Saraswati Gosvami Thakur.md
+## 34-02 | Ourselves
+@ 34-02 Ourselves.md
+## 34-02 | Sri Caitanya
+@ 34-02 Sri Caitanya Mahaprabhu.md
+## 34-03 | Thakura
+@ 34-03 Thakura Bhakti-Vinoda.md
+## 34-03 | The World
+@ 34-03 The World's Need of Religion.md
+## 34-03 | Principal
+@ 34-03 Principal Celebrations.md
+## 34-03 | Sri Caitanya
+@ 34-03 Sri Caitanya Mahaprabhu.md
+## 34-04 | Vaishnava
+@ 34-04 Vaishnava Thought.md
+## 34-04 | The Principle
+@ 34-04 The Principle of Rasa.md
+## 34-04 | The Amnaya
+@ 34-04 The Amnaya.md
+## 34-04 | The Whole
+@ 34-04 The Whole Duty of Man.md
+## 34-04 | Sri Caitanya
+@ 34-04 Sri Caitanya Mahaprabhu.md
+## 34-05 | Connection
+@ 34-05 Connection with Puri.md
+## 34-05 | Beware
+@ 34-05 Beware of False Prophets.md
+## 34-05 | Ourselves
+@ 34-05 Ourselves.md
+## 34-05 | Address
+@ 34-05 Address to Pandit A. B. Gosvami.md
+## 34-05 | Sri Caitanya
+@ 34-05 Sri Caitanya Mahaprabhu.md
+## 34-07 | Prayer
+@ 34-07 Prayer for Mercy.md
+## 34-07 | Passing
+@ 34-07 Passing of Srila Gaura Kisora.md
+## 34-07 | Teaching
+@ 34-07 Teaching of Lord Caitanya.md
+## 34-07 | The Arca
+@ 34-07 The Arca or Sri Murti.md
+## 34-07 | Thakura
+@ 34-07 Research Institute.md
+## 34-07 | Spiritual
+@ 34-07 Spiritual Authority.md

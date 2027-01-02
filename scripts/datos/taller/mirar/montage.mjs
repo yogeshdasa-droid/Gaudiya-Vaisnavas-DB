@@ -1,0 +1,3 @@
+import * as mupdf from "file:///O:/Whispers/Bio-DataBase/scripts/datos/taller/node_modules/mupdf/dist/mupdf.js"; import fs from "node:fs";
+const [out, w, ...f] = process.argv.slice(2), W = +w; const im = f.map((x) => new mupdf.Image(fs.readFileSync(x))); const hs = im.map((i) => Math.round(i.getHeight() * W / i.getWidth()));
+const pix = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, W, hs.reduce((a, b) => a + b + 8, 0)], false); pix.clear(255); const dev = new mupdf.DrawDevice(mupdf.Matrix.identity, pix); let y = 0; im.forEach((i, k) => { dev.fillImage(i, [W, 0, 0, hs[k], 0, y], 1); y += hs[k] + 8; }); dev.close(); fs.writeFileSync(out, pix.asJPEG(82, false));

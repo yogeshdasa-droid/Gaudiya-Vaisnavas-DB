@@ -1,0 +1,15 @@
+{
+ "doc": 320,
+ "records": [
+  { "key": "srinivasa", "id": 318, "name": "Gaurāṅga Dāsa", "fields": { "notes": "A disciple of Śrīnivāsa Ācārya (Karṇānanda 1).\n\nAbout this record:\nThe record also held three others of the same name, now in records of their own: the mṛdaṅga player, disciple of Narottama Ṭhākura; the son of Madhusūdana Dāsa; and the one of Nityānanda Prabhu's branch (01-01-2027)." } },
+  { "key": "mrdanga", "name": "Gaurāṅga Dāsa (mṛdaṅga player)", "fields": { "name": "Gaurāṅga Dāsa (mṛdaṅga player)", "place": "Kheturī, at the great festival (Bhakti-ratnākara 10.530)", "guru": "Śrī Narottama dāsa Ṭhākura", "notes": "An accomplished mṛdaṅga player, disciple of Narottama Ṭhākura, who took part in the famous festival of Kheturī (Prema-vilāsa 20, Narottama-vilāsa 12, Bhakti-ratnākara 10.530).\n\nAbout this record:\nTaken out of the record «Gaurāṅga Dāsa» #318, which mixed four persons (01-01-2027)." } },
+  { "key": "madhusudana", "name": "Gaurāṅga Dāsa (son of Madhusūdana Dāsa)", "fields": { "name": "Gaurāṅga Dāsa (son of Madhusūdana Dāsa)", "notes": "Son of Madhusūdana Dāsa (#879), who was a disciple of Narahari Sarakāra Ṭhākura, and maternal grandfather of Rāmagopāla Dāsa (#1265), who composed the Rasa-kalpavallī. His own guru is not named.\n\nAbout this record:\nTaken out of the record «Gaurāṅga Dāsa» #318, which mixed four persons (01-01-2027)." } },
+  { "key": "nityananda", "name": "Gaurāṅga Dāsa (of Nityānanda's branch)", "fields": { "name": "Gaurāṅga Dāsa (of Nityānanda's branch)", "notes": "Of the branch of Nityānanda Prabhu (Caitanya-caritāmṛta Ādi 11.53; Bhakti-ratnākara p. 589).\n\nAbout this record:\nTaken out of the record «Gaurāṅga Dāsa» #318, which mixed four persons (01-01-2027)." } }
+ ],
+ "pieces": [
+  { "start": "An accomplished mṛdaṅga player", "end": "## GAURĀṄGA DĀSA", "to": "mrdanga", "title": "Gaurāṅga Dāsa" },
+  { "start": "He was the son of Madhusūdana Dāsa", "end": "## GAURĀṄGA DĀSA", "to": "madhusudana", "title": "Gaurāṅga Dāsa" },
+  { "start": "He belonged to the descending line of Nityānanda", "end": null, "to": "nityananda", "title": "Gaurāṅga Dāsa" }
+ ],
+ "rest": "## GAURĀṄGA DĀSA\n\nThis Gaurāṅga Dāsa was a disciple of Śrīnivāsa Ācārya. (Karṇānanda 1)\n"
+}

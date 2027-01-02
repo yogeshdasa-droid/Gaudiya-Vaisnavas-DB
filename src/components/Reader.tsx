@@ -36,6 +36,7 @@ import { byPages, chapterAt, pagesOf } from "../chapters";
 import { ownContents } from "../chaptersEpub";
 import type { Term } from "../fold";
 import { toFind } from "../find";
+import { isPrinted } from "../harmonist";
 import { formatDate, Lang, T } from "../i18n";
 import type { Lecture } from "../lectures";
 import { flows, minutesFor, paperPage, placeOfPage, readUpTo } from "../pages";
@@ -199,6 +200,7 @@ export function Reader(p: Props) {
             size: r.doc.size,
             ofText: !!target.line || r.doc.collection === GANODDESA || r.doc.collection === VRAJA_LILA,
             good: goodText(r.doc, book),
+            pictures: isPrinted(r.doc),
           },
           bookViews[r.doc.id],
         ) === "pdf";
@@ -451,7 +453,7 @@ export function Reader(p: Props) {
       if (at) setSpot({ ordinal: at.ord, frac: at.frac || undefined });
       else if (here) setSpot({ ordinal: here.aim.ord, c: here.aim.c });
     } else setPdfAt({ page: paper?.page ?? pdfPlace.current?.page, into: read });
-    setBookViews(leave(bookViews, doc.id, view === "original" ? "text" : "pdf", { good: goodText(doc, epub) }));
+    setBookViews(leave(bookViews, doc.id, view === "original" ? "text" : "pdf", { good: goodText(doc, epub), pictures: isPrinted(doc) }));
     setView(view === "original" ? "text" : "original");
   };
   const minutes = minutesFor(toc.reduce((n, e) => n + e.size, 0) * (1 - read));
@@ -616,7 +618,17 @@ export function Reader(p: Props) {
               <PanelLeftOpen size={18} />
             </button>
           )}
-          {pdfUrl && (
+          {pdfUrl && isPrinted(doc) && (
+            <span className="seg small pages-or-text">
+              <button className={view === "original" ? "on" : ""} title={t.eyePdf} onClick={() => view !== "original" && toggleOriginal()}>
+                {t.rd.asPages}
+              </button>
+              <button className={view === "original" ? "" : "on"} title={t.eyeText} onClick={() => view === "original" && toggleOriginal()}>
+                {t.rd.asText}
+              </button>
+            </span>
+          )}
+          {pdfUrl && !isPrinted(doc) && (
             <button
               className={`icon-btn ${view === "original" ? "on" : ""}`}
               title={view === "original" ? t.eyeText : t.eyePdf}

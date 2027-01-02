@@ -1,0 +1,5 @@
+// words stuck together in the cut issues, by how often
+import fs from "node:fs"; import { known } from "file:///O:/Whispers/Bio-DataBase/scripts/datos/taller/harmonist-paginas.mjs";
+const D = "O:/Gaudiya Vaisnavas DB/Taller de libros/harmonist/cortado/", F = new Set("a an the of to in on is it as at by be we he or and for from with that this was are not has have his her its their our all no so if which who will can may".split(" ")), n = {};
+for (const f of fs.readdirSync(D).filter((f) => /^\d\d-.*json$/.test(f))) for (const s of JSON.parse(fs.readFileSync(D + f)).sections) for (const w of s.text.match(/\p{L}{3,}/gu) ?? []) { if (known(w) > 2) continue; const l = w.toLowerCase(); for (let i = 1; i < l.length; i++) { const a = l.slice(0, i), b = l.slice(i); if ((F.has(a) && (b.length > 2 ? known(b) > 60 : F.has(b))) || (F.has(b) && b.length > 1 && a.length > 2 && known(a) > 60)) { const k = w + " → " + w.slice(0, i) + " " + w.slice(i); n[k] = (n[k] ?? 0) + 1; } } }
+const l = Object.entries(n).sort((a, b) => b[1] - a[1]); console.log(l.length, l.reduce((a, b) => a + b[1], 0)); console.log(l.slice(0, 2000).map((x) => x.join(" ")).join(" | "));

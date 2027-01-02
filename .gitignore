@@ -7,6 +7,7 @@ CLAUDE.md
 # local notes, and lists with the names of files of this computer
 CONTINUAR.md
 CONTINUAR-ARCHIVO.md
+CONTINUAR-SIGUIENTE.md
 PENDIENTE.md
 scripts/datos/videos/*.txt
 scripts/datos/libros-info2.json
@@ -25,3 +26,6 @@ scripts/datos/sb/sb.json
 scripts/datos/sb/*-out.json
 scripts/datos/sb/sb-summaries.json
 scripts/datos/sb/bg.json
+
+# articles of The Harmonist copied by eye from their pages: whole texts, local only
+scripts/datos/taller/harmonist-a-mano/

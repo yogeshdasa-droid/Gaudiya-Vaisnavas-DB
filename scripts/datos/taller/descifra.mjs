@@ -96,8 +96,27 @@ function rows(ch) {
   return out.map((l) => { const s = mid(l.map((c) => c.s)); return { l, s, y: mid(l.map((c) => c.y)), x0: l[0].x, x1: Math.max(...l.map((c) => c.x + c.w)) }; });
 }
 
+/** The big letter with which an article begins goes to the word that it is of («t is said» with its «I» over three lines), and the letters of the
+ *  titles make lines of their own, with nothing of the text in them. Before the lines are made; `body` is the size of the letters of the book. */
+function bigApart(ch, body) {
+  const big = ch.filter((c) => c.s > body * 1.55 && !c.sp), rest = ch.filter((c) => c.s <= body * 1.55), lines = rows(rest);
+  if (!big.length) return lines;
+  const title = [];
+  for (const c of big) {
+    const top = c.y - c.s * 0.7, near = big.some((d) => d !== c && Math.abs(d.y - c.y) < c.s * 0.3 && Math.abs(d.x - c.x) < c.s * 1.6 && Math.abs(d.s - c.s) < c.s * 0.35);
+    // (its line is the one at its top, and it has more lines at its side)
+    const at = near || c.s < body * 2 ? [] : lines.filter((l) => l.x0 > c.x + c.w * 0.5 && l.x0 < c.x + c.w + body * 2.2 && l.y - l.s * 0.7 > top - body * 0.9 && l.y < c.y + body * 0.6).sort((a, b) => a.y - b.y);
+    if (!at.length || at[0].s > body * 1.3) { title.push(c); continue; }
+    const l = at[0], first = l.l[0];
+    l.l.unshift({ ...c, s: first.s, y: first.y, w: first.s * 0.5, x: first.x - first.s * 0.5 - (/^[AI]$/.test(c.u) && first.after ? first.s * 0.3 : 0) });
+    l.x0 = at.length > 1 ? c.x : l.l[0].x;
+    for (const m of at) m.x0 = c.x;
+  }
+  return [...lines, ...rows(title)].sort((a, b) => a.y - b.y);
+}
+
 /** The order in which a page is read: whole lines, and the columns one after another. */
-function columns(lines, size) {
+export function columns(lines, size) {
   const out = [];
   const go = (ls, deep) => {
     if (ls.length < 6 || deep > 4) return out.push(...ls);
@@ -129,7 +148,7 @@ function columns(lines, size) {
 /** The font of most of the letters of a line. */
 const hand = (l) => { const m = new Map(); for (const c of l.l) { const f = fontOf(c.k); m.set(f, (m.get(f) ?? 0) + 1); } return (l.font ??= [...m].sort((a, b) => b[1] - a[1])[0]?.[0]); };
 /** One paragraph after another: [[line]]. */
-function paragraphs(lines) {
+export function paragraphs(lines) {
   const out = [];
   for (const [i, l] of lines.entries()) {
     const p = lines[i - 1], q = out.at(-1), next = lines[i + 1];
@@ -239,19 +258,25 @@ function byWords(P, to, open, votes, has) {
 const PLACES = new Map(Object.entries({ ä: "ā", Ä: "Ā", å: "ṛ", Å: "Ṛ", é: "ī", É: "Ī", ü: "ū", Ü: "Ū", ì: "ṅ", Ì: "Ṅ", ï: "ñ", Ï: "Ñ", ö: "ṭ", Ö: "Ṭ", ò: "ḍ", Ò: "Ḍ", ë: "ṇ", Ë: "Ṇ", ç: "ś", Ç: "Ś", ñ: "ṣ", Ñ: "Ṣ", à: "ṁ", À: "Ṁ", ù: "ḥ", Ù: "Ḥ", è: "ṝ", È: "Ṝ", ÿ: "ḷ", ß: "Ḷ" }).map(([a, b]) => [a.charCodeAt(0), b]));
 const DASHES = new Map([[145, "‘"], [146, "’"], [147, "“"], [148, "”"], [150, "–"], [151, "—"]]);
 
-export async function decipher(pdf, { most = 16, hand = {}, log = () => {}, step: told = () => {} } = {}) {
+export async function decipher(pdf, { most = 16, hand = {}, big = false, log = () => {}, step: told = () => {} } = {}) {
   const data = fs.readFileSync(pdf), doc = await pdfjs.getDocument({ data: new Uint8Array(data), fontExtraProperties: true, verbosity: 0, isOffscreenCanvasSupported: false }).promise;
-  const P = [], count = new Map(), says = new Map(), on = new Map(), absent = new Set();
+  const raw = [], P = [], count = new Map(), says = new Map(), on = new Map(), absent = new Set();
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n), v = page.getViewport({ scale: 1 }), here = new Map(),
       ch = (await letters(page)).filter((c) => c.x + c.w > 0 && c.x < v.width && c.y > 0 && c.y - c.s < v.height); // (what was left outside the paper is not seen)
     for (const c of ch) if (!c.sp) { here.set(c.k, (here.get(c.k) ?? 0) + 1); says.set(c.k, c.u); if (c.no) absent.add(fontOf(c.k)); }
     for (const [k, x] of here) { count.set(k, (count.get(k) ?? 0) + x); on.get(k)?.push([n, x]) ?? on.set(k, [[n, x]]); }
-    P.push({ page: n, size: [v.width, v.height], lines: rows(ch) });
+    P.push({ page: n, size: [v.width, v.height], lines: big ? [] : rows(ch) }); if (big) raw.push(ch);
     if (n % 10 === 0) told(n * 0.4, doc.numPages);
     page.cleanup();
   }
   await doc.destroy();
+  if (big) {
+    const sizes = new Map();
+    for (const ch of raw) for (const c of ch) sizes.set(Math.round(c.s * 2) / 2, (sizes.get(Math.round(c.s * 2) / 2) ?? 0) + 1);
+    const body = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10;
+    raw.forEach((ch, i) => (P[i].lines = bigApart(ch, body)));
+  }
   const { has } = corrector();
   // the fonts whose letters are not the ones that the PDF says («KXPDQ» for «human»): there is no word in what they write
   const wild = new Set(), plain = new Map();

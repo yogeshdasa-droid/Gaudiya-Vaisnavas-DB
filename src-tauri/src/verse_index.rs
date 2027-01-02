@@ -8,7 +8,7 @@
 //! cut-off lines) are grouped by long shared pieces of their folded letters.
 
 use crate::verse_books::{self, Block, Spot};
-use crate::{verse_cites, verse_tidy, verse_works};
+use crate::{verse_cites, verse_tidy, verse_told, verse_works};
 use crate::verse_read::{self, Reader};
 use regex::Regex;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -198,7 +198,7 @@ pub fn same_verse(a: &str, b: &str) -> bool {
 }
 
 /// how the index is made: another number when it changes, and the one made before is made again
-const MADE: &str = "15";
+const MADE: &str = "16";
 
 #[derive(Default)]
 struct Out {
@@ -297,7 +297,7 @@ fn hands() -> usize {
 }
 
 /// The verses of every text that is not one of the books of verses, in the order of the texts.
-fn read_all(conn: &Connection, reader: &Reader, seeds: &HashMap<String, String>) -> rusqlite::Result<Vec<DocRead>> {
+fn read_all(conn: &Connection, reader: &Reader, seeds: &HashMap<String, String>, told: &mut Vec<(i64, verse_told::Chapters)>) -> rusqlite::Result<Vec<DocRead>> {
     let docs: Vec<(i64, String, String, String)> = conn
         .prepare("SELECT id, title, dir, COALESCE(source, '') FROM docs WHERE deleted IS NULL AND dir NOT LIKE 'Versos%' ORDER BY id")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
@@ -326,6 +326,13 @@ fn read_all(conn: &Connection, reader: &Reader, seeds: &HashMap<String, String>)
             size += secs.iter().map(|s| s.1.len()).sum::<usize>();
             batch.push((at, secs));
             at += 1;
+        }
+        for (i, secs) in &batch {
+            let mut l = verse_told::Chapters::new();
+            verse_told::read(&docs[*i].1, secs, &mut l);
+            if !l.is_empty() {
+                told.push((docs[*i].0, l));
+            }
         }
         let next = AtomicUsize::new(0);
         let done: Mutex<Vec<(usize, DocRead)>> = Mutex::new(vec![]);
@@ -407,7 +414,9 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
     let mut of_verses: HashSet<i64> = HashSet::new();
     // those read from a photo: they do not count to say how a verse is written
     let mut photos: HashSet<i64> = HashSet::new();
-    for d in read_all(conn, &Reader::new(plain), &seeds)? {
+    // what some books say of the verses of others, by their number
+    let mut told: Vec<(i64, verse_told::Chapters)> = vec![];
+    for d in read_all(conn, &Reader::new(plain), &seeds, &mut told)? {
         if d.of_verses {
             of_verses.insert(d.doc);
         }
@@ -838,6 +847,17 @@ pub fn gather(conn: &Connection) -> rusqlite::Result<Gathered> {
     }
     for i in gone.into_iter().rev() {
         outs.swap_remove(i);
+    }
+    for o in &mut outs {
+        let Some(r) = o.reference.as_deref() else { continue };
+        for (doc, l) in &told {
+            let Some((section, text)) = verse_told::of(l, r) else { continue };
+            // (all of it, and not only the paragraph that goes after its lines; before what other books say in the same language)
+            o.translations.retain(|t| t.2 .0 != *doc);
+            let lang = verse_read::lang_of(&text);
+            let at = o.translations.iter().position(|t| t.0 == lang).unwrap_or(o.translations.len());
+            o.translations.insert(at, (lang, text, (*doc, section)));
+        }
     }
     clock("what is said beside");
     outs.sort_by(|a, b| b.docs.cmp(&a.docs).then(a.best.cmp(&b.best)));

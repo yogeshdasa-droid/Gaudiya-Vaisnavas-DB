@@ -11,6 +11,8 @@ export interface SearchParams {
   collections: string[];
   dir: string | null;
   docId: number | null;
+  /** only these texts */
+  docs?: number[];
   personId: number | null;
   paramparaOnly?: boolean;
   kinds?: string[];
@@ -69,6 +71,8 @@ export interface DocListItem {
   personId: number | null;
   /** what was said of a book: among the song books, or not (nothing said: songBooks.ts) */
   songs?: boolean | null;
+  /** «1929-06», if it has one */
+  date?: string;
 }
 
 export interface DocInfo {

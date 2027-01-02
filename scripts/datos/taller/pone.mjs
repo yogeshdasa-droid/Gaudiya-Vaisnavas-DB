@@ -8,6 +8,7 @@ import { corrector, fold } from "./letras.mjs";
 import { shape } from "./forma.mjs";
 import { books } from "./libro.mjs";
 import { BARE, cleaner } from "./sobran.mjs";
+import { SOME_P, SPANISH, TALL_P, acute, withP } from "./acentos.mjs";
 
 const c = corrector(), SIGN = /[āīūṛṝḷṇṣśṭḍḥṁṅñ]/i;
 const PLACE = /^(?:chapter|section|canto|act|scene|part|book|text|anuccheda|verse|appendix|cap[ií]tulo|parte|volume)\b/i;
@@ -43,32 +44,6 @@ const before = (text) => text.replace(/\|\|\s*\*?\s*(\d)\s*\.\s*(\d{1,2})\s*\.\s
 // a slanted capital letter that was read as two, in one book: «(VJaiva Dharma Chapter 4)» (28-12-2026: 49 times in #6765)
 const SLANTED = new Set([6765]);
 const slanted = (text) => text.replace(/\([V√/]*J?V?aiva(?=\s+Dharma)/g, "(Jaiva").replace(/\(VWi[sṣ][nṇ]upriyā/g, "(Viṣṇupriyā");
-// a slanted «p» with a tall stem, read as «b» («bādāmbuja», «kṛbā», «paraṁbparā»), in the books of one press. A word that is none, and is one with
-// its «p» back (and only one), is that one   (30-12-2026: 144 words in these nine, seen one by one; in the others «b» is «b»: «basted»)
-const TALL_P = new Set([6520, 6726, 6727, 6728, 6729, 6730, 6731, 6759, 6911]);
-const withP = (text) => text.replace(/[\p{L}\p{M}]{4,}/gu, (w) => {
-  if (!/b/i.test(w) || c.has(w) || /^(?:bins|daraba)$/i.test(w)) return w; // (a village, near Jagatsinghapur)
-  const at = [...w.matchAll(/b/gi)].map((m) => m.index), can = [...new Set([w.replace(/([mṁ])(?:bp|pb)/g, "mp"), ...at.map((i) => w.slice(0, i) + (w[i] === "B" ? "P" : "p") + w.slice(i + 1))])].filter((x) => x !== w && c.has(x) > 2);
-  if (can.length !== 1) return w;
-  if (process.argv.includes("--ver")) console.log("  ", w, "→", can[0]);
-  return can[0];
-});
-// «ā» read as «á», or as two letters («bráāhmaṇa», «nāárada»): an acute accent is in no Sanskrit word. Of a word that has other signs, or that
-// is one with its long letters and is none without them (Spanish stays: «Señor», «devoción», «así»)   (30-12-2026)
-const LONG = { á: "ā", í: "ī", ú: "ū", Á: "Ā", Í: "Ī", Ú: "Ū" };
-// (a book in Spanish: «māás» is «más», and «maháābhāva» is «mahābhāva»; the one that is a word, and with no other sign, the Spanish one)
-const SPANISH = new Set([6576, 6911]);
-const acute = (text, spanish) => text.replace(/[\p{L}\p{M}]*[áíú][\p{L}\p{M}]*/giu, (w) => {
-  if (c.has(w)) return w;
-  const to = w.replace(/[áíú]/gi, (x) => LONG[x]).replace(/([āīū])\1+/giu, "$1"), sanskrit = w.length > 3 && SIGN.test(w.replace(/ñ/gi, ""));
-  if (spanish) {
-    const es = w.replace(/[aāá]*(?:āá|áā)[aāá]*/gi, "á").replace(/[iīí]*(?:īí|íī)[iīí]*/gi, "í").replace(/[uūú]*(?:ūú|úū)[uūú]*/gi, "ú"), first = /^\p{Lu}/u.test(w) ? es[0].toUpperCase() + es.slice(1) : es;
-    if (c.has(first) > c.has(to) || (!c.has(to) && !/[ṛṝḷṇṣśṭḍḥṁṅ]/i.test(w))) return first;
-  }
-  if (!sanskrit && !(w.length > 3 && c.has(to) > 0)) return w;
-  if (process.argv.includes("--ver")) console.log("  ", w, "→", to);
-  return to;
-});
 // slips of one verse, seen in the photo of its page
 const OWN = { 6726: [["vāṅ-manah-kāyaiḥ sa sāstrajñaḥ", "vāṅ-manaḥ-kāyaiḥ sa śāstrajñaḥ"], ["sloka-padasya vaktāpi", "śloka-pādasya vaktāpi"]] };
 // those that are read by their chapters, said by hand: [page, title]
@@ -93,7 +68,7 @@ for (const id of ids ? ids.split(",").map(Number) : Object.keys(state).filter((k
   const name = b.title.replace(/ · \d+$/, "").replace(/\.pdf\b/i, "").trim();
   const byHand = CHAPTERS[id], how = byHand ? "capítulos" : TITLED.has(id) ? "títulos" : "páginas";
   const r = shape(pages, c.has, byHand ? { chapters: byHand.map(([page, title, at]) => ({ page, title, at, drop })) } : { title, by: how === "páginas" ? "pages" : undefined });
-  const put = WORN_C.has(id) ? withC : BEFORE.has(id) ? before : SLANTED.has(id) ? slanted : TALL_P.has(id) ? withP : (text) => text;
+  const put = WORN_C.has(id) ? withC : BEFORE.has(id) ? before : SLANTED.has(id) ? slanted : TALL_P.has(id) ? withP : SOME_P.has(id) ? (text) => withP(text, true) : (text) => text;
   const clean = cleaner(c, BARE.has(id)), sections = r.sections.map((s) => ({ ...s, heading: s.heading.replace(/^…/, name), text: (OWN[id] ?? []).reduce((t, [a, b]) => t.replace(a, b), acute(put(clean.text(s.text)), SPANISH.has(id))) }));
   fs.writeFileSync(path.join(out, `${id}.json`), JSON.stringify({ id, title: b.title, source: b.source, quality: r.quality, photo: true, sections }, null, 1));
   console.log(`#${id} ${name.slice(0, 50)} [${total} p.] ${how}${how === "páginas" ? "" : ": " + sections.map((s) => s.heading).join(" | ")}`);
